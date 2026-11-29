@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0](https://github.com/tada5hi/validup/compare/zod-v2.0.3...zod-v2.1.0) (2026-11-29)
+
+
+### Features
+
+* **zod:** honor a validup issue code carried on a zod custom issue ([#526](https://github.com/tada5hi/validup/issues/526)) ([4f4fd6d](https://github.com/tada5hi/validup/commit/4f4fd6d1dbcbc5a16b5ece85d6cd5df9dc918b50)), closes [#525](https://github.com/tada5hi/validup/issues/525)
+
 ## [2.0.3](https://github.com/tada5hi/validup/compare/zod-v2.0.2...zod-v2.0.3) (2026-11-23)
 
 
