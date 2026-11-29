@@ -306,6 +306,109 @@ describe('error', () => {
         });
     });
 
+    describe('custom issue code (params.code / params.data)', () => {
+        const map = (schema: z.ZodTypeAny, value: unknown) => {
+            const parsed = schema.safeParse(value);
+
+            if (parsed.success) {
+                throw new Error('expected zod parse to fail');
+            }
+
+            return flattenIssueItems(buildIssuesForZodError(parsed.error, value));
+        };
+
+        it('uses params.code verbatim', () => {
+            const schema = z.string().check((ctx) => {
+                if (ctx.value.trim().length === 0) {
+                    ctx.issues.push({
+                        code: 'custom',
+                        input: ctx.value,
+                        message: 'The account id is required.',
+                        params: { code: IssueCode.REQUIRED },
+                    });
+                }
+            });
+
+            const items = map(schema, '  ');
+
+            expect(items).toHaveLength(1);
+            expect(items[0]?.code).toBe(IssueCode.REQUIRED);
+            expect(items[0]?.message).toBe('The account id is required.');
+            expect(items[0]?.data).toBeUndefined();
+        });
+
+        it('accepts a domain code outside the vocabulary', () => {
+            const schema = z.string().refine((v) => /^\d+$/.test(v), { params: { code: 'numeric' } });
+
+            expect(map(schema, 'abc')[0]?.code).toBe('numeric');
+        });
+
+        it('passes params.data through as data', () => {
+            const schema = z.object({
+                name: z.string().superRefine((v, ctx) => {
+                    ctx.addIssue({
+                        code: 'custom',
+                        message: 'too short',
+                        params: { code: IssueCode.MIN_LENGTH, data: { min: 3 } },
+                    });
+                }),
+            });
+
+            const items = map(schema, { name: 'a' });
+
+            expect(items[0]?.code).toBe(IssueCode.MIN_LENGTH);
+            expect(items[0]?.data).toEqual({ min: 3 });
+            expect(items[0]?.path).toEqual(['name']);
+        });
+
+        it.each([
+            ['missing', {}],
+            ['empty string', { code: '' }],
+            ['non-string', { code: 42 }],
+        ])('falls back to VALUE_INVALID when params.code is %s', (_label, params) => {
+            const schema = z.string().refine(() => false, { params: { ...params, data: { min: 3 } } });
+            const items = map(schema, 'x');
+
+            expect(items[0]?.code).toBe(IssueCode.VALUE_INVALID);
+            expect(items[0]?.data).toBeUndefined();
+        });
+
+        it.each([
+            ['an array', [1]],
+            ['a Date', new Date(0)],
+            ['a Map', new Map([['min', 3]])],
+        ])('ignores params.data that is %s', (_label, data) => {
+            const schema = z.string().refine(() => false, { params: { code: 'numeric', data } });
+            const items = map(schema, 'x');
+
+            expect(items[0]?.code).toBe('numeric');
+            expect(items[0]?.data).toBeUndefined();
+        });
+
+        it('round-trips code and data through buildZodIssuesForIssue', () => {
+            const source = defineIssueItem({
+                path: ['name'],
+                message: 'too short',
+                code: IssueCode.MIN_LENGTH,
+                data: { min: 3 },
+            });
+
+            const schema = z.any().check((ctx) => {
+                ctx.issues.push(...buildZodIssuesForIssue(source));
+            });
+
+            const items = map(schema, {});
+
+            expect(items).toHaveLength(1);
+            expect(items[0]).toMatchObject({
+                path: ['name'],
+                message: 'too short',
+                code: IssueCode.MIN_LENGTH,
+                data: { min: 3 },
+            });
+        });
+    });
+
     describe('validup → zod (buildZodIssuesForIssue)', () => {
         it('recurses into IssueGroups and emits one zod issue per leaf item', () => {
             const error = new ValidupError([
@@ -343,12 +446,14 @@ describe('error', () => {
                     message: 'name is required',
                     path: ['user', 'name'],
                     input: 'x',
+                    params: { code: IssueCode.VALUE_INVALID },
                 },
                 {
                     code: 'custom',
                     message: 'city is required',
                     path: ['user', 'address', 'city'],
                     input: undefined,
+                    params: { code: IssueCode.VALUE_INVALID },
                 },
             ]);
         });
