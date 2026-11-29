@@ -11,7 +11,7 @@ import {
     defineIssueItem,
     isIssueItem,
 } from '@ebec/core';
-import { hasOwnProperty } from 'validup';
+import { hasOwnProperty, isObject } from 'validup';
 import { getPathValue } from 'pathtrace';
 
 import type { ZodError } from 'zod';
@@ -27,6 +27,16 @@ import type { ZodIssue } from './types';
  * (length-shaped) and `MIN_VALUE` / `MAX_VALUE` (magnitude-shaped) codes.
  */
 const LENGTH_LIKE_ORIGINS = new Set(['string', 'array', 'set', 'file']);
+
+function isPlainObject(input: unknown): input is Record<string, unknown> {
+    if (!isObject(input)) {
+        return false;
+    }
+
+    const proto = Object.getPrototypeOf(input);
+
+    return proto === Object.prototype || proto === null;
+}
 
 /**
  * Internal — picks a validup `IssueCode` for a zod issue and (when the
@@ -145,9 +155,27 @@ function mapZodIssue(
             // as a failed `oneOf` container, so reuse the existing
             // vocabulary entry.
             return { code: IssueCode.ONE_OF_FAILED };
+        case 'custom': {
+            // A custom issue may carry its own validup code (and data) in
+            // `params`, e.g. `params: { code: 'required' }` for a blank
+            // string. The code is used verbatim and is not checked against
+            // the vocabulary or its per-code `data` contract, so domain
+            // codes like `numeric` pass, and a parameterized code sent
+            // without its `data` renders its template without values.
+            const params = isObject(raw.params) ? raw.params : {};
+
+            if (typeof params.code === 'string' && params.code.length > 0) {
+                return {
+                    code: params.code,
+                    data: isPlainObject(params.data) ? params.data : undefined,
+                };
+            }
+
+            return { code: IssueCode.VALUE_INVALID };
+        }
         // The remaining zod codes don't have a clean vocabulary match —
         // `invalid_union`, `invalid_key`, `invalid_element`,
-        // `unrecognized_keys`, `not_multiple_of`, `custom`. Fall back to
+        // `unrecognized_keys`, `not_multiple_of`. Fall back to
         // the generic code; the zod-supplied `message` still surfaces
         // verbatim on the IssueItem.
         default:
@@ -213,7 +241,9 @@ export function buildIssuesForZodError(error: ZodError, input?: unknown): Issue[
 }
 
 /**
- * Build Zod Issues for validup issue.
+ * Build Zod Issues for validup issue. Each leaf item becomes a zod
+ * `custom` issue carrying the validup `code` (and `data`, when present)
+ * in `params`, so {@link buildIssuesForZodError} restores both.
  *
  * @param issue
  */
@@ -225,6 +255,9 @@ export function buildZodIssuesForIssue(issue: Issue) : ZodIssue[] {
                 message: issue.message,
                 path: issue.path,
                 input: issue.received,
+                params: typeof issue.data === 'undefined' ?
+                    { code: issue.code } :
+                    { code: issue.code, data: issue.data },
             },
         ];
     }

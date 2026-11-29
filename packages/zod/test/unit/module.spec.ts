@@ -171,6 +171,36 @@ describe('src/module', () => {
         }
     });
 
+    it('createValidator honors params.code on a custom issue under run and runSync', async () => {
+        const validator = new Container<{ accountId: string }>();
+
+        validator.mount('accountId', createValidator(z.string().check((ctx) => {
+            if (ctx.value.trim().length === 0) {
+                ctx.issues.push({
+                    code: 'custom',
+                    input: ctx.value,
+                    message: 'The account id is required.',
+                    params: { code: IssueCode.REQUIRED },
+                });
+            }
+        })));
+
+        const asyncOutcome = await validator.safeRun({ accountId: '  ' });
+        const syncOutcome = validator.safeRunSync({ accountId: '  ' });
+
+        for (const outcome of [asyncOutcome, syncOutcome]) {
+            expect(outcome.success).toBe(false);
+
+            if (!outcome.success) {
+                const items = flattenIssueItems(outcome.error.issues);
+
+                expect(items).toHaveLength(1);
+                expect(items[0]?.path).toEqual(['accountId']);
+                expect(items[0]?.code).toBe(IssueCode.REQUIRED);
+            }
+        }
+    });
+
     it('should not validate array', async () => {
         const validator = new Container<{ foo: unknown[] }>();
 

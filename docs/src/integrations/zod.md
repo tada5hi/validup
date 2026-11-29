@@ -124,11 +124,37 @@ Each zod issue's `code` is mapped onto validup's [`IssueCode`](/guide/issues) vo
 | `invalid_format`, format `base64` / `base64url`                    | `BASE64`                           | -                     |
 | `invalid_format`, format `json_string`                             | `JSON`                             | -                     |
 | `invalid_value` (enum / literal mismatch)                          | `ONE_OF_FAILED`                    | -                     |
-| Everything else (`custom`, `not_multiple_of`, `unrecognized_keys`, `invalid_union`, …) | `VALUE_INVALID` | -              |
+| `custom` with a string `params.code`                               | `params.code` (verbatim)           | `params.data`         |
+| Everything else (`custom` without `params.code`, `not_multiple_of`, `unrecognized_keys`, `invalid_union`, …) | `VALUE_INVALID` | -              |
 
 ::: tip REQUIRED detection requires the input
 Zod 4 strips `received` / `input` from the formatted `ZodError`, so the adapter recovers the missing-key signal by looking the issue path up against the original parsed value. `createValidator` threads `ctx.value` through automatically; if you call `buildIssuesForZodError(error)` directly without a second argument, missing keys stay on `VALUE_INVALID`. Pass the input explicitly (`buildIssuesForZodError(error, input)`) to opt in.
 :::
+
+### Choosing the code from a custom issue
+
+A zod `custom` issue (from `refine`, `superRefine`, or `check`) can pick its validup code itself. When `params.code` is a non-empty string, it becomes the issue's `code` verbatim, so domain codes outside the vocabulary (for example `numeric`) work too. `params.data` becomes the issue's `data` when it is a plain object. The code is not checked against the vocabulary, so send the `data` a parameterized code expects (for example `{ min }` for `MIN_LENGTH`). Without a usable `params.code`, a custom issue maps to `VALUE_INVALID` as before.
+
+```typescript
+import { IssueCode } from '@ebec/core';
+import { createValidator } from '@validup/zod';
+import { z } from 'zod';
+
+const accountId = createValidator(z.string().refine(
+    (value) => value.trim().length > 0,
+    { message: 'The account id is required.', params: { code: IssueCode.REQUIRED } },
+));
+
+const name = createValidator(z.string().superRefine((value, ctx) => {
+    if (value.length < 3) {
+        ctx.addIssue({
+            code: 'custom',
+            message: 'The name is too short.',
+            params: { code: IssueCode.MIN_LENGTH, data: { min: 3 } },
+        });
+    }
+}));
+```
 
 ## Validup → Zod
 
@@ -142,10 +168,12 @@ try {
 } catch (e) {
     if (isValidupError(e)) {
         const zodIssues = buildZodIssuesForError(e);
-        // [{ code: 'custom', message: '...', path: [...], input: ... }, ...]
+        // [{ code: 'custom', message: '...', path: [...], input: ..., params: { code, data? } }, ...]
     }
 }
 ```
+
+Each emitted issue carries the validup `code` (and `data`, when set) in `params`, so feeding it back through `buildIssuesForZodError` restores both. Other item fields (`expected`, `received`, `meta`) do not survive the trip.
 
 ## API
 
