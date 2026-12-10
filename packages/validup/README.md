@@ -1044,7 +1044,6 @@ For a container target, `Out` is the container's `T`. `CollectionElement<Out>` i
 
 ### Validator Adapters
 
-<!-- verify: adapter kit -->
 ```typescript
 import { defineValidatorAdapter } from 'validup';
 

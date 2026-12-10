@@ -123,7 +123,7 @@ interface IssueGroup extends IssueBase {
 
 Integration packages come in two shapes:
 
-1. **Validator adapters** (`@validup/standard-schema`, `@validup/zod`, `@validup/validator-js`) expose factories or a `createValidator()` that return a `Validator<C, Out>`, all built on `defineValidatorAdapter` (`packages/validup/src/validator/adapter.ts`) <!-- verify: adapter kit -->:
+1. **Validator adapters** (`@validup/standard-schema`, `@validup/zod`, `@validup/validator-js`) expose factories or a `createValidator()` that return a `Validator<C, Out>`, all built on `defineValidatorAdapter` (`packages/validup/src/validator/adapter.ts`):
 
 ```ts
 export function createValidator<C, Z extends ZodType>(

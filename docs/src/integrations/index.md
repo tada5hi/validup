@@ -60,7 +60,6 @@ import { createValidator as createStandard } from '@validup/standard-schema';
 
 ## Writing your own
 
-<!-- verify: adapter kit -->
 Build a validator adapter with `defineValidatorAdapter` from `validup`. The three shipped adapters are built on it. You describe how to parse a value with the foreign library and how to read its result; the kit does the rest:
 
 ```typescript

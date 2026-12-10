@@ -112,7 +112,6 @@ isStrongPassword({ minLength: 12, minNumbers: 2 });
 
 ## Generic wrap: `createValidator`
 
-<!-- verify: adapter kit -->
 Every factory, and the generic `createValidator`, is built on validup's [`defineValidatorAdapter`](https://validup.tada5hi.net/integrations/#writing-your-own): the predicate runs synchronously, so each factory works under `runSync()`. The factory signatures are unchanged.
 
 For validators not pre-baked (`isCreditCard`, `isJWT`, `isMobilePhone`, `isPostalCode`, …):

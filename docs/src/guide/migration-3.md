@@ -225,10 +225,10 @@ container.mount('address', defineSchema().mount('city', isString));
 
 ### `defineValidatorAdapter`
 
-<!-- verify: adapter kit -->
 `defineValidatorAdapter(options)` builds a `Validator` over an external validation library. You supply how to parse a value and how to read the result; the kit resolves a per-run `(ctx) => schema` input, keeps a synchronous parse synchronous (so the validator works under `runSync()`), raises `RunSyncViolationError` once for an async parse under `runSync()`, throws a `ValidupError` for a non-empty issue list and guards `describe`. `@validup/zod`, `@validup/standard-schema` and `@validup/validator-js` are built on it. See [Writing your own adapter](/integrations/#writing-your-own).
 
 ### `@validup/standard-schema` under `runSync`
 
-<!-- verify: adapter kit -->
 `@validup/standard-schema` validators now work under `runSync()` / `safeRunSync()` when the schema validates synchronously. In 2.x every one of them raised `RunSyncViolationError`. A schema whose `validate` returns a promise still raises it.
+
+A result carrying an empty `issues` list still fails (the Standard Schema spec treats the presence of `issues` as a failure), but now with one `VALUE_INVALID` issue instead of an empty issue list.

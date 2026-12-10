@@ -77,7 +77,6 @@ type StandardSchemaCreateFn<C = unknown> = (ctx: ValidatorContext<C>) => Standar
 
 ## Run Modes
 
-<!-- verify: adapter kit -->
 The adapter returns whatever `~standard.validate` returns: a synchronous result stays synchronous, a promise stays a promise. A schema that validates synchronously therefore also works under `runSync()` / `safeRunSync()`; one whose `validate` returns a promise (an async refinement, for example) raises a `RunSyncViolationError` there, which is structural and not folded into the issue list. The adapter is built on validup's `defineValidatorAdapter`.
 
 ## Result Caching

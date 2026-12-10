@@ -24,7 +24,6 @@ The adapter calls `schema['~standard'].validate(ctx.value)` and returns a validu
 
 ## Run modes
 
-<!-- verify: adapter kit -->
 The adapter returns whatever `~standard.validate` returns: a synchronous result stays synchronous, a promise stays a promise. A schema that validates synchronously therefore also works under [`runSync()` / `safeRunSync()`](/guide/run-modes); one whose `validate` returns a promise (an async refinement, for example) raises a `RunSyncViolationError` there, which is structural and not folded into the issue list. The adapter is built on [`defineValidatorAdapter`](/integrations/#writing-your-own).
 
 ## Result caching (`sideEffect`)
