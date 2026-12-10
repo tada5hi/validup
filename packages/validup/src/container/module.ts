@@ -959,7 +959,10 @@ export class Container<
      *
      * Mount selection mirrors `run()` without run options: the group filter
      * and the container-level `pathsToInclude` / `pathsToExclude` decide
-     * which mounts appear. Synchronous; never touches input data.
+     * which of this container's own top-level mounts appear. Keys
+     * contributed by keyless child containers and nested remainders are not
+     * narrowed (`run()` forwards the filter to them), so the schema can be
+     * stricter there. Synchronous; never touches input data.
      */
     describe(options: DescribeOptions = {}): JSONSchema {
         const { pathsToInclude, pathsToExclude } = this.resolveContainerFilters({});
