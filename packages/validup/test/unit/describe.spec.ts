@@ -230,6 +230,37 @@ describe('src/container/describe', () => {
         });
     });
 
+    it('keeps required names a keyless child declares without a property schema', () => {
+        const foreign = {
+            run: async () => ({}),
+            safeRun: async () => ({ success: true as const, data: {} }),
+            describe: () => ({
+                type: 'object',
+                properties: { a: { type: 'string' } },
+                required: ['a', 'token'],
+            }),
+        };
+
+        const c = new Container();
+
+        c.mount(foreign);
+        expect(c.describe()).toEqual({
+            $schema: DIALECT,
+            type: 'object',
+            properties: { a: { type: 'string' }, token: {} },
+            required: ['a', 'token'],
+        });
+
+        const optional = new Container();
+
+        optional.mount({ optional: true }, foreign);
+        expect(optional.describe()).toEqual({
+            $schema: DIALECT,
+            type: 'object',
+            properties: { a: { type: 'string' }, token: {} },
+        });
+    });
+
     it('describes a container without describe() as {}', () => {
         const foreign = {
             run: async () => ({}),
@@ -546,6 +577,24 @@ describe('src/describe/helpers', () => {
         expect(defs).toEqual({ x_A: { type: 'null' }, x_A_2: { type: 'string' } });
     });
 
+    it('hoistDefs walks legacy definitions as a schema map', () => {
+        const defs: Record<string, JSONSchema> = {};
+        const out = hoistDefs({
+            $defs: { A: { type: 'string' } },
+            definitions: { const: { $ref: '#/$defs/A' } },
+            $ref: '#/definitions/const',
+        }, defs, 'x_');
+
+        expect(out).toEqual({ $ref: '#/$defs/x_root' });
+        expect(defs).toEqual({
+            x_A: { type: 'string' },
+            x_root: {
+                definitions: { const: { $ref: '#/$defs/x_A' } },
+                $ref: '#/$defs/x_root/definitions/const',
+            },
+        });
+    });
+
     it('hoistDefs leaves $ref-like data under const / enum / default untouched', () => {
         const defs: Record<string, JSONSchema> = {};
         const out = hoistDefs({
@@ -836,6 +885,47 @@ describe('describe: recursive container graphs', () => {
         expect(schema.$ref).toBe('#/$defs/validup_container_2');
         expect(Object.keys(schema.$defs as object).sort())
             .toEqual(['children_items_validup_container_1', 'validup_container_2']);
+    });
+
+    it('describes a container mounted directly under one of its own keys', () => {
+        const c = new Container();
+
+        c.mount('name', str);
+        c.mount('next', { optional: true }, c);
+
+        const schema = c.describe();
+
+        expectResolvable(schema);
+
+        const validate = compile(schema);
+
+        expect(validate({ name: 'a', next: { name: 'b' } })).toBe(true);
+        expect(validate({ name: 'a', next: {} })).toBe(false);
+    });
+
+    it('does not let a generated definition overwrite a hoisted one of the same name', () => {
+        const c = new Container();
+
+        c.mount('validup', defineValidator({
+            run: (ctx) => ctx.value,
+            describe: () => ({
+                $ref: '#/$defs/container_1',
+                $defs: { container_1: { type: 'string' } },
+            }),
+        }));
+        c.mount('children', each(c));
+
+        const schema = c.describe();
+
+        expectResolvable(schema);
+        expect(schema.$defs).toHaveProperty('validup_container_1', { type: 'string' });
+
+        const validate = compile(schema);
+
+        expect(validate({ validup: 'ok', children: [] })).toBe(true);
+        expect(validate({ validup: 'ok', children: [{ validup: 'ok', children: [] }] })).toBe(true);
+        expect(validate({ validup: 1, children: [] })).toBe(false);
+        expect(validate({ validup: 'ok', children: [{ validup: 1, children: [] }] })).toBe(false);
     });
 
     it('keeps the output of an unreferenced container unchanged', () => {

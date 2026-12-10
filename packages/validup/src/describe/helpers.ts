@@ -32,7 +32,7 @@ const DATA_KEYWORDS = new Set(['const', 'enum', 'default', 'examples']);
  * property names (a property may be called `const`), so each value is
  * walked as a schema without the data-keyword check at the map level.
  */
-const SCHEMA_MAP_KEYWORDS = new Set(['properties', 'patternProperties', '$defs', 'dependentSchemas']);
+const SCHEMA_MAP_KEYWORDS = new Set(['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas']);
 
 function define<V>(target: Record<PropertyKey, V>, key: PropertyKey, value: V) {
     // defineProperty, not assignment: a key such as `__proto__` must land as
@@ -255,15 +255,28 @@ export function hoistDefs(
  */
 const describing = new Map<object, { referenced: boolean }>();
 
-/**
- * Definition names of the outermost `describe()` call in progress, numbered
- * from 1 in first-referenced order. Created with the first active container
- * and discarded when the last one finishes, so the same graph always yields
- * the same document, whatever was described before.
- */
-let defNames: Map<object, string> | undefined;
+type ContainerDefName = {
+    /**
+     * Preferred definition name, numbered from 1 in first-referenced order.
+     */
+    base: string,
+    /**
+     * Name used by refs while the graph is being traversed. It cannot match
+     * an authored or hoisted definition, so a ref to the container is never
+     * confused with one to another definition before its final name is known.
+     */
+    placeholder: string,
+};
 
-function containerDefName(container: object): string {
+/**
+ * Definition names of the outermost `describe()` call in progress. Created
+ * with the first active container and discarded when the last one finishes,
+ * so the same graph always yields the same document, whatever was described
+ * before.
+ */
+let defNames: Map<object, ContainerDefName> | undefined;
+
+function containerDefName(container: object): ContainerDefName {
     if (typeof defNames === 'undefined') {
         defNames = new Map();
     }
@@ -271,7 +284,12 @@ function containerDefName(container: object): string {
     let name = defNames.get(container);
 
     if (typeof name === 'undefined') {
-        name = `validup_container_${defNames.size + 1}`;
+        const index = defNames.size + 1;
+
+        name = {
+            base: `validup_container_${index}`,
+            placeholder: `\u0000validup_container_${index}`,
+        };
         defNames.set(container, name);
     }
 
@@ -282,12 +300,14 @@ function containerDefName(container: object): string {
  * Run `Container.describe()`'s body with cycle detection. A container
  * re-entered while it is being described (`c.mount('children', each(c))`,
  * mutual recursion, an ancestor mounted below a descendant) yields
- * `{ $ref: '#/$defs/<name>' }` instead of recursing. Enclosing `hoistDefs`
- * calls pass that ref through as dangling. Once the re-entered container's
- * own body is done, it is moved into `$defs` under that name and the result
- * becomes `{ $schema, $ref, $defs }`, so the ref resolves from this root and
- * a parent nesting the result re-prefixes the name like any other def.
- * A container that was not re-entered returns its body unchanged.
+ * `{ $ref: '#/$defs/<placeholder>' }` instead of recursing. Enclosing
+ * `hoistDefs` calls pass that ref through as dangling. Once the re-entered
+ * container's own body is done, it is moved into `$defs` under a name
+ * reserved next to the definitions already hoisted (`validup_container_<n>`,
+ * suffixed on collision), every placeholder ref is rewritten to that name,
+ * and the result becomes `{ $schema, $ref, $defs }`, so the ref resolves from
+ * this root and a parent nesting the result re-prefixes the name like any
+ * other def. A container that was not re-entered returns its body unchanged.
  */
 export function describeContainer(container: object, body: () => JSONSchema): JSONSchema {
     const active = describing.get(container);
@@ -295,7 +315,7 @@ export function describeContainer(container: object, body: () => JSONSchema): JS
     if (active) {
         active.referenced = true;
 
-        return { $ref: `${DEFS_REF_PREFIX}${escapePointer(containerDefName(container))}` };
+        return { $ref: `${DEFS_REF_PREFIX}${escapePointer(containerDefName(container).placeholder)}` };
     }
 
     const state = { referenced: false };
@@ -309,7 +329,7 @@ export function describeContainer(container: object, body: () => JSONSchema): JS
             return output;
         }
 
-        const name = containerDefName(container);
+        const { base, placeholder } = containerDefName(container);
         const defs: Record<string, JSONSchema> = {};
         const schema: JSONSchema = {};
         const keys = Object.keys(output);
@@ -328,11 +348,28 @@ export function describeContainer(container: object, body: () => JSONSchema): JS
             }
         }
 
-        define(defs, name, schema);
+        const name = reserveName(defs, base);
+        const from = `${DEFS_REF_PREFIX}${escapePointer(placeholder)}`;
+        const to = `${DEFS_REF_PREFIX}${escapePointer(name)}`;
+        const rewrite = (ref: string): string => {
+            if (ref === from || ref.startsWith(`${from}/`)) {
+                return `${to}${ref.slice(from.length)}`;
+            }
+
+            return ref;
+        };
+
+        const defNamesList = Object.keys(defs);
+
+        for (const defName of defNamesList) {
+            define(defs, defName, rewriteRefs(defs[defName], rewrite) as JSONSchema);
+        }
+
+        define(defs, name, rewriteRefs(schema, rewrite) as JSONSchema);
 
         return {
             $schema: JSON_SCHEMA_DIALECT,
-            $ref: `${DEFS_REF_PREFIX}${escapePointer(name)}`,
+            $ref: to,
             $defs: defs,
         };
     } finally {
@@ -595,11 +632,21 @@ function describeMount(
     const properties = (schema.properties ?? {}) as Record<string, JSONSchema>;
     const childRequired = (schema.required ?? []) as unknown[];
 
-    return Object.entries(properties).map(([key, value]) => ({
+    const entries: DescribeEntry[] = Object.entries(properties).map(([key, value]) => ({
         path: [key],
         schema: value,
         required: required && childRequired.includes(key),
     }));
+
+    // A required name without a property schema still constrains the
+    // parent: keep it, with `{}` as its schema.
+    for (const key of childRequired) {
+        if (typeof key === 'string' && !hasOwnProperty(properties, key)) {
+            entries.push({ path: [key], schema: {}, required });
+        }
+    }
+
+    return entries;
 }
 
 /**
