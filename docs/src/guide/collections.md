@@ -12,7 +12,7 @@ eachValue<C, Out>(target: EachTarget<C, Out>): ValidatorDescriptor<C, Record<str
 type EachTarget<C, Out> = Validator<C, Out> | ValidatorDescriptor<C, Out> | IContainer<any, C>;
 ```
 
-The target is a bare validator function, a `ValidatorDescriptor` (anything `defineValidator` or an adapter's `createValidator` returns) or a container.
+The target is a bare validator function, a `ValidatorDescriptor` (anything `defineValidator` or an adapter's `createValidator` returns) or a container. Anything else throws a `TypeError` when `each` / `eachValue` is called, so a misconfigured target fails where it is built rather than on the first non-empty collection.
 
 ## Arrays: `each`
 

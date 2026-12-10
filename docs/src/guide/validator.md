@@ -119,6 +119,7 @@ The result is a `ValidatorDescriptor`, not a function:
 - It follows the run mode. Under `runSync()` every element runs synchronously, and an element that returns a promise (or a container without `runSync`) throws a `RunSyncViolationError`; under `run()` it awaits each element.
 - It describes itself for [`container.describe()`](/guide/describe): `{ allOf: [...] }` for `compose`, `{ anyOf: [...] }` for `composeOneOf`, when every element can describe itself. Otherwise it is `{}`.
 - It is `sideEffect: true` (never cached) when any element is a container or a side-effecting descriptor.
+- An element that is not a function, a descriptor or a container throws a `TypeError` when `compose` is called, not when it runs.
 
 To call a composed validator yourself, use its `run` method: `compose([...]).run(ctx)`.
 

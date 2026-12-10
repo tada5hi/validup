@@ -941,3 +941,27 @@ describe('compose as a sync-aware, self-describing descriptor', () => {
         expect(composeOneOf([str, new Container()]).sideEffect).toBe(true);
     });
 });
+
+describe('compose: element validation', () => {
+    it.each([
+        ['undefined', undefined],
+        ['null', null],
+        ['a string', 'isString'],
+        ['a plain object', { name: 'x' }],
+    ])('throws a TypeError at factory time for %s', (_, element) => {
+        expect(() => compose([(ctx) => ctx.value, element as any])).toThrow(TypeError);
+        expect(() => composeOneOf([element as any])).toThrow(TypeError);
+    });
+
+    it('rejects a non-array element list', () => {
+        expect(() => compose('nope' as any)).toThrow(TypeError);
+    });
+
+    it('accepts functions, descriptors and containers', () => {
+        expect(() => compose([
+            (ctx) => ctx.value,
+            defineValidator({ run: (ctx) => ctx.value }),
+            new Container(),
+        ])).not.toThrow();
+    });
+});

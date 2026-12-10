@@ -413,3 +413,22 @@ describe('each / eachValue', () => {
         expect(bad.map((item) => item.path)).toEqual([['items', 1, 'name']]);
     });
 });
+
+describe('each / eachValue: target validation', () => {
+    it.each([
+        ['undefined', undefined],
+        ['null', null],
+        ['a string', 'isString'],
+        ['a plain object', { name: 'x' }],
+        ['a number', 1],
+    ])('throws a TypeError at factory time for %s', (_, target) => {
+        expect(() => each(target as any)).toThrow(TypeError);
+        expect(() => eachValue(target as any)).toThrow(TypeError);
+    });
+
+    it('accepts a function, a descriptor and a container', () => {
+        expect(() => each((ctx) => ctx.value)).not.toThrow();
+        expect(() => each(str)).not.toThrow();
+        expect(() => eachValue(new Container())).not.toThrow();
+    });
+});

@@ -17,7 +17,12 @@ import type { DescribeOptions, JSONSchema } from '../describe/types';
 import { ValidupError } from '../error';
 import type { ValidatorContext, ValidatorDescriptor } from '../validator/types';
 import { errorToIssues } from './error-to-issues';
-import { carryContainerOrigin, elementSideEffect, invokeElement } from './invoke';
+import {
+    assertElement,
+    carryContainerOrigin,
+    elementSideEffect,
+    invokeElement,
+} from './invoke';
 import { buildOneOfFailedGroup } from './one-of-failed';
 
 import type { ComposeElement, ComposeOptions } from './types';
@@ -90,6 +95,12 @@ export function compose<C = unknown>(
     elements: ComposeElement<C>[],
     options: ComposeOptions = {},
 ): ValidatorDescriptor<C> {
+    if (!Array.isArray(elements)) {
+        throw new TypeError('compose: elements must be an array.');
+    }
+
+    elements.forEach((element, index) => assertElement(element, `compose: element ${index}`));
+
     if (options.oneOf === true) {
         return buildDescriptor(elements, (ctx) => composeAnyOfBody(elements, ctx), 'anyOf');
     }

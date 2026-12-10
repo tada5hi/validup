@@ -19,7 +19,7 @@ import type { DescribeOptions, JSONSchema } from '../describe/types';
 import { ValidupError } from '../error';
 import type { ValidatorContext, ValidatorDescriptor } from '../validator/types';
 import { errorToIssues } from './error-to-issues';
-import { carryContainerOrigin, invokeElement } from './invoke';
+import { assertElement, carryContainerOrigin, invokeElement } from './invoke';
 import type { EachTarget } from './types';
 
 /**
@@ -134,6 +134,8 @@ function buildDescriptor<C>(
     target: EachTarget<C>,
     kind: CollectionKind,
 ): ValidatorDescriptor<C> {
+    assertElement(target, kind === ARRAY ? 'each: target' : 'eachValue: target');
+
     const descriptor: ValidatorDescriptor<C> = {
         run: (ctx) => (ctx.sync ?
             runTwinSync(eachBody(target, kind, ctx)) :

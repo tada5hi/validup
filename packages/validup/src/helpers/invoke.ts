@@ -137,3 +137,24 @@ export function elementSideEffect(element: ComposeElement<any>): boolean | undef
 
     return undefined;
 }
+
+/**
+ * Throw a `TypeError` unless `element` is something `invokeElement` can
+ * run: a function, a `ValidatorDescriptor` or an `IContainer`. Called at
+ * factory time, so a misconfigured `each` / `compose` fails where it is
+ * built instead of reporting a per-element issue at run time (or passing
+ * vacuously on an empty collection).
+ */
+export function assertElement(element: unknown, label: string): void {
+    if (
+        typeof element === 'function' ||
+        isContainer(element) ||
+        isValidatorDescriptor(element)
+    ) {
+        return;
+    }
+
+    const kind = element === null ? 'null' : typeof element;
+
+    throw new TypeError(`${label} must be a validator function, a ValidatorDescriptor or a container, got ${kind}.`);
+}

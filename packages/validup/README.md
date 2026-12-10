@@ -963,6 +963,7 @@ The returned descriptor:
 - follows the run mode: under `runSync()` every element runs synchronously (an element returning a promise, or a container without `runSync`, throws `RunSyncViolationError`); under `run()` each element is awaited.
 - describes itself as `{ allOf: [...] }` (`compose`) or `{ anyOf: [...] }` (`composeOneOf`) when every element can describe itself, else `{}`. Element `$defs` are hoisted into the composed schema's own `$defs`.
 - is `sideEffect: true` when any element is a container or a side-effecting descriptor.
+- rejects, with a `TypeError` at `compose(...)` time, an element that is not a function, a descriptor or a container.
 
 Call it directly with `compose([...]).run(ctx)`; the result is not a function.
 
