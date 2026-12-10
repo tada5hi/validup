@@ -6,8 +6,6 @@
  */
 
 import { describe, expect, it } from 'vitest';
-// Not a declared dependency: Ajv is resolvable through the workspace's
-// tooling and only used here to check that describe() output compiles.
 import Ajv2020 from 'ajv/dist/2020';
 import type { JSONSchema } from '../../src';
 import {
