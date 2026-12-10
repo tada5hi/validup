@@ -304,4 +304,39 @@ describe('Container.runSync thenable ownership', () => {
 
         expect(() => container.runSync({ name: 'a' })).toThrow(RunSyncViolationError);
     });
+
+    it('should reject an array or function thenable, directly and as a compose element', () => {
+        const arrayThenable = () => Object.assign([], {
+            then(resolve: (v: unknown) => void) {
+                resolve('done'); 
+            }, 
+        });
+        const fnThenable = () => Object.assign(() => undefined, {
+            then(resolve: (v: unknown) => void) {
+                resolve('done'); 
+            }, 
+        });
+
+        for (const validator of [arrayThenable, fnThenable]) {
+            const direct = new Container();
+
+            direct.mount('name', validator);
+            expect(() => direct.runSync({ name: 'a' })).toThrow(RunSyncViolationError);
+
+            const composed = new Container();
+
+            composed.mount('name', compose([validator]));
+            expect(() => composed.runSync({ name: 'a' })).toThrow(RunSyncViolationError);
+        }
+    });
+
+    it('should accept a plain array or function returned synchronously', () => {
+        const fn = () => 1;
+        const container = new Container();
+
+        container.mount('list', () => [1, 2]);
+        container.mount('fn', () => fn);
+
+        expect(container.runSync({ list: 'x', fn: 'y' })).toEqual({ list: [1, 2], fn });
+    });
 });

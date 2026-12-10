@@ -5,7 +5,6 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { isObject } from '../utils/object';
 
 /**
  * Thrown by `Container.runSync` when a validator returns a Promise or a
@@ -41,7 +40,11 @@ export function isRunSyncViolation(e: unknown): e is RunSyncViolationError {
  * Structural thenable probe.
  */
 export function isThenable(input: unknown): input is PromiseLike<unknown> {
-    return isObject(input) &&
+    // Arrays and functions can be thenables too, so not `isObject`.
+    return (
+        (typeof input === 'object' && input !== null) ||
+        typeof input === 'function'
+    ) &&
         typeof (input as { then?: unknown }).then === 'function';
 }
 
