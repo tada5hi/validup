@@ -5,7 +5,6 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { pathToArray } from 'pathtrace';
 import type { Mount } from '../../container/types';
 import { hasOwnProperty, isObject } from '../../utils';
 import type { DescribeOptions, JSONSchema } from '../types';
@@ -194,7 +193,7 @@ function describeMount(
     options: DescribeOptions,
     scope: HoistScope,
 ): DescribeEntry[] {
-    const path = item.path ? normalizeSegments(pathToArray(item.path)) : [];
+    const path = normalizeSegments(item.segments);
     const required = !item.options.optional;
 
     let schema: JSONSchema | undefined;

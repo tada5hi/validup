@@ -22,6 +22,7 @@ import {
     elementFailureIssues,
     invokeElement,
 } from '../invoke';
+import { appendPathKey } from '../path-key';
 import type { CollectionKind, CollectionTarget } from './types';
 
 export function buildCollectionValidator<C>(
@@ -101,7 +102,7 @@ function* collectionBody<C>(
             const result = yield* invokeElement(target, {
                 ...ctx,
                 value: element,
-                key: kind.elementKey(ctx.key, key),
+                key: appendPathKey(ctx.key, key),
                 path: [...ctx.path, key],
             });
 
@@ -113,7 +114,7 @@ function* collectionBody<C>(
 
             // Never zero issues per failed element: an element that threw
             // an empty `ValidupError` must still fail the collection.
-            for (const issue of elementFailureIssues(e, kind.elementKey(ctx.key, key))) {
+            for (const issue of elementFailureIssues(e, appendPathKey(ctx.key, key))) {
                 issues.push(carryContainerOrigin(issue, prefixIssuePath(issue, [key])));
             }
         }

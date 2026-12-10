@@ -124,6 +124,19 @@ describe('module/mount-key', () => {
         expect(await container.run({ foo: ['a', 'b'] }, { flat: true })).toEqual({ 'foo[1]': 'b' });
     });
 
+    it('should reject an unsafe path segment at mount time', () => {
+        const container = new Container();
+
+        expect(() => container.mount('__proto__.polluted', (ctx) => ctx.value)).toThrow(SyntaxError);
+        expect(() => container.mount('a.constructor', (ctx) => ctx.value)).toThrow(SyntaxError);
+    });
+
+    it('should reject an empty path segment at mount time', () => {
+        const container = new Container();
+
+        expect(() => container.mount('a..b', (ctx) => ctx.value)).toThrow(SyntaxError);
+    });
+
     it('should reject mount() with no arguments', () => {
         const container = new Container();
 

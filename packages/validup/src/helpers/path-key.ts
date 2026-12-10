@@ -84,3 +84,70 @@ export function matchPathKey(path: string, key: string): string | undefined {
 
     return segmentsToPath(pathSegments.slice(keySegments.length));
 }
+
+/**
+ * A mount path parsed once, at `mount()` time: the canonical key string
+ * (`items[0].name`) and its segments.
+ */
+type CompiledPath = {
+    key: string,
+    segments: PropertyKey[],
+};
+
+/**
+ * The keys pathtrace refuses to traverse. A mount over one of them could
+ * never read or write its value, so it is rejected up front.
+ */
+const UNSAFE_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
+
+const WILDCARD_SEGMENTS = new Set(['*', '**', '[*]']);
+
+/**
+ * Parse and validate a mount path. Throws `SyntaxError` for a wildcard, an
+ * unsafe or an empty segment, so a path that could never resolve fails at
+ * `mount()` instead of on every run.
+ */
+export function compilePath(input: string): CompiledPath {
+    if (/^\.|\.\.|\.$/.test(input)) {
+        throw new SyntaxError(`Mount path "${input}" contains an empty segment.`);
+    }
+
+    const segments = pathToArray(input);
+
+    for (const segment of segments) {
+        if (WILDCARD_SEGMENTS.has(String(segment))) {
+            throw new SyntaxError(`Wildcard mount paths are not supported (got "${input}"). Mount the collection key and use arrayOf() for arrays or recordOf() for records.`);
+        }
+
+        if (UNSAFE_SEGMENTS.has(String(segment))) {
+            throw new SyntaxError(`Mount path "${input}" contains the unsafe segment "${String(segment)}".`);
+        }
+    }
+
+    return { key: segmentsToPath(segments), segments };
+}
+
+/**
+ * Join two canonical path keys into one canonical key. An empty side is the
+ * identity, so a keyless child contributes its own keys unchanged.
+ */
+export function joinPathKey(parent: string, child: string): string {
+    if (parent.length === 0) {
+        return child;
+    }
+
+    if (child.length === 0) {
+        return parent;
+    }
+
+    return segmentsToPath([...pathToArray(parent), ...pathToArray(child)]);
+}
+
+/**
+ * Append one raw segment (an array index or a record key) to a canonical
+ * path key. The segment is taken verbatim, so a record key containing a dot
+ * stays one segment (`meta["a.b"]`) instead of splitting in two.
+ */
+export function appendPathKey(parent: string, segment: PropertyKey): string {
+    return segmentsToPath([...(parent ? pathToArray(parent) : []), segment]);
+}

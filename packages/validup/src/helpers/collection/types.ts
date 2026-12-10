@@ -40,6 +40,5 @@ export type CollectionKind = {
     keyword: 'items' | 'additionalProperties',
     type: 'array' | 'object',
     defsPrefix: string,
-    elementKey: (parent: string, key: number | string) => string,
     create: () => unknown[] | Record<string, unknown>,
 };

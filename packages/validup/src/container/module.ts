@@ -56,7 +56,12 @@ import { PathsStrictViolationError } from './paths-strict-violation';
 import { isStructuralThrow } from './structural-throw';
 // Leaf module: `helpers/invoke.ts` is internal and not in the helpers barrel.
 import { isContainerIssue } from '../helpers/invoke';
-import { canonicalizePath, matchPathKey, segmentsToPath } from '../helpers/path-key';
+import {
+    canonicalizePath,
+    compilePath,
+    joinPathKey,
+    matchPathKey,
+} from '../helpers/path-key';
 
 /**
  * Bundle of state the error path needs from the surrounding run loop.
@@ -257,21 +262,17 @@ export class Container<
             throw new SyntaxError('No container/validator could be extracted from the fn arguments.');
         }
 
+        // Parsed and validated once, here: one canonical spelling per
+        // location (`foo.1` and `foo[1]` both become `foo[1]`), so output
+        // reads/writes, cache keys, issue paths and describe() agree on its
+        // identity, and a path that could never resolve fails at mount time.
+        let segments: PropertyKey[] = [];
+
         if (typeof path === 'string' && path.length > 0) {
-            const segments = pathToArray(path);
+            const compiled = compilePath(path);
 
-            const hasWildcard = segments.some((segment) => segment === '*' || segment === '**' || segment === '[*]');
-
-            if (hasWildcard) {
-                throw new SyntaxError(`Wildcard mount paths are not supported (got "${path}"). Mount the collection key and use arrayOf() for arrays or recordOf() for records.`);
-            }
-
-            // One canonical spelling per location (`foo.1` and `foo[1]` both
-            // become `foo[1]`), so output reads/writes, cache keys, issue
-            // paths and describe() agree on its identity. Path filters match
-            // segment by segment (`matchPathKey`), so either spelling works
-            // there too.
-            path = segmentsToPath(segments);
+            path = compiled.key;
+            segments = compiled.segments;
         }
 
         if (dataKind === 'container') {
@@ -279,6 +280,7 @@ export class Container<
                 options,
                 data: data as IContainer<any, any>,
                 path,
+                segments,
                 type: 'container',
             });
 
@@ -292,6 +294,7 @@ export class Container<
                 options,
                 data: descriptor.run,
                 path,
+                segments,
                 type: 'validator',
                 sideEffect: descriptor.sideEffect,
                 // Bound so a method-style `describe` keeps its `this`, matching
@@ -306,6 +309,7 @@ export class Container<
             options,
             data: data as ValidatorFn<C>,
             path,
+            segments,
             type: 'validator',
         });
     }
@@ -474,7 +478,7 @@ export class Container<
                         const tmpKeys = Object.keys(tmp);
 
                         for (const tmpKey of tmpKeys) {
-                            output[this.mergePaths(key, tmpKey)] = tmp[tmpKey];
+                            output[joinPathKey(key, tmpKey)] = tmp[tmpKey];
                         }
                     } else if (item.type === 'validator') {
                         const snapshot: ResultCacheSnapshot = {
@@ -553,7 +557,7 @@ export class Container<
                         }
                     }
                 } catch (e) {
-                    const attribution = plan || this.describeKey(key);
+                    const attribution = plan || { keyParts: item.segments, pathRelative: item.segments.at(-1) };
 
                     this.collectExecutionFailure({
                         error: e,
@@ -697,7 +701,7 @@ export class Container<
                     promise = this.ownRejection(Promise.reject(e));
                 }
 
-                const attribution = plan || this.describeKey(key);
+                const attribution = plan || { keyParts: item.segments, pathRelative: item.segments.at(-1) };
 
                 tasks.push({
                     key,
@@ -754,7 +758,7 @@ export class Container<
                         const tmpKeys = Object.keys(tmp);
 
                         for (const tmpKey of tmpKeys) {
-                            output[this.mergePaths(task.key, tmpKey)] = tmp[tmpKey];
+                            output[joinPathKey(task.key, tmpKey)] = tmp[tmpKey];
                         }
                     } else {
                         output[task.key] = result.value;
@@ -1005,7 +1009,7 @@ export class Container<
         pathsToInclude: string[] | undefined,
         pathsToExclude: string[] | undefined,
     ): MountKeyPlan {
-        const keyParts = key ? pathToArray(key) : [];
+        const keyParts = item.segments;
 
         return {
             keyParts,
@@ -1111,22 +1115,6 @@ export class Container<
         return item.options.optional === true;
     }
 
-    /**
-     * Attribution fallback for a throw raised before a {@link MountKeyPlan}
-     * exists — path expansion, key preparation, or the mount's value read.
-     *
-     * Produces the same `keyParts` / `pathRelative` pair `prepareMountKey`
-     * would have, so a pre-dispatch failure is attributed to the mount that
-     * caused it rather than surfacing path-less.
-     */
-    private describeKey(key: string): {
-        keyParts: PropertyKey[],
-        pathRelative: PropertyKey | undefined,
-    } {
-        const keyParts: PropertyKey[] = key ? pathToArray(key) : [];
-
-        return { keyParts, pathRelative: keyParts.at(-1) };
-    }
 
     /**
      * Build the option bag forwarded into a nested container's `run` /
@@ -1745,30 +1733,6 @@ export class Container<
         return true;
     }
 
-    /**
-     * Join flat-output keys with `.` separators, preserving any pre-existing
-     * leading dot on the right-hand side. Note: keys containing a *literal*
-     * dot collide with the dotted-path syntax used for nested-output
-     * expansion (see `setPathValue` in `pathtrace`) and will produce
-     * ambiguous output when re-expanded — avoid mounting/returning such keys.
-     */
-    private mergePaths(...args: (string | undefined)[]) {
-        let output : string = '';
-
-        for (const arg of args) {
-            if (!arg || arg.length === 0) {
-                continue;
-            }
-
-            if (arg.at(0) === '.') {
-                output += arg;
-            } else {
-                output += output.length > 0 ? `.${arg}` : arg;
-            }
-        }
-
-        return output;
-    }
 
     protected initialize() : void {
 

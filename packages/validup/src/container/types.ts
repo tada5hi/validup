@@ -400,6 +400,10 @@ export type BaseMount = {
      * shapes instead for inputs that contain literal-dot keys.
      */
     path?: string,
+    /**
+     * `path` parsed at mount time; empty for a keyless mount.
+     */
+    segments: PropertyKey[],
 };
 
 export type ContainerMount = BaseMount & {

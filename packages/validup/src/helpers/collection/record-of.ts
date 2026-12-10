@@ -32,7 +32,6 @@ const RECORD: CollectionKind = {
     keyword: 'additionalProperties',
     type: 'object',
     defsPrefix: 'values_',
-    elementKey: (parent, key) => (parent ? `${parent}.${String(key)}` : String(key)),
     create: () => ({}),
 };
 
