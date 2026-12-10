@@ -23,20 +23,6 @@ import { buildOneOfFailedGroup } from './one-of-failed';
 import type { ComposeElement, ComposeOptions } from './types';
 
 /**
- * Options for {@link compose}. Discriminated on `oneOf` so the type
- * surface enforces the (`bail` × `oneOf`) combinations that actually
- * make sense:
- *
- * - `{}` / `{ bail?: boolean }` / `{ oneOf: false }` — the **all**
- *   strategy: every validator must pass, stages thread their return
- *   value into the next, `bail` controls fail-fast vs. collect-all.
- * - `{ oneOf: true }` — the **any-of** strategy: the first branch to
- *   succeed wins and the composed validator returns its value;
- *   `bail` is rejected at compile time because there's no chain to
- *   bail out of.
- */
-
-/**
  * Compose multiple elements into a single `ValidatorDescriptor`.
  *
  * Default (`oneOf: false`): elements run in order; each stage's
@@ -145,7 +131,7 @@ function buildDescriptor<C>(
 
 /**
  * `{ [keyword]: [...] }` when every element describes itself, else `{}`
- * (an empty element list is `{}` too: `allOf` / `anyOf` must not be empty).
+ * (an empty element list is `{}` for `allOf` and `{ not: {} }` for `anyOf`).
  * Each element's `$defs` are hoisted under an `${index}_` prefix into the
  * composed schema's own `$defs`, so the result resolves on its own and is
  * re-hoisted by whichever document nests it.
@@ -156,7 +142,9 @@ function describeElements(
     keyword: 'allOf' | 'anyOf',
 ): JSONSchema {
     if (elements.length === 0) {
-        return {};
+        // `allOf` / `anyOf` must be non-empty. An empty chain passes
+        // anything; an empty any-of always fails.
+        return keyword === 'anyOf' ? { not: {} } : {};
     }
 
     const defs: Record<string, JSONSchema> = {};

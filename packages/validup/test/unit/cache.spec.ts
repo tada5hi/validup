@@ -10,6 +10,7 @@ import {
     Container,
     ResultCache,
     ValidupError,
+    compose,
     defineValidator,
     isResultCache,
 } from '../../src';
@@ -414,6 +415,71 @@ describe('src/cache', () => {
             await expect(container.run(data, { cache, parallel: true }))
                 .resolves.toEqual({ foo: { inner: 'bar' } });
             expect(calls).toBe(2);
+        });
+    });
+
+    describe('compose mounts', () => {
+        it('re-invokes a compose with a sideEffect element on every run', async () => {
+            let calls = 0;
+            const container = new Container<{ foo: string }>();
+
+            container.mount('foo', compose([defineValidator({
+                sideEffect: true,
+                run: (ctx) => {
+                    calls++;
+
+                    return ctx.value;
+                },
+            })]));
+
+            const cache = new ResultCache();
+
+            await container.run({ foo: 'x' }, { cache });
+            await container.run({ foo: 'x' }, { cache });
+
+            expect(calls).toBe(2);
+        });
+
+        it('re-invokes a compose with a container element on every run', async () => {
+            // The counting stage is pure; it re-runs only because the
+            // container element makes the whole compose side-effecting.
+            let calls = 0;
+            const child = new Container<{ bar: string }>();
+
+            child.mount('bar', (ctx) => ctx.value);
+
+            const container = new Container<{ foo: { bar: string } }>();
+
+            container.mount('foo', compose([(ctx) => {
+                calls++;
+
+                return ctx.value;
+            }, child]));
+
+            const cache = new ResultCache();
+
+            await container.run({ foo: { bar: 'x' } }, { cache });
+            await container.run({ foo: { bar: 'x' } }, { cache });
+
+            expect(calls).toBe(2);
+        });
+
+        it('still caches a compose of pure elements', async () => {
+            let calls = 0;
+            const container = new Container<{ foo: string }>();
+
+            container.mount('foo', compose([(ctx) => {
+                calls++;
+
+                return ctx.value;
+            }]));
+
+            const cache = new ResultCache();
+
+            await container.run({ foo: 'x' }, { cache });
+            await container.run({ foo: 'x' }, { cache });
+
+            expect(calls).toBe(1);
         });
     });
 });

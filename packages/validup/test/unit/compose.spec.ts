@@ -794,9 +794,48 @@ describe('compose as a sync-aware, self-describing descriptor', () => {
         expect(composeOneOf([str, defineValidator({ run: (ctx) => ctx.value })]).describe!({})).toEqual({});
     });
 
-    it('describes an empty composition as {}', () => {
+    it('describes an empty chain as {} and an empty any-of as { not: {} }', () => {
+        // An empty chain passes anything; an empty any-of always fails.
         expect(compose([]).describe!({})).toEqual({});
-        expect(composeOneOf([]).describe!({})).toEqual({});
+        expect(composeOneOf([]).describe!({})).toEqual({ not: {} });
+    });
+
+    it('names the absolute mount path in a sync violation', () => {
+        const child = new Container<{ b: string }>();
+
+        child.mount('b', compose([async (ctx) => ctx.value]));
+
+        const container = new Container<{ a: { b: string } }>();
+
+        container.mount('a', child);
+
+        expect(() => container.runSync({ a: { b: 'x' } }))
+            .toThrow('runSync: element at "a.b" returned a Promise');
+    });
+
+    it('does not leak an unhandled rejection from a sync-mode element', async () => {
+        const unhandled: unknown[] = [];
+        const listener = (reason: unknown) => {
+            unhandled.push(reason);
+        };
+
+        process.on('unhandledRejection', listener);
+
+        try {
+            const container = new Container<{ a: string }>();
+
+            container.mount('a', compose([() => Promise.reject(new Error('boom'))]));
+
+            expect(() => container.runSync({ a: 'x' })).toThrow(/runSync/);
+
+            await new Promise((resolve) => {
+                setTimeout(resolve, 10);
+            });
+        } finally {
+            process.off('unhandledRejection', listener);
+        }
+
+        expect(unhandled).toEqual([]);
     });
 
     it('describes composeOneOf as anyOf', () => {

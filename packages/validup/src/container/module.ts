@@ -51,7 +51,7 @@ import type {
 } from './types';
 import type { Issue } from '@ebec/core';
 import { defineIssueGroup, defineIssueItem, prefixIssuePath } from '@ebec/core';
-import { RunSyncViolationError } from './run-sync-violation';
+import { RunSyncViolationError, assertSyncOutcome } from './run-sync-violation';
 import { PathsStrictViolationError } from './paths-strict-violation';
 import { isStructuralThrow } from './structural-throw';
 
@@ -120,16 +120,6 @@ type OptionalDirective = {
     write: boolean,
     value?: unknown,
 };
-
-/**
- * Structural thenable probe. Used by the sync side of the validator effect to
- * reject the one thing a synchronous graph cannot tolerate: a validator that
- * returned a promise.
- */
-function isThenable(input: unknown): input is PromiseLike<unknown> {
-    return isObject(input) &&
-        typeof (input as { then?: unknown }).then === 'function';
-}
 
 export class Container<
     T extends Record<string, any> = Record<string, any>,
@@ -494,24 +484,10 @@ export class Container<
                             try {
                                 const result = yield* op(
                                     () => validator(ctx),
-                                    () => {
-                                        const outcome = validator(ctx);
-
-                                        if (isThenable(outcome)) {
-                                            // The thenable is abandoned here, so own its
-                                            // rejection: an async validator that rejects
-                                            // later must not surface as an unhandled
-                                            // rejection (fatal under Node's default mode).
-                                            // `Promise.resolve` subscribes on a later tick, so
-                                            // a `then` that throws becomes a handled rejection
-                                            // instead of replacing the structural error.
-                                            Promise.resolve(outcome).catch(() => { /* ownership only */ });
-
-                                            throw new RunSyncViolationError(`runSync: validator at "${key || '<root>'}" returned a Promise`);
-                                        }
-
-                                        return outcome;
-                                    },
+                                    () => assertSyncOutcome(
+                                        validator(ctx),
+                                        `runSync: validator at "${key || '<root>'}" returned a Promise`,
+                                    ),
                                 );
 
                                 output[key] = result;

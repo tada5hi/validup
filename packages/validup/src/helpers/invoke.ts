@@ -10,7 +10,7 @@ import { op } from 'twinop';
 // Leaf modules, not the `../container` barrel: the barrel re-exports
 // `container/module.ts`, which imports from `../helpers`.
 import { isContainer } from '../container/check';
-import { RunSyncViolationError } from '../container/run-sync-violation';
+import { RunSyncViolationError, assertSyncOutcome } from '../container/run-sync-violation';
 import type { IContainer } from '../container/types';
 import { isObject } from '../utils';
 import { isValidatorDescriptor } from '../validator/check';
@@ -23,13 +23,9 @@ import type { ComposeElement } from './types';
  * `helpers/index.ts`.
  */
 
-function isThenable(input: unknown): input is PromiseLike<unknown> {
-    return isObject(input) &&
-        typeof (input as { then?: unknown }).then === 'function';
-}
-
 function describeLocation(ctx: ValidatorContext<any>): string {
-    return [...ctx.path.map(String), ctx.key].filter(Boolean).join('.') || '<root>';
+    // `ctx.path` is absolute and already ends in the mount key.
+    return ctx.path.map(String).join('.') || '<root>';
 }
 
 /**
@@ -81,19 +77,10 @@ export function* invokeElement<C>(
 
     return yield* op<unknown>(
         () => call(ctx),
-        () => {
-            const outcome = call(ctx);
-
-            if (isThenable(outcome)) {
-                // Abandoned here, so own its rejection: a later rejection
-                // must not surface as an unhandled rejection.
-                Promise.resolve(outcome).catch(() => { /* ownership only */ });
-
-                throw new RunSyncViolationError(`runSync: element at "${describeLocation(ctx)}" returned a Promise`);
-            }
-
-            return outcome;
-        },
+        () => assertSyncOutcome(
+            call(ctx),
+            `runSync: element at "${describeLocation(ctx)}" returned a Promise`,
+        ),
     );
 }
 

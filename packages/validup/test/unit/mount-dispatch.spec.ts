@@ -104,9 +104,9 @@ describe('Container.mount — argument dispatch', () => {
         const composed = compose([
             defineValidator({ run: (ctx) => `${ctx.value}!`, describe: () => ({ type: 'string' }) }),
             defineValidator({
-                sideEffect: true, 
-                run: (ctx) => ctx.value, 
-                describe: () => ({ minLength: 1 }), 
+                sideEffect: true,
+                run: (ctx) => ctx.value,
+                describe: () => ({ minLength: 1 }),
             }),
         ]);
 
