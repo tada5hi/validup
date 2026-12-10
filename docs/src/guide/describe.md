@@ -40,16 +40,22 @@ new IpRangePolicyValidator().describe();
 
 ## What the schema promises
 
-`describe()` returns the **intended input**: what a well-formed client should send. The schema may be **stricter** than the runtime (input valid against the schema passes `run()`, but `run()` may accept more), and it never invents a rule. Anything that cannot describe itself is `{}`, which accepts any value.
+`describe()` returns the **intended input**: what a well-formed client should send. The schema describes what each describable part declares, and it never invents a rule. It is not a guarantee that input valid against the schema passes `run()`: a rule with no JSON Schema form is not described, which makes the schema **looser** than the runtime at that point. Such rules include:
 
-Known, accepted gaps between the schema and the runtime:
+- Undescribed mounts, reported as `{}` (accept anything): bare validator functions, factory inputs such as `createValidator((ctx) => schema)`, and zod schemas with no JSON Schema equivalent (`z.custom`).
+- zod `.refine()` / `.superRefine()` and other cross-field checks.
+- A key with both an index mount and a property mount below it (see the [limitation](#how-mounts-map-to-the-schema) below).
+- validator.js `isLength`, which counts characters the way validator.js does (an emoji can count differently from JSON Schema's `minLength` / `maxLength`).
+
+Elsewhere the schema may be **stricter** than the runtime. Known, accepted gaps:
 
 - A mount without `optional` is listed in `required`, even if its validator happens to accept a missing key.
 - `optionalValue` skips (for example `null` or `''`) do not widen the type.
 - validator.js coerces numbers and booleans to strings, but its schemas stay `type: 'string'`.
 - A key mounted twice becomes `allOf`, although the second mount runs against the first one's output.
+- `compose` threads each stage's output into the next stage, but its schema is `allOf` over every element's input schema. When a stage transforms or strips the value, that `allOf` can be wrong or unsatisfiable.
 
-A client validating with the schema (for example with ajv) may therefore reject edge input the server would have accepted or coerced.
+Treat the schema as a contract for well-formed clients and a source for forms, not as a replacement for `run()`. A client validating with it (for example with ajv) may reject edge input the server would have accepted or coerced, and may accept input the server rejects.
 
 ## How mounts map to the schema
 
@@ -78,7 +84,7 @@ Only the root carries `$schema`. When a nested schema brings its own `$defs` (re
 
 ## Groups
 
-Pass `group` to describe only the mounts active for that group. Selection follows exactly the same rule as [`run()`](/guide/groups): ungrouped mounts always appear, `'*'` selects every mount, and without a group only ungrouped and `'*'`-grouped mounts appear. The group is forwarded to nested containers and to each validator's `describe()`.
+Pass `group` to describe only the mounts active for that group. Selection follows exactly the same rule as [`run()`](/guide/groups): ungrouped mounts always appear, `'*'` selects every mount, and without a group only ungrouped and `'*'`-grouped mounts appear. So `describe()` without `{ group }` leaves out every mount bound to a named group, just as `run()` without a group skips them. The group is forwarded to nested containers and to each validator's `describe()`.
 
 ```typescript
 const str = defineValidator({ run: (ctx) => ctx.value, describe: () => ({ type: 'string' }) });
