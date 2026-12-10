@@ -53,12 +53,21 @@ function unescapePointer(input: string) {
     return input.replace(/~1/g, '/').replace(/~0/g, '~');
 }
 
+/**
+ * A schema that declares `$id` is its own resource: a `#…` ref inside it
+ * resolves against that schema, not against the document root.
+ */
+function isSchemaResource(input: unknown): boolean {
+    return isObject(input) && typeof input.$id === 'string';
+}
+
 function rewriteRefs(input: unknown, rewrite: (ref: string) => string): unknown {
     if (Array.isArray(input)) {
         return input.map((el) => rewriteRefs(el, rewrite));
     }
 
-    if (!isObject(input)) {
+    // An embedded resource keeps its refs: they are relative to it.
+    if (!isObject(input) || isSchemaResource(input)) {
         return input;
     }
 
@@ -155,6 +164,10 @@ export function stripSchemaKeyword(schema: JSONSchema): JSONSchema {
  * A local `$ref: '#/$defs/<name>'` whose name is not among the schema's own
  * `$defs` (a dangling ref) is passed through unchanged.
  *
+ * A schema whose root declares `$id` is a self-contained resource: its refs
+ * resolve against itself, so it is returned unchanged with its `$defs` in
+ * place. Nested subschemas declaring `$id` are likewise not rewritten.
+ *
  * Mutates `defs`; returns the schema to place.
  */
 export function hoistDefs(
@@ -162,6 +175,10 @@ export function hoistDefs(
     defs: Record<string, JSONSchema>,
     prefix: string,
 ): JSONSchema {
+    if (isSchemaResource(schema)) {
+        return schema;
+    }
+
     const local = schema.$defs;
     const body: JSONSchema = {};
     const keys = Object.keys(schema);

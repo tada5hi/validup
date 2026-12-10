@@ -6,6 +6,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
+// Not a declared dependency: Ajv is resolvable through the workspace's
+// tooling and only used here to check that describe() output compiles.
+import Ajv2020 from 'ajv/dist/2020';
 import type { JSONSchema } from '../../src';
 import { Container, defineValidator } from '../../src';
 import { describeTarget, hoistDefs, stripSchemaKeyword } from '../../src/describe/helpers';
@@ -555,5 +558,101 @@ describe('src/describe/helpers', () => {
             default: { $ref: '#' },
             properties: { a: { $ref: '#/$defs/p_A' } },
         });
+    });
+});
+
+describe('describe: $id schema resources', () => {
+    const withId = defineValidator({
+        run: (ctx) => ctx.value,
+        describe: () => ({
+            $schema: DIALECT,
+            $id: 'https://example.test/value',
+            $ref: '#/$defs/Value',
+            $defs: { Value: { type: 'string' } },
+        }),
+    });
+
+    it('keeps a schema whose root carries $id intact (its own $defs and refs)', () => {
+        const c = new Container();
+
+        c.mount('x', withId);
+
+        const schema = c.describe();
+
+        expect(schema.properties).toEqual({
+            x: {
+                $id: 'https://example.test/value',
+                $ref: '#/$defs/Value',
+                $defs: { Value: { type: 'string' } },
+            },
+        });
+        expect(schema.$defs).toBeUndefined();
+    });
+
+    it('compiles with Ajv when an $id schema refers to its own $defs', () => {
+        // `$ref` one level below the `$id`: Ajv 8 overflows its stack on a
+        // nested `$id` with a sibling `$ref` (a resolver limitation, not a
+        // schema error), so the previous case is asserted structurally.
+        const resource = defineValidator({
+            run: (ctx) => ctx.value,
+            describe: () => ({
+                $schema: DIALECT,
+                $id: 'https://example.test/value',
+                allOf: [{ $ref: '#/$defs/Value' }],
+                $defs: { Value: { type: 'string' } },
+            }),
+        });
+
+        const c = new Container();
+
+        c.mount('x', resource);
+
+        const schema = c.describe();
+
+        expect(schema.$defs).toBeUndefined();
+
+        const validate = new Ajv2020({ strict: false }).compile(schema);
+
+        expect(validate({ x: 'a' })).toBe(true);
+        expect(validate({ x: 1 })).toBe(false);
+    });
+
+    it('does not rewrite refs inside a nested subschema that declares its own $id', () => {
+        const nested = defineValidator({
+            run: (ctx) => ctx.value,
+            describe: () => ({
+                type: 'object',
+                properties: {
+                    a: { $ref: '#/$defs/A' },
+                    b: {
+                        $id: 'https://example.test/b',
+                        allOf: [{ $ref: '#/$defs/A' }],
+                        $defs: { A: { type: 'number' } },
+                    },
+                },
+                $defs: { A: { type: 'string' } },
+            }),
+        });
+
+        const c = new Container();
+
+        c.mount('n', nested);
+
+        const schema = c.describe();
+
+        expect(schema.$defs).toEqual({ n_A: { type: 'string' } });
+        expect((schema.properties as any).n.properties).toEqual({
+            a: { $ref: '#/$defs/n_A' },
+            b: {
+                $id: 'https://example.test/b',
+                allOf: [{ $ref: '#/$defs/A' }],
+                $defs: { A: { type: 'number' } },
+            },
+        });
+
+        const validate = new Ajv2020({ strict: false }).compile(schema);
+
+        expect(validate({ n: { a: 'x', b: 1 } })).toBe(true);
+        expect(validate({ n: { a: 'x', b: 'y' } })).toBe(false);
     });
 });

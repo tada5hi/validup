@@ -82,6 +82,8 @@ Limitation: when one key has both an index mount and a property mount below it (
 
 Only the root carries `$schema`. When a nested schema brings its own `$defs` (recursive schemas do), they are hoisted into the root `$defs` under a name prefixed with the mount path (`tree_Node` for a `Node` definition mounted at `tree`), and every `$ref` is rewritten so it still resolves. A nested schema that references its own root (`$ref: '#'`) is moved into the root `$defs` as a whole.
 
+A nested schema that declares `$id` is a schema resource of its own: its `#` refs resolve against it, not against the document root. Such a schema is placed unchanged, its `$defs` included, and the refs inside any subschema that declares `$id` are never rewritten.
+
 ## Groups
 
 Pass `group` to describe only the mounts active for that group. Selection follows exactly the same rule as [`run()`](/guide/groups): ungrouped mounts always appear, `'*'` selects every mount, and without a group only ungrouped and `'*'`-grouped mounts appear. So `describe()` without `{ group }` leaves out every mount bound to a named group, just as `run()` without a group skips them.
