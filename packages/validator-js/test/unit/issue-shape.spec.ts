@@ -426,7 +426,7 @@ describe('descriptor own-property shape', () => {
         // Own-property shape is observable API surface, and `.toBeUndefined()`
         // cannot see a regression in it: writing `sideEffect: undefined`
         // unconditionally still reads back as `undefined` while turning
-        // `Object.keys(isEmail())` from `['run']` into `['sideEffect','run']`.
+        // `Object.keys(isEmail())` from `['describe','run']` into `['describe','sideEffect','run']`.
         // Inert inside validup (the container compares `item.sideEffect ===
         // true`), but it breaks `toStrictEqual` and any consumer using
         // `hasOwnProperty` to detect an EXPLICIT declaration.

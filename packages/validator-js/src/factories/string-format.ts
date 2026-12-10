@@ -25,7 +25,7 @@ export function isEmail<C = unknown>(
     const message = options.message ?? 'The value is not a valid email address';
 
     return defineValidator<C>({
-        describe: () => (options.allow_display_name ?
+        describe: () => (options.allow_display_name || options.require_display_name ?
             { type: 'string' } :
             { type: 'string', format: 'email' }),
         run: (ctx) => {

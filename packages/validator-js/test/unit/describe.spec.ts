@@ -40,83 +40,88 @@ function schemaOf(descriptor: ValidatorDescriptor<any>) {
 
 describe('describe()', () => {
     it('isEmail', () => {
-        expect(schemaOf(isEmail())).toEqual({ type: 'string', format: 'email' });
+        expect(schemaOf(isEmail())).toStrictEqual({ type: 'string', format: 'email' });
     });
 
     it('isEmail with display names accepted is plain string', () => {
-        expect(schemaOf(isEmail({ allow_display_name: true }))).toEqual(STRING);
+        expect(schemaOf(isEmail({ allow_display_name: true }))).toStrictEqual(STRING);
+        expect(schemaOf(isEmail({ require_display_name: true }))).toStrictEqual(STRING);
     });
 
     it('isURL stays plain (validator.js accepts protocol-less URLs)', () => {
-        expect(schemaOf(isURL())).toEqual(STRING);
+        expect(schemaOf(isURL())).toStrictEqual(STRING);
     });
 
     it('isUUID', () => {
-        expect(schemaOf(isUUID())).toEqual({ type: 'string', format: 'uuid' });
-        expect(schemaOf(isUUID({ version: '4' }))).toEqual({ type: 'string', format: 'uuid' });
+        expect(schemaOf(isUUID())).toStrictEqual({ type: 'string', format: 'uuid' });
+        expect(schemaOf(isUUID({ version: '4' }))).toStrictEqual({ type: 'string', format: 'uuid' });
+        expect(schemaOf(isUUID({ version: 'loose' }))).toStrictEqual({ type: 'string', format: 'uuid' });
+        expect(schemaOf(isUUID({ version: 'nil' }))).toStrictEqual({ type: 'string', format: 'uuid' });
     });
 
     it('isIP by version', () => {
-        expect(schemaOf(isIP({ version: 4 }))).toEqual({ type: 'string', format: 'ipv4' });
-        expect(schemaOf(isIP({ version: '6' }))).toEqual({ type: 'string', format: 'ipv6' });
-        expect(schemaOf(isIP())).toEqual(STRING);
+        expect(schemaOf(isIP({ version: '4' }))).toStrictEqual({ type: 'string', format: 'ipv4' });
+        expect(schemaOf(isIP({ version: 6 }))).toStrictEqual({ type: 'string', format: 'ipv6' });
+        expect(schemaOf(isIP({ version: 4 }))).toStrictEqual({ type: 'string', format: 'ipv4' });
+        expect(schemaOf(isIP({ version: '6' }))).toStrictEqual({ type: 'string', format: 'ipv6' });
+        expect(schemaOf(isIP())).toStrictEqual(STRING);
     });
 
     it('isDate / isISO8601 / numeric shapes are plain strings', () => {
-        expect(schemaOf(isDate())).toEqual(STRING);
-        expect(schemaOf(isISO8601())).toEqual(STRING);
-        expect(schemaOf(isISO8601({ strict: true }))).toEqual(STRING);
-        expect(schemaOf(isInt())).toEqual(STRING);
-        expect(schemaOf(isFloat())).toEqual(STRING);
-        expect(schemaOf(isNumeric())).toEqual(STRING);
-        expect(schemaOf(isDecimal())).toEqual(STRING);
+        expect(schemaOf(isDate())).toStrictEqual(STRING);
+        expect(schemaOf(isISO8601())).toStrictEqual(STRING);
+        expect(schemaOf(isISO8601({ strict: true }))).toStrictEqual(STRING);
+        expect(schemaOf(isInt())).toStrictEqual(STRING);
+        expect(schemaOf(isFloat())).toStrictEqual(STRING);
+        expect(schemaOf(isNumeric())).toStrictEqual(STRING);
+        expect(schemaOf(isDecimal())).toStrictEqual(STRING);
     });
 
     it('isLength', () => {
-        expect(schemaOf(isLength({ min: 2, max: 5 }))).toEqual({
+        expect(schemaOf(isLength({ min: 2, max: 5 }))).toStrictEqual({
             type: 'string', 
             minLength: 2, 
             maxLength: 5, 
         });
-        expect(schemaOf(isLength({ min: 2 }))).toEqual({ type: 'string', minLength: 2 });
-        expect(schemaOf(isLength({ max: 5 }))).toEqual({ type: 'string', maxLength: 5 });
-        expect(schemaOf(isLength())).toEqual(STRING);
+        expect(schemaOf(isLength({ min: 2 }))).toStrictEqual({ type: 'string', minLength: 2 });
+        expect(schemaOf(isLength({ max: 5 }))).toStrictEqual({ type: 'string', maxLength: 5 });
+        expect(schemaOf(isLength())).toStrictEqual(STRING);
     });
 
     it('matches', () => {
-        expect(schemaOf(matches(/^a+$/))).toEqual({ type: 'string', pattern: '^a+$' });
-        expect(schemaOf(matches('^a+$'))).toEqual({ type: 'string', pattern: '^a+$' });
-        expect(schemaOf(matches(/x/i))).toEqual(STRING);
-        expect(schemaOf(matches('x', { modifiers: 'i' }))).toEqual(STRING);
+        expect(schemaOf(matches(/^a+$/))).toStrictEqual({ type: 'string', pattern: '^a+$' });
+        expect(schemaOf(matches('^a+$'))).toStrictEqual({ type: 'string', pattern: '^a+$' });
+        expect(schemaOf(matches(/x/i))).toStrictEqual(STRING);
+        expect(schemaOf(matches('x', { modifiers: 'i' }))).toStrictEqual(STRING);
     });
 
     it('isAlpha / isAlphanumeric', () => {
-        expect(schemaOf(isAlpha())).toEqual({ type: 'string', pattern: '^[A-Za-z]+$' });
-        expect(schemaOf(isAlpha({ locale: 'en-US' }))).toEqual({ type: 'string', pattern: '^[A-Za-z]+$' });
-        expect(schemaOf(isAlpha({ locale: 'de-DE' }))).toEqual(STRING);
-        expect(schemaOf(isAlpha({ ignore: ' ' }))).toEqual(STRING);
-        expect(schemaOf(isAlphanumeric())).toEqual({ type: 'string', pattern: '^[A-Za-z0-9]+$' });
-        expect(schemaOf(isAlphanumeric({ locale: 'de-DE' }))).toEqual(STRING);
-        expect(schemaOf(isAlphanumeric({ ignore: '-' }))).toEqual(STRING);
+        expect(schemaOf(isAlpha())).toStrictEqual({ type: 'string', pattern: '^[A-Za-z]+$' });
+        expect(schemaOf(isAlpha({ locale: 'en-US' }))).toStrictEqual({ type: 'string', pattern: '^[A-Za-z]+$' });
+        expect(schemaOf(isAlpha({ locale: 'de-DE' }))).toStrictEqual(STRING);
+        expect(schemaOf(isAlpha({ ignore: ' ' }))).toStrictEqual(STRING);
+        expect(schemaOf(isAlphanumeric())).toStrictEqual({ type: 'string', pattern: '^[A-Za-z0-9]+$' });
+        expect(schemaOf(isAlphanumeric({ locale: 'de-DE' }))).toStrictEqual(STRING);
+        expect(schemaOf(isAlphanumeric({ ignore: '-' }))).toStrictEqual(STRING);
     });
 
     it('other factories are plain strings', () => {
-        expect(schemaOf(isMACAddress())).toEqual(STRING);
-        expect(schemaOf(isJSON())).toEqual(STRING);
-        expect(schemaOf(isBase64())).toEqual(STRING);
-        expect(schemaOf(isStrongPassword())).toEqual(STRING);
-        expect(schemaOf(equals('password'))).toEqual(STRING);
+        expect(schemaOf(isMACAddress())).toStrictEqual(STRING);
+        expect(schemaOf(isJSON())).toStrictEqual(STRING);
+        expect(schemaOf(isBase64())).toStrictEqual(STRING);
+        expect(schemaOf(isStrongPassword())).toStrictEqual(STRING);
+        expect(schemaOf(equals('password'))).toStrictEqual(STRING);
     });
 
     it('createValidator defaults to a plain string, or takes an explicit schema', () => {
         const fn = validator.isCreditCard;
 
-        expect(schemaOf(createValidator(fn, { code: 'x', message: 'm' }))).toEqual(STRING);
+        expect(schemaOf(createValidator(fn, { code: 'x', message: 'm' }))).toStrictEqual(STRING);
         expect(schemaOf(createValidator(fn, {
             code: 'x',
             message: 'm',
             describe: { type: 'string', format: 'x' },
-        }))).toEqual({ type: 'string', format: 'x' });
+        }))).toStrictEqual({ type: 'string', format: 'x' });
     });
 
     it('Container.describe nests the schema', () => {
@@ -124,6 +129,6 @@ describe('describe()', () => {
 
         container.mount('email', isEmail());
 
-        expect(container.describe().properties).toEqual({ email: { type: 'string', format: 'email' } });
+        expect(container.describe().properties).toStrictEqual({ email: { type: 'string', format: 'email' } });
     });
 });
