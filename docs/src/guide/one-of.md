@@ -11,10 +11,10 @@ Set `oneOf: true` on a container to flip its semantics: succeed if **any** mount
 ## Example: email or phone
 
 ```typescript
-import { Container, type Validator } from 'validup';
+import { Container, type ValidatorFn } from 'validup';
 
-const isEmail: Validator = ({ value, key }) => { /* ... */ return value; };
-const isPhone: Validator = ({ value, key }) => { /* ... */ return value; };
+const isEmail: ValidatorFn = ({ value, key }) => { /* ... */ return value; };
+const isPhone: ValidatorFn = ({ value, key }) => { /* ... */ return value; };
 
 const credentials = new Container<{ email?: string; phone?: string }>({
     oneOf: true,

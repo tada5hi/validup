@@ -8,7 +8,7 @@
     <b>A <a href="https://www.npmjs.com/package/validup">validup</a> integration for any <a href="https://standardschema.dev">Standard Schema</a> validator: zod, valibot, arktype, effect-schema, and anything else that implements the spec.</b>
 </p>
 
-Mount any Standard Schema as a validup `Validator` on a `Container` path; validup handles collections, group filtering, optional/default semantics, and error aggregation while the underlying library does the actual parsing.
+Mount any Standard Schema as a validup `ValidatorFn` on a `Container` path; validup handles collections, group filtering, optional/default semantics, and error aggregation while the underlying library does the actual parsing.
 
 **Table of Contents**
 
@@ -77,7 +77,7 @@ type StandardSchemaCreateFn<C = unknown> = (ctx: ValidatorContext<C>) => Standar
 
 ## Result Caching
 
-`createValidator` returns a `ValidatorDescriptor` that participates in validup's [result cache](https://validup.tada5hi.net/guide/caching) by default: most Standard Schema validators are deterministic functions of the value. For schemas that read external state (typically async refines), pass `{ sideEffect: true }` to bypass the cache:
+`createValidator` returns a `Validator` that participates in validup's [result cache](https://validup.tada5hi.net/guide/caching) by default: most Standard Schema validators are deterministic functions of the value. For schemas that read external state (typically async refines), pass `{ sideEffect: true }` to bypass the cache:
 
 ```typescript
 container.mount('email', createValidator(asyncSchema, { sideEffect: true }));
@@ -117,14 +117,14 @@ Both packages can coexist in the same project. (`@validup/zod` requires `zod ^4.
 function createValidator<C = unknown, S extends StandardSchemaV1 = StandardSchemaV1>(
     input: S | ((ctx: ValidatorContext<C>) => S),
     options?: { sideEffect?: boolean },
-): ValidatorDescriptor<C, StandardSchemaV1.InferOutput<S>>;
+): Validator<C, StandardSchemaV1.InferOutput<S>>;
 
 function buildIssuesForStandardSchemaIssues(
     issues: ReadonlyArray<StandardSchemaV1.Issue>,
 ): Issue[];
 ```
 
-`createValidator` returns a validup `ValidatorDescriptor`, interchangeable with a bare `Validator` at the mount site. Pass `{ sideEffect: true }` for schemas that read external state (typically async refines) so the framework re-runs them on every invocation instead of replaying a cached outcome.
+`createValidator` returns a validup `Validator`, interchangeable with a bare `ValidatorFn` at the mount site. Pass `{ sideEffect: true }` for schemas that read external state (typically async refines) so the framework re-runs them on every invocation instead of replaying a cached outcome.
 
 ## Stability
 

@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { IssueCode } from '@ebec/core';
 import { createValidupError, isValidupError } from 'validup';
-import type { ValidatorContext, ValidatorDescriptor } from 'validup';
+import type { Validator, ValidatorContext } from 'validup';
 import {
     equals,
     isAlpha,
@@ -50,7 +50,7 @@ type Outcome =    | { ok: true, value: unknown } |
         data?: Record<string, unknown>
     };
 
-function run(descriptor: ValidatorDescriptor, value: unknown, data: Record<string, unknown> = {}): Outcome {
+function run(descriptor: Validator, value: unknown, data: Record<string, unknown> = {}): Outcome {
     try {
         return { ok: true, value: descriptor.run(contextFor(value, data)) };
     } catch (error) {
@@ -86,7 +86,7 @@ function run(descriptor: ValidatorDescriptor, value: unknown, data: Record<strin
  */
 const CONTRACT: {
     name: string,
-    descriptor: ValidatorDescriptor,
+    descriptor: Validator,
     passing: unknown,
     failing: unknown,
     data?: Record<string, unknown>,
@@ -273,7 +273,7 @@ describe('the code → message → data contract', () => {
     }
 
     it('honours a message override on every single-triple factory', () => {
-        const overrides: ValidatorDescriptor[] = [
+        const overrides: Validator[] = [
             isEmail({ message: 'custom' }),
             isURL({ message: 'custom' }),
             isUUID({ message: 'custom' }),
@@ -354,7 +354,7 @@ describe('every factory returns ctx.value, never the stringified probe', () => {
     // round trip. A homogeneous table reads better one row per line anyway.
     type Row = [
         name: string,
-        descriptor: ValidatorDescriptor,
+        descriptor: Validator,
         passing: unknown,
         data?: Record<string, unknown>,
     ];
@@ -430,7 +430,7 @@ describe('descriptor own-property shape', () => {
         // Inert inside validup (the container compares `item.sideEffect ===
         // true`), but it breaks `toStrictEqual` and any consumer using
         // `hasOwnProperty` to detect an EXPLICIT declaration.
-        const undeclared: ValidatorDescriptor[] = [
+        const undeclared: Validator[] = [
             isEmail(),
             isURL(),
             isUUID(),
@@ -482,7 +482,7 @@ describe('issue `data` is a fresh object per failure', () => {
     // one that can silently regress, so it is asserted alongside the others.
     const withData: {
         name: string,
-        descriptor: ValidatorDescriptor,
+        descriptor: Validator,
         failing: unknown
     }[] = [
         {
@@ -578,7 +578,7 @@ describe('when `message` is resolved', () => {
     type Case = {
         name: string,
         makeBag: () => any,
-        build: (bag: any) => ValidatorDescriptor,
+        build: (bag: any) => Validator,
         failing: unknown,
         fallback: string,
     };

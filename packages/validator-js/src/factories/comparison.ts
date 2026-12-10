@@ -9,7 +9,7 @@ import { getPathValue } from 'pathtrace';
 import validator from 'validator';
 import { IssueCode } from '@ebec/core';
 import { createValidupError, defineValidator } from 'validup';
-import type { ValidatorDescriptor } from 'validup';
+import type { Validator } from 'validup';
 import type { BaseFactoryOptions } from '../module';
 import { toValidatorString } from '../module';
 
@@ -36,7 +36,7 @@ function isUnicodePattern(source: string): boolean {
  */
 export function matches<C = unknown>(pattern: RegExp | string, options: BaseFactoryOptions & {
     modifiers?: string,
-} = {}): ValidatorDescriptor<C> {
+} = {}): Validator<C> {
     const patternSource = typeof pattern === 'string' ? pattern : pattern.source;
 
     return defineValidator<C>({
@@ -93,7 +93,7 @@ export function matches<C = unknown>(pattern: RegExp | string, options: BaseFact
  */
 export function equals<C = unknown>(key: string, options: BaseFactoryOptions & {
     expectedValue?: string,
-} = {}): ValidatorDescriptor<C> {
+} = {}): Validator<C> {
     return defineValidator<C>({
         describe: () => ({ type: 'string' }),
         sideEffect: typeof options.expectedValue === 'undefined',

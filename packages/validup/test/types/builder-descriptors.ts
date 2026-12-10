@@ -16,7 +16,7 @@ import {
     defineValidator,
     recordOf,
 } from '../../src';
-import type { ValidatorDescriptor } from '../../src';
+import type { Validator } from '../../src';
 
 const child = new Container<{ id: string }>();
 
@@ -36,7 +36,7 @@ expectTypeOf<T>().toEqualTypeOf<{
     kids?: { id: string }[],
 }>();
 
-// Mounted branch ordering: IBuilder, IContainer, descriptor, Validator.
+// Mounted branch ordering: IBuilder, IContainer, Validator, ValidatorFn.
 const nested = defineSchema().mount('city', (c) => String(c.value));
 const asyncDescriptor = defineValidator({ run: async (c) => Number(c.value) });
 
@@ -63,16 +63,16 @@ expectTypeOf<Targets>().toEqualTypeOf<{
 // arrayOf / recordOf keep an element's input value when the target returns
 // `undefined`, so a target that may return `undefined` / `void` yields
 // `unknown` elements. Definite transforms and containers stay precise.
-expectTypeOf(arrayOf<unknown, undefined>(() => undefined)).toEqualTypeOf<ValidatorDescriptor<unknown, unknown[]>>();
+expectTypeOf(arrayOf<unknown, undefined>(() => undefined)).toEqualTypeOf<Validator<unknown, unknown[]>>();
 expectTypeOf(recordOf<unknown, undefined>(() => undefined))
-    .toEqualTypeOf<ValidatorDescriptor<unknown, Record<string, unknown>>>();
+    .toEqualTypeOf<Validator<unknown, Record<string, unknown>>>();
 
 // An async target is awaited per element.
-declare const asyncString: ValidatorDescriptor<unknown, Promise<string>>;
-declare const asyncMaybe: ValidatorDescriptor<unknown, Promise<string | undefined>>;
-expectTypeOf(arrayOf(asyncString)).toEqualTypeOf<ValidatorDescriptor<unknown, string[]>>();
-expectTypeOf(recordOf(asyncString)).toEqualTypeOf<ValidatorDescriptor<unknown, Record<string, string>>>();
-expectTypeOf(arrayOf(asyncMaybe)).toEqualTypeOf<ValidatorDescriptor<unknown, unknown[]>>();
+declare const asyncString: Validator<unknown, Promise<string>>;
+declare const asyncMaybe: Validator<unknown, Promise<string | undefined>>;
+expectTypeOf(arrayOf(asyncString)).toEqualTypeOf<Validator<unknown, string[]>>();
+expectTypeOf(recordOf(asyncString)).toEqualTypeOf<Validator<unknown, Record<string, string>>>();
+expectTypeOf(arrayOf(asyncMaybe)).toEqualTypeOf<Validator<unknown, unknown[]>>();
 
 const passThrough = defineSchema()
     .mount('voids', arrayOf((c) => {

@@ -7,7 +7,7 @@
 
 import { IssueCode } from '@ebec/core';
 import { createValidupError, defineValidator } from 'validup';
-import type { ValidatorDescriptor } from 'validup';
+import type { Validator } from 'validup';
 
 import type { BaseFactoryOptions, CreateValidatorOptions, ValidatorJsFn } from './types';
 
@@ -24,7 +24,7 @@ import type { BaseFactoryOptions, CreateValidatorOptions, ValidatorJsFn } from '
 /**
  * Options accepted by {@link createValidator}. The vocabulary code is
  * required — that's the entire point of the generic wrap; if you just
- * want `VALUE_INVALID`, hand-roll a `Validator` instead.
+ * want `VALUE_INVALID`, hand-roll a `ValidatorFn` instead.
  */
 
 /**
@@ -78,7 +78,7 @@ export function toValidatorString(value: unknown): string {
 export function createValidator<C = unknown>(
     fn: ValidatorJsFn,
     options: CreateValidatorOptions & { sideEffect?: boolean },
-): ValidatorDescriptor<C> {
+): Validator<C> {
     const fallbackCode = options.code || IssueCode.VALUE_INVALID;
     const fallbackMessage = options.message ?? 'The value is invalid';
 

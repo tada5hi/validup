@@ -6,14 +6,14 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { Validator } from '../../src';
+import type { ValidatorFn } from '../../src';
 import { Container } from '../../src';
 
 describe('src/module', () => {
     it('should validate', async () => {
         const container = new Container<{ foo: string, bar: string }>();
 
-        const validator : Validator = async (ctx) : Promise<unknown> => {
+        const validator : ValidatorFn = async (ctx) : Promise<unknown> => {
             if (typeof ctx.value !== 'string') {
                 throw new Error('Value is not a string');
             }
@@ -40,7 +40,7 @@ describe('src/module', () => {
     it('should validate with defaults', async () => {
         const container = new Container<{ foo: string }>();
 
-        const chain : Validator = async (ctx) : Promise<unknown> => {
+        const chain : ValidatorFn = async (ctx) : Promise<unknown> => {
             if (typeof ctx.value === 'undefined') {
                 return undefined;
             }
@@ -111,7 +111,7 @@ describe('src/module', () => {
 
     it('should not validate', async () => {
         const container = new Container<{ foo: string }>();
-        const chain : Validator = async (ctx) : Promise<unknown> => {
+        const chain : ValidatorFn = async (ctx) : Promise<unknown> => {
             if (typeof ctx.value === 'undefined' || typeof ctx.value !== 'number') {
                 throw new Error('The value is invalid.');
             }

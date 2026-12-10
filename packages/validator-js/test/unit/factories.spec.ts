@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { IssueCode, flattenIssueItems } from '@ebec/core';
 import { ValidupError } from 'validup';
-import type { ValidatorDescriptor } from 'validup';
+import type { Validator } from 'validup';
 import {
     equals,
     isAlpha,
@@ -34,7 +34,7 @@ import {
 // Helper — every factory wraps the validator.js call and throws a
 // ValidupError on failure. The tests assert the failure (code + data)
 // via `flattenIssueItems` and the success (value passes through).
-async function fail(descriptor: ValidatorDescriptor, value: unknown): Promise<ReturnType<typeof flattenIssueItems>> {
+async function fail(descriptor: Validator, value: unknown): Promise<ReturnType<typeof flattenIssueItems>> {
     try {
         await descriptor.run({
             key: '',
@@ -52,7 +52,7 @@ async function fail(descriptor: ValidatorDescriptor, value: unknown): Promise<Re
     throw new Error('expected validator to throw');
 }
 
-async function pass(descriptor: ValidatorDescriptor, value: unknown): Promise<unknown> {
+async function pass(descriptor: Validator, value: unknown): Promise<unknown> {
     return descriptor.run({
         key: '',
         path: [],

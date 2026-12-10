@@ -14,11 +14,11 @@ import {
     reactive,
 } from 'vue';
 import { Container } from 'validup';
-import type { ObjectLiteral, Validator } from 'validup';
+import type { ObjectLiteral, ValidatorFn } from 'validup';
 import { createValidup, useValidup } from '../../src';
 import type { Composable } from '../../src';
 
-const failsAlways: Validator = (ctx) => {
+const failsAlways: ValidatorFn = (ctx) => {
     throw new Error(`validator ran on ${String(ctx.value)}`);
 };
 

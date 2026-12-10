@@ -8,7 +8,7 @@
 import validator from 'validator';
 import { IssueCode } from '@ebec/core';
 import { createValidupError, defineValidator } from 'validup';
-import type { ValidatorDescriptor } from 'validup';
+import type { Validator } from 'validup';
 import type { BaseFactoryOptions } from '../module';
 import { toValidatorString } from '../module';
 
@@ -22,7 +22,7 @@ export function isAlpha<C = unknown>(
     options: BaseFactoryOptions & validator.IsAlphaOptions & {
         locale?: validator.AlphaLocale,
     } = {},
-): ValidatorDescriptor<C> {
+): Validator<C> {
     const message = options.message ?? 'The value is not alphabetical';
 
     return defineValidator<C>({
@@ -48,7 +48,7 @@ export function isAlphanumeric<C = unknown>(
     options: BaseFactoryOptions & validator.IsAlphanumericOptions & {
         locale?: validator.AlphanumericLocale,
     } = {},
-): ValidatorDescriptor<C> {
+): Validator<C> {
     const message = options.message ?? 'The value must be alphanumeric';
 
     return defineValidator<C>({
@@ -72,7 +72,7 @@ export function isAlphanumeric<C = unknown>(
  */
 export function isNumeric<C = unknown>(
     options: BaseFactoryOptions & validator.IsNumericOptions = {},
-): ValidatorDescriptor<C> {
+): Validator<C> {
     const message = options.message ?? 'The value must be numeric';
 
     return defineValidator<C>({
@@ -94,7 +94,7 @@ export function isNumeric<C = unknown>(
  */
 export function isDecimal<C = unknown>(
     options: BaseFactoryOptions & validator.IsDecimalOptions = {},
-): ValidatorDescriptor<C> {
+): Validator<C> {
     const message = options.message ?? 'The value must be a decimal number';
 
     return defineValidator<C>({
@@ -209,7 +209,7 @@ function assertNumericRange(
  */
 export function isInt<C = unknown>(
     options: BaseFactoryOptions & validator.IsIntOptions = {},
-): ValidatorDescriptor<C> {
+): Validator<C> {
     return defineValidator<C>({
         describe: () => ({ type: 'string' }),
         run: (ctx) => {
@@ -264,7 +264,7 @@ export function isInt<C = unknown>(
  */
 export function isFloat<C = unknown>(
     options: BaseFactoryOptions & validator.IsFloatOptions = {},
-): ValidatorDescriptor<C> {
+): Validator<C> {
     return defineValidator<C>({
         describe: () => ({ type: 'string' }),
         run: (ctx) => {

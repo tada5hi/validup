@@ -7,7 +7,7 @@
 
 import validator from 'validator';
 import { describe, expect, it } from 'vitest';
-import type { ValidatorDescriptor } from 'validup';
+import type { Validator } from 'validup';
 import { Container } from 'validup';
 import {
     createValidator,
@@ -34,7 +34,7 @@ import {
 
 const STRING = { type: 'string' };
 
-function schemaOf(descriptor: ValidatorDescriptor<any>) {
+function schemaOf(descriptor: Validator<any>) {
     return descriptor.describe!({});
 }
 

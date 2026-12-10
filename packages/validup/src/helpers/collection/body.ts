@@ -15,7 +15,7 @@ import { isStructuralThrow } from '../../container/structural-throw';
 import { createHoistScope, describeTarget, hoistDefs } from '../../describe/helpers';
 import type { DescribeOptions, JSONSchema } from '../../describe/types';
 import { ValidupError } from '../../error';
-import type { ValidatorContext, ValidatorDescriptor } from '../../validator/types';
+import type { Validator, ValidatorContext } from '../../validator/types';
 import {
     assertElement,
     carryContainerOrigin,
@@ -27,10 +27,10 @@ import type { CollectionKind, CollectionTarget } from './types';
 export function buildCollectionValidator<C>(
     target: CollectionTarget<C>,
     kind: CollectionKind,
-): ValidatorDescriptor<C> {
+): Validator<C> {
     assertElement(target, `${kind.name}: target`);
 
-    const descriptor: ValidatorDescriptor<C> = {
+    const descriptor: Validator<C> = {
         run: (ctx) => (ctx.sync ?
             runTwinSync(collectionBody(target, kind, ctx)) :
             runTwinAsync(collectionBody(target, kind, ctx))),

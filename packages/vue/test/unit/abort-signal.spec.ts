@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { nextTick, reactive } from 'vue';
 import { Container } from 'validup';
-import type { Validator } from 'validup';
+import type { ValidatorFn } from 'validup';
 import { useValidup } from '../../src';
 
 async function flush() {
@@ -23,7 +23,7 @@ describe('useValidup abort behaviour', () => {
     it('aborts the previous scheduled run when state changes mid-flight', async () => {
         const seen: { value: unknown; aborted: boolean }[] = [];
 
-        const slow: Validator = async (ctx) => {
+        const slow: ValidatorFn = async (ctx) => {
             // Honor the signal so the abort short-circuits the await.
             await new Promise<void>((resolve, reject) => {
                 const timer = setTimeout(resolve, 30);
@@ -70,7 +70,7 @@ describe('useValidup abort behaviour', () => {
     it('runs $validate without an abort signal', async () => {
         const seen: (AbortSignal | undefined)[] = [];
 
-        const validator: Validator = (ctx) => {
+        const validator: ValidatorFn = (ctx) => {
             seen.push(ctx.signal);
 
             return ctx.value;

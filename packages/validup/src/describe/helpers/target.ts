@@ -6,7 +6,7 @@
  */
 
 import { isContainer } from '../../container/check';
-import { isValidatorDescriptor } from '../../validator/check';
+import { isValidator } from '../../validator/check';
 import type { DescribeOptions, JSONSchema } from '../types';
 import { stripSchemaKeyword } from './hoist';
 
@@ -20,7 +20,7 @@ import { stripSchemaKeyword } from './hoist';
  */
 export function describeTarget(target: unknown, options: DescribeOptions): JSONSchema | undefined {
     if (
-        (isValidatorDescriptor(target) || isContainer(target)) &&
+        (isValidator(target) || isContainer(target)) &&
         typeof target.describe === 'function'
     ) {
         return stripSchemaKeyword(target.describe(options));

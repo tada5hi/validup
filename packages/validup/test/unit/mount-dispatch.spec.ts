@@ -18,7 +18,7 @@ import {
     defineValidator,
     isContainer,
     isObject,
-    isValidatorDescriptor,
+    isValidator,
 } from '../../src';
 
 /**
@@ -73,15 +73,15 @@ describe('Container.mount — argument dispatch', () => {
         expect(isObject(run.mock.calls[0][1])).toBe(true);
     });
 
-    it('registers a ValidatorDescriptor as a validator mount, not as MountOptions', async () => {
+    it('registers a Validator as a validator mount, not as MountOptions', async () => {
         // Second overlap: a descriptor is also a plain object, so
-        // `isValidatorDescriptor` must be consulted before `isObject`.
+        // `isValidator` must be consulted before `isObject`.
         const descriptor = defineValidator<unknown, string>({
             sideEffect: true,
             run: (ctx) => `${ctx.value}!`,
         });
 
-        expect(isValidatorDescriptor(descriptor)).toBe(true);
+        expect(isValidator(descriptor)).toBe(true);
         expect(isObject(descriptor)).toBe(true);
 
         const container = new Container<{ foo: string }>();
@@ -110,7 +110,7 @@ describe('Container.mount — argument dispatch', () => {
             }),
         ]);
 
-        expect(isValidatorDescriptor(composed)).toBe(true);
+        expect(isValidator(composed)).toBe(true);
         expect(isContainer(composed)).toBe(false);
 
         const container = new Container<{ foo: string }>();
@@ -144,8 +144,8 @@ describe('Container.mount — argument dispatch', () => {
         expect(run).not.toHaveBeenCalled();
     });
 
-    it('keeps isContainer and isValidatorDescriptor mutually exclusive', () => {
-        // The negative `safeRun` check inside `isValidatorDescriptor` is what
+    it('keeps isContainer and isValidator mutually exclusive', () => {
+        // The negative `safeRun` check inside `isValidator` is what
         // makes a single object unable to satisfy both guards. Drop it and the
         // relative order of the two branches suddenly becomes the only thing
         // preventing a container from being registered as a validator — pin it
@@ -153,17 +153,17 @@ describe('Container.mount — argument dispatch', () => {
         const containerLike = createContainerLike(() => ({}));
 
         expect(isContainer(containerLike)).toBe(true);
-        expect(isValidatorDescriptor(containerLike)).toBe(false);
+        expect(isValidator(containerLike)).toBe(false);
 
         const descriptor = defineValidator({ run: (ctx) => ctx.value });
 
-        expect(isValidatorDescriptor(descriptor)).toBe(true);
+        expect(isValidator(descriptor)).toBe(true);
         expect(isContainer(descriptor)).toBe(false);
 
         const container = new Container();
 
         expect(isContainer(container)).toBe(true);
-        expect(isValidatorDescriptor(container)).toBe(false);
+        expect(isValidator(container)).toBe(false);
     });
 });
 

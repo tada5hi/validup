@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { Validator } from '../../src';
+import type { ValidatorFn } from '../../src';
 import { Container, ValidupError, compose } from '../../src';
 // Imported by direct module path on purpose: `run-sync-violation.ts` is
 // deliberately left out of `container/index.ts` (internal plumbing, not public
@@ -14,7 +14,7 @@ import { Container, ValidupError, compose } from '../../src';
 // this by adding a barrel line.
 import { RunSyncViolationError, isRunSyncViolation } from '../../src/container/run-sync-violation';
 
-const isString: Validator = (ctx) => {
+const isString: ValidatorFn = (ctx) => {
     if (typeof ctx.value !== 'string') {
         throw new Error('Value is not a string');
     }
@@ -22,7 +22,7 @@ const isString: Validator = (ctx) => {
     return ctx.value;
 };
 
-const isNumber: Validator = (ctx) => {
+const isNumber: ValidatorFn = (ctx) => {
     if (typeof ctx.value !== 'number') {
         throw new Error('Value is not a number');
     }
@@ -201,7 +201,7 @@ describe('isRunSyncViolation', () => {
 });
 
 describe('ValidatorContext.sync', () => {
-    const record = (seen: unknown[]): Validator => (ctx) => {
+    const record = (seen: unknown[]): ValidatorFn => (ctx) => {
         seen.push(ctx.sync);
 
         return ctx.value;

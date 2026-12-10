@@ -6,16 +6,16 @@ Mount paths are static, so a collection is validated by mounting its key and val
 - `recordOf(target)` validates every value of a **record** (a plain object / record keyed by arbitrary strings).
 
 ```typescript
-arrayOf<C, Out>(target: CollectionTarget<C, Out>): ValidatorDescriptor<C, CollectionElement<Out>[]>;
-recordOf<C, Out>(target: CollectionTarget<C, Out>): ValidatorDescriptor<C, Record<string, CollectionElement<Out>>>;
+arrayOf<C, Out>(target: CollectionTarget<C, Out>): Validator<C, CollectionElement<Out>[]>;
+recordOf<C, Out>(target: CollectionTarget<C, Out>): Validator<C, Record<string, CollectionElement<Out>>>;
 
-type CollectionTarget<C, Out> = Validator<C, Out> | ValidatorDescriptor<C, Out> | IContainer<any, C>;
+type CollectionTarget<C, Out> = ValidatorFn<C, Out> | Validator<C, Out> | IContainer<any, C>;
 // CollectionElement<Out> = Out, or unknown when Out can be undefined / void
 ```
 
 `CollectionElement<Out>` is `Out`, or `unknown` when `Out` can be `undefined` (or `void`): an element whose target returns `undefined` keeps its input value, whose type is not known at that point.
 
-The target is a bare validator function, a `ValidatorDescriptor` (anything `defineValidator` or an adapter's `createValidator` returns) or a container. Anything else throws a `TypeError` when `arrayOf` / `recordOf` is called, so a misconfigured target fails where it is built rather than on the first non-empty collection.
+The target is a bare validator function, a `Validator` (anything `defineValidator` or an adapter's `createValidator` returns) or a container. Anything else throws a `TypeError` when `arrayOf` / `recordOf` is called, so a misconfigured target fails where it is built rather than on the first non-empty collection.
 
 ## Arrays: `arrayOf`
 

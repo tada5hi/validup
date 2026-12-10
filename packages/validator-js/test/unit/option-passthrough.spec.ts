@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { IssueCode } from '@ebec/core';
 import { isValidupError } from 'validup';
-import type { ValidatorDescriptor } from 'validup';
+import type { Validator } from 'validup';
 import {
     isAlpha,
     isAlphanumeric,
@@ -49,7 +49,7 @@ import {
 
 type Verdict = 'pass' | 'fail';
 
-function verdictOf(descriptor: ValidatorDescriptor, value: unknown): Verdict {
+function verdictOf(descriptor: Validator, value: unknown): Verdict {
     try {
         descriptor.run({
             key: 'field',
@@ -72,8 +72,8 @@ function verdictOf(descriptor: ValidatorDescriptor, value: unknown): Verdict {
 const FLIPS: {
     name: string,
     value: unknown,
-    withOption: ValidatorDescriptor,
-    withoutOption: ValidatorDescriptor,
+    withOption: Validator,
+    withoutOption: Validator,
     expected: Verdict,
 }[] = [
     // --- flat option bag, forwarded wholesale -------------------------------
@@ -350,7 +350,7 @@ describe('option pass-through: the string-pattern overload carries the same data
 /* the pipeline factories: type-failure vs range-failure must not merge */
 /* ------------------------------------------------------------------ */
 
-function codeOf(descriptor: ValidatorDescriptor, value: unknown): string | undefined {
+function codeOf(descriptor: Validator, value: unknown): string | undefined {
     try {
         descriptor.run({
             key: 'field',
@@ -424,7 +424,7 @@ describe('assertNumericRange: the bound ladder order decides data, not just code
     // below picks bounds that BOTH sides violate, so the assertion is about
     // precedence rather than about which single bound happened to fail.
 
-    function dataOf(descriptor: ValidatorDescriptor, value: unknown): unknown {
+    function dataOf(descriptor: Validator, value: unknown): unknown {
         try {
             descriptor.run({
                 key: 'field',

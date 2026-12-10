@@ -19,13 +19,13 @@ import {
     reactive,
 } from 'vue';
 import { Container } from 'validup';
-import type { Validator } from 'validup';
+import type { ValidatorFn } from 'validup';
 import { useValidup } from '../../src';
 import type { Composable } from '../../src';
 
 /* eslint-disable vue/one-component-per-file -- test fixtures defined alongside the spec */
 
-const isNonEmptyString: Validator = (ctx) => {
+const isNonEmptyString: ValidatorFn = (ctx) => {
     if (typeof ctx.value !== 'string' || ctx.value.length === 0) {
         throw new Error('Value must be a non-empty string');
     }

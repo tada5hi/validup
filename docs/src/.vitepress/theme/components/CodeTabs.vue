@@ -20,9 +20,9 @@ const tabs: ITab[] = [
     {
         label: 'Compose',
         code: `// signup.ts
-import { Container, type Validator } from 'validup';
+import { Container, type ValidatorFn } from 'validup';
 
-const isString: Validator = ({ value, key }) => {
+const isString: ValidatorFn = ({ value, key }) => {
     if (typeof value !== 'string' || value.length === 0) {
         throw new Error(\`\${key} must be a non-empty string.\`);
     }

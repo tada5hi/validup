@@ -66,9 +66,9 @@ npm install validup --save
 ## Quick Start
 
 ```typescript
-import { Container, ValidupError, type Validator } from 'validup';
+import { Container, ValidupError, type ValidatorFn } from 'validup';
 
-const isString: Validator = (ctx) => {
+const isString: ValidatorFn = (ctx) => {
     if (typeof ctx.value !== 'string') {
         throw new Error('Value is not a string');
     }
@@ -107,7 +107,7 @@ try {
 A validator is a (sync or async) function that receives a `ValidatorContext` and either returns the validated/transformed value or throws.
 
 ```typescript
-type Validator<C = unknown, Out = unknown> = (ctx: ValidatorContext<C>) => Out | Promise<Out>;
+type ValidatorFn<C = unknown, Out = unknown> = (ctx: ValidatorContext<C>) => Out | Promise<Out>;
 
 type ValidatorContext<C = unknown> = {
     key: string;            // mount key within the current container
@@ -127,7 +127,7 @@ A validator's **return value** becomes the output for that path, so validators d
 
 #### Descriptor form
 
-`mount()` also accepts a `ValidatorDescriptor<C, Out>`: a small wrapper that attaches per-mount metadata the framework consults: `sideEffect`, the switch that opts a validator out of the [result cache](#result-caching), and `describe`, which returns a JSON Schema of the accepted input (see [Describe](#describe-json-schema)).
+`mount()` also accepts a `Validator<C, Out>`: a small wrapper that attaches per-mount metadata the framework consults: `sideEffect`, the switch that opts a validator out of the [result cache](#result-caching), and `describe`, which returns a JSON Schema of the accepted input (see [Describe](#describe-json-schema)).
 
 ```typescript
 import { defineValidator } from 'validup';
@@ -212,13 +212,13 @@ const out = await schema.run(input);
 // out: { foo: string; age?: number; address: { city: string } } (inferred, not declared)
 ```
 
-The integration packages' `createValidator(...)` functions (`@validup/zod`, `@validup/standard-schema`) infer the per-field `Out` type from the underlying schema, so the builder pulls real types through. Hand-written validators participate too: annotate the return type via `Validator<C, Out>` (or just write the function inline so TypeScript can infer it).
+The integration packages' `createValidator(...)` functions (`@validup/zod`, `@validup/standard-schema`) infer the per-field `Out` type from the underlying schema, so the builder pulls real types through. Hand-written validators participate too: annotate the return type via `ValidatorFn<C, Out>` (or just write the function inline so TypeScript can infer it).
 
 The builder mirrors `Container.mount`'s keyed forms (`.mount(key, target)` and `.mount(key, options, target)`) and dispatches on the target type:
 
 | Target type                        | Effect on `T`                                                           |
 |------------------------------------|-------------------------------------------------------------------------|
-| `Validator<C, Out>`                | adds `{ [K]: Awaited<Out> }` (or `{ [K]?: Awaited<Out> }` when `options.optional`) |
+| `ValidatorFn<C, Out>`                | adds `{ [K]: Awaited<Out> }` (or `{ [K]?: Awaited<Out> }` when `options.optional`) |
 | `IBuilder<U, C>`                   | adds `{ [K]: U }` and auto-`.build()`s the child                        |
 | `IContainer<U, C>` (e.g. `Container<U, C>`) | adds `{ [K]: U }`                                              |
 
@@ -226,12 +226,12 @@ Builders are immutable (every method returns a new instance, so chains can fork 
 
 ```typescript
 interface IBuilder<T extends Record<string, any>, C = unknown> {
-    mount<K extends string, V extends Validator<C, any> | IBuilder<any, C> | IContainer<any, C>>(
+    mount<K extends string, V extends ValidatorFn<C, any> | IBuilder<any, C> | IContainer<any, C>>(
         key: K,
         target: V,
     ): IBuilder<T & Mounted<K, V, undefined>, C>;
 
-    mount<K extends string, const O extends MountOptions, V extends Validator<C, any> | IBuilder<any, C> | IContainer<any, C>>(
+    mount<K extends string, const O extends MountOptions, V extends ValidatorFn<C, any> | IBuilder<any, C> | IContainer<any, C>>(
         key: K,
         options: O,
         target: V,
@@ -282,7 +282,7 @@ The imperative `Container` API is **not** deprecated: it remains the runtime sub
 | Argument         | Meaning                          |
 |------------------|----------------------------------|
 | `string`         | path                             |
-| `function`       | `Validator`                      |
+| `function`       | `ValidatorFn`                      |
 | `Container`      | nested container                 |
 | plain object     | `MountOptions`                   |
 
@@ -324,7 +324,7 @@ const valid = await user.run({
 
 ### Collections
 
-Mount a collection by its key and validate the elements with `arrayOf(target)` (arrays) or `recordOf(target)` (records). The target is a bare validator, a `ValidatorDescriptor` or a container:
+Mount a collection by its key and validate the elements with `arrayOf(target)` (arrays) or `recordOf(target)` (records). The target is a bare validator, a `Validator` or a container:
 
 ```typescript
 import { Container, compose, arrayOf, recordOf } from 'validup';
@@ -584,7 +584,7 @@ container.mount('slug', async (ctx) => {
 await container.run({ slug: 'my-post' }, { context: { userId: 'u-42' } });
 ```
 
-The `C` parameter on `Container<T, C>`, `Validator<C>`, and `ValidatorContext<C>` defaults to `unknown`, so existing code without a context type compiles unchanged.
+The `C` parameter on `Container<T, C>`, `ValidatorFn<C>`, and `ValidatorContext<C>` defaults to `unknown`, so existing code without a context type compiles unchanged.
 
 ## Cancellation
 
@@ -878,8 +878,8 @@ class Container<
 
     mount(container: IContainer): void;
     mount(options: MountOptions, container: IContainer): void;
-    mount(key: Path<T>, data: IContainer | Validator<C>): void;
-    mount(key: Path<T>, options: MountOptions, data: IContainer | Validator<C>): void;
+    mount(key: Path<T>, data: IContainer | ValidatorFn<C>): void;
+    mount(key: Path<T>, options: MountOptions, data: IContainer | ValidatorFn<C>): void;
 
     // `input` is typed `Partial<T>` so a form narrower than the validator's
     // entity type (e.g. a create-form against `Container<User>` where `id` /
@@ -940,19 +940,19 @@ See [Builder API](#builder-api-compile-time-typing). Each `.mount(...)` call ret
 ```typescript
 import { compose, composeOneOf, type ComposeOptions, type ComposeElement } from 'validup';
 
-type ComposeElement<C = unknown> = Validator<C> | ValidatorDescriptor<C> | IContainer<any, any>;
+type ComposeElement<C = unknown> = ValidatorFn<C> | Validator<C> | IContainer<any, any>;
 
 function compose<C = unknown>(
     elements: ComposeElement<C>[],
     options?: ComposeOptions,
-): ValidatorDescriptor<C>;
+): Validator<C>;
 
 function composeOneOf<C = unknown>(
     elements: ComposeElement<C>[],
-): ValidatorDescriptor<C>;
+): Validator<C>;
 ```
 
-Build a single `ValidatorDescriptor` from many. Each element can be a bare `Validator<C>` function, a `ValidatorDescriptor<C>` (what `defineValidator` and every adapter's `createValidator` return) or a fully-built `IContainer<T, C>` instance; the dispatcher picks the right call shape (containers receive the threaded value as their input, validators receive `ctx`). The strategy is picked via `options.oneOf`:
+Build a single `Validator` from many. Each element can be a bare `ValidatorFn<C>` function, a `Validator<C>` (what `defineValidator` and every adapter's `createValidator` return) or a fully-built `IContainer<T, C>` instance; the dispatcher picks the right call shape (containers receive the threaded value as their input, validators receive `ctx`). The strategy is picked via `options.oneOf`:
 
 - **`oneOf: false`** (default): every element must pass. Stages thread their return value into the next so sanitize-then-validate patterns work; `options.bail` controls fail-fast (`true`, default) vs. collect-all (`false`).
 - **`oneOf: true`**: branches run as alternatives in registration order; the first one to succeed wins, subsequent branches are not invoked, and the composed validator returns the winning branch's value. When every branch fails, the composed validator throws a `ValidupError` whose first issue is an `IssueGroup` with `code: IssueCode.ONE_OF_FAILED` carrying every branch's failures (each tagged with `data: { branch }`). `bail` is rejected at the type level under this mode: there's no chain to fail-fast over.
@@ -999,10 +999,10 @@ Threading notes:
 ```typescript
 import { arrayOf, recordOf, type CollectionTarget } from 'validup';
 
-type CollectionTarget<C = unknown, Out = unknown> = Validator<C, Out> | ValidatorDescriptor<C, Out> | IContainer<any, C>;
+type CollectionTarget<C = unknown, Out = unknown> = ValidatorFn<C, Out> | Validator<C, Out> | IContainer<any, C>;
 
-function arrayOf<C, Out>(target: CollectionTarget<C, Out>): ValidatorDescriptor<C, CollectionElement<Out>[]>;
-function recordOf<C, Out>(target: CollectionTarget<C, Out>): ValidatorDescriptor<C, Record<string, CollectionElement<Out>>>;
+function arrayOf<C, Out>(target: CollectionTarget<C, Out>): Validator<C, CollectionElement<Out>[]>;
+function recordOf<C, Out>(target: CollectionTarget<C, Out>): Validator<C, Record<string, CollectionElement<Out>>>;
 ```
 
 For a container target, `Out` is the container's `T`. `CollectionElement<Out>` is `Out`, or `unknown` when `Out` can be `undefined` (or `void`): an element whose target returns `undefined` keeps its input value, whose type is not known at that point. See [Collections](#collections).
@@ -1042,7 +1042,7 @@ What's covered by semver:
 Extension points:
 
 - **`IssueCode` widening**: `IssueItem.code` accepts any `string & {}` so consumers can use project-specific codes without ceremony. Define your own const that spreads `IssueCode` for typed autocomplete on your codes (see [Issue Codes](#issue-codes)).
-- **`Validator<C, Out>`**: `C` (context) and `Out` (return type) generics participate in builder inference; defaults stay `unknown`.
+- **`ValidatorFn<C, Out>`**: `C` (context) and `Out` (return type) generics participate in builder inference; defaults stay `unknown`.
 - **`IContainer`**: opt-in interface; integration packages can implement it to be mountable as a nested container.
 - **`isContainer` / `isValidupError`**: duck-typed guards that tolerate package duplicates and cross-realm throws. Prefer these over `instanceof` at boundaries.
 

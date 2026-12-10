@@ -34,9 +34,9 @@ The builder mirrors `Container.mount`'s keyed forms, `(key, target)` and `(key, 
 
 | Target type                                 | Effect on `T`                                                                       |
 |---------------------------------------------|-------------------------------------------------------------------------------------|
-| `Validator<C, Out>`                         | adds `{ [K]: Awaited<Out> }`                                                        |
-| `Validator<C, Out>` with `options.optional` | adds `{ [K]?: Awaited<Out> }`                                                       |
-| `ValidatorDescriptor<C, Out>`               | adds `{ [K]: Awaited<Out> }` (`defineValidator`, adapter `createValidator`, `compose`, `arrayOf`, `recordOf`) |
+| `ValidatorFn<C, Out>`                         | adds `{ [K]: Awaited<Out> }`                                                        |
+| `ValidatorFn<C, Out>` with `options.optional` | adds `{ [K]?: Awaited<Out> }`                                                       |
+| `Validator<C, Out>`               | adds `{ [K]: Awaited<Out> }` (`defineValidator`, adapter `createValidator`, `compose`, `arrayOf`, `recordOf`) |
 | `IBuilder<U, C>`                            | adds `{ [K]: U }` and auto-`.build()`s the child                                    |
 | `IContainer<U, C>` (e.g. `Container<U, C>`) | adds `{ [K]: U }`                                                                   |
 
@@ -54,7 +54,7 @@ The same builder also exposes container-level switches that don't add fields:
 
 ```typescript
 interface IBuilder<T extends Record<string, any>, C = unknown> {
-    mount<K extends string, V extends Validator<C, any> | IBuilder<any, C> | IContainer<any, C>>(
+    mount<K extends string, V extends ValidatorFn<C, any> | IBuilder<any, C> | IContainer<any, C>>(
         key: K,
         target: V,
     ): IBuilder<T & Mounted<K, V, undefined>, C>;
@@ -62,7 +62,7 @@ interface IBuilder<T extends Record<string, any>, C = unknown> {
     mount<
         K extends string,
         const O extends MountOptions,
-        V extends Validator<C, any> | IBuilder<any, C> | IContainer<any, C>,
+        V extends ValidatorFn<C, any> | IBuilder<any, C> | IContainer<any, C>,
     >(
         key: K,
         options: O,
@@ -93,7 +93,7 @@ The integration packages' `createValidator(...)` functions infer the per-field `
 Hand-written validators participate too. Either annotate the return type:
 
 ```typescript
-const slug: Validator<unknown, string> = (ctx) => {
+const slug: ValidatorFn<unknown, string> = (ctx) => {
     if (typeof ctx.value !== 'string') {
         throw new Error('not a string');
     }
@@ -117,7 +117,7 @@ const schema = defineSchema()
     .build();
 ```
 
-A bare `Validator<C>` (without the second generic) contributes `unknown`, which matches today's `Container<T>` behavior, so existing code keeps compiling.
+A bare `ValidatorFn<C>` (without the second generic) contributes `unknown`, which matches today's `Container<T>` behavior, so existing code keeps compiling.
 
 ## Context
 

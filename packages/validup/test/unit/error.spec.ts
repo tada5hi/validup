@@ -17,7 +17,7 @@ import {
 } from '@ebec/core';
 import type { Issue } from '@ebec/core';
 import { NotFoundError } from '@ebec/http';
-import type { Validator } from '../../src';
+import type { ValidatorFn } from '../../src';
 import {
     Container,
     VALIDUP_ERROR_INSTANCE,
@@ -299,7 +299,7 @@ describe('error', () => {
         // (e.g. by its own multi-issue mount aggregation, or a `oneOf` child),
         // the inner IssueItems kept only the child-local key — making
         // `flattenIssueItems` return leaves missing the parent prefix.
-        const failing: Validator = async () => {
+        const failing: ValidatorFn = async () => {
             throw new Error('bad');
         };
 
@@ -353,7 +353,7 @@ describe('error', () => {
     });
 
     it('should synthesize a fallback IssueItem when a validator throws a string', async () => {
-        const stringThrowing: Validator = () => {
+        const stringThrowing: ValidatorFn = () => {
             // eslint-disable-next-line no-throw-literal
             throw 'pure string failure';
         };
@@ -377,7 +377,7 @@ describe('error', () => {
     });
 
     it('should synthesize a fallback IssueItem when a validator throws a non-Error object', async () => {
-        const objectThrowing: Validator = () => {
+        const objectThrowing: ValidatorFn = () => {
             // eslint-disable-next-line no-throw-literal
             throw { not: 'an error' };
         };
@@ -402,7 +402,7 @@ describe('error', () => {
     });
 
     it('should record non-Error throws under the mounted path via safeRun', async () => {
-        const stringThrowing: Validator = () => {
+        const stringThrowing: ValidatorFn = () => {
             // eslint-disable-next-line no-throw-literal
             throw 'safeRun caught me';
         };
@@ -432,7 +432,7 @@ describe('error', () => {
     });
 
     it('should re-path the ONE_OF_FAILED group itself when bubbling from a child', async () => {
-        const failing: Validator = async () => {
+        const failing: ValidatorFn = async () => {
             throw new Error('bad');
         };
         const child = new Container({ oneOf: true });

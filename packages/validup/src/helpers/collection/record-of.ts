@@ -6,7 +6,7 @@
  */
 
 import type { IContainer } from '../../container/types';
-import type { ValidatorDescriptor } from '../../validator/types';
+import type { Validator } from '../../validator/types';
 import { buildCollectionValidator } from './body';
 import type { CollectionElement, CollectionKind, CollectionTarget } from './types';
 
@@ -50,10 +50,10 @@ const RECORD: CollectionKind = {
  */
 export function recordOf<C = unknown, T extends Record<string, any> = Record<string, any>>(
     target: IContainer<T, C>,
-): ValidatorDescriptor<C, Record<string, T>>;
+): Validator<C, Record<string, T>>;
 export function recordOf<C = unknown, Out = unknown>(
     target: CollectionTarget<C, Out>,
-): ValidatorDescriptor<C, Record<string, CollectionElement<Out>>>;
-export function recordOf<C = unknown>(target: CollectionTarget<C>): ValidatorDescriptor<C, Record<string, unknown>> {
-    return buildCollectionValidator(target, RECORD) as ValidatorDescriptor<C, Record<string, unknown>>;
+): Validator<C, Record<string, CollectionElement<Out>>>;
+export function recordOf<C = unknown>(target: CollectionTarget<C>): Validator<C, Record<string, unknown>> {
+    return buildCollectionValidator(target, RECORD) as Validator<C, Record<string, unknown>>;
 }

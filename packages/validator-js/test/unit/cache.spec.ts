@@ -14,7 +14,7 @@ import {
     defineValidator,
     isValidupError,
 } from 'validup';
-import type { ValidatorDescriptor } from 'validup';
+import type { Validator } from 'validup';
 import {
     createValidator,
     equals,
@@ -40,8 +40,8 @@ import {
  * at mount time, so it must survive the wrap or the spy would change the very
  * behaviour under test.
  */
-function spyOn(descriptor: ValidatorDescriptor<unknown>): {
-    descriptor: ValidatorDescriptor<unknown>,
+function spyOn(descriptor: Validator<unknown>): {
+    descriptor: Validator<unknown>,
     calls: () => number,
 } {
     let calls = 0;

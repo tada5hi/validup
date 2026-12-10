@@ -36,9 +36,9 @@ import { op, runTwinAsync, runTwinSync } from 'twinop';
 import type {
     Validator,
     ValidatorContext,
-    ValidatorDescriptor,
+    ValidatorFn,
 } from '../validator';
-import { isValidatorDescriptor } from '../validator';
+import { isValidator } from '../validator';
 import { isContainer } from './check';
 import type {
     ContainerInput,
@@ -152,13 +152,13 @@ export class Container<
 
     mount(
         key: Path<T> | (string & {}),
-        data: IContainer<any, any> | Validator<C> | ValidatorDescriptor<C>
+        data: IContainer<any, any> | ValidatorFn<C> | Validator<C>
     ) : void;
 
     mount(
         key: Path<T> | (string & {}),
         options: MountOptions,
-        data: IContainer<any, any> | Validator<C> | ValidatorDescriptor<C>
+        data: IContainer<any, any> | ValidatorFn<C> | Validator<C>
     ) : void;
 
     mount(...args: any[]) : void {
@@ -173,10 +173,10 @@ export class Container<
         let path : string | undefined;
         let pathSeen = false;
 
-        let data: IContainer<any, any> | Validator<C> | ValidatorDescriptor<C> | undefined;
+        let data: IContainer<any, any> | ValidatorFn<C> | Validator<C> | undefined;
         let dataSeen = false;
         // Tracked separately so we don't re-detect on store — `isContainer` /
-        // `isValidatorDescriptor` walk the value once each here, then the
+        // `isValidator` walk the value once each here, then the
         // result is consulted directly when we push onto `this.items`.
         let dataKind: 'container' | 'validator' | 'descriptor' | undefined;
 
@@ -220,11 +220,11 @@ export class Container<
             }
 
             // Descriptor check goes BEFORE the generic `isObject` branch:
-            // a `ValidatorDescriptor` is an object that happens to carry
+            // a `Validator` is an object that happens to carry
             // a `run` function but lacks `safeRun`, distinguishing it from
             // both `MountOptions` (no `run`) and `IContainer` (has both
             // `run` and `safeRun`).
-            if (isValidatorDescriptor(arg)) {
+            if (isValidator(arg)) {
                 if (dataSeen) {
                     throw new SyntaxError('mount() received multiple validator/container arguments.');
                 }
@@ -286,7 +286,7 @@ export class Container<
         }
 
         if (dataKind === 'descriptor') {
-            const descriptor = data as ValidatorDescriptor<C>;
+            const descriptor = data as Validator<C>;
 
             this.items.push({
                 options,
@@ -304,7 +304,7 @@ export class Container<
 
         this.items.push({
             options,
-            data: data as Validator<C>,
+            data: data as ValidatorFn<C>,
             path,
             type: 'validator',
         });

@@ -1,10 +1,10 @@
 # Integrations Overview
 
-validup keeps a pure-JS core. Integration packages bridge an existing validation library or a host framework into the `Container` / `Validator` / `Issue` model.
+validup keeps a pure-JS core. Integration packages bridge an existing validation library or a host framework into the `Container` / `ValidatorFn` / `Issue` model.
 
 ## Two shapes
 
-**Validator adapters** expose a `createValidator()` function that returns a validup `Validator`:
+**Validator adapters** expose a `createValidator()` function that returns a validup `ValidatorFn`:
 
 ```typescript
 import { createValidator } from '@validup/zod';
@@ -63,11 +63,11 @@ import { createValidator as createStandard } from '@validup/standard-schema';
 If you want to bridge another library, copy the shape of `@validup/zod`:
 
 ```typescript
-import { type Validator, type ValidatorContext, ValidupError } from 'validup';
+import { type ValidatorFn, type ValidatorContext, ValidupError } from 'validup';
 
 type CreateFn<C> = (ctx: ValidatorContext<C>) => Schema;
 
-export function createValidator<C = unknown>(input: Schema | CreateFn<C>): Validator<C> {
+export function createValidator<C = unknown>(input: Schema | CreateFn<C>): ValidatorFn<C> {
     return (ctx) => {
         const schema = typeof input === 'function' ? input(ctx) : input;
         const unwrap = (outcome: ParseResult): unknown => {

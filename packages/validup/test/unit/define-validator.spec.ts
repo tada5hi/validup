@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
     Container,
     defineValidator,
-    isValidatorDescriptor,
+    isValidator,
 } from '../../src';
 
 describe('src/validator/define', () => {
@@ -23,17 +23,17 @@ describe('src/validator/define', () => {
         expect(typeof descriptor.run).toBe('function');
     });
 
-    it('isValidatorDescriptor recognises a descriptor and rejects look-alikes', () => {
-        expect(isValidatorDescriptor(defineValidator({ run: (ctx) => ctx.value }))).toBe(true);
+    it('isValidator recognises a descriptor and rejects look-alikes', () => {
+        expect(isValidator(defineValidator({ run: (ctx) => ctx.value }))).toBe(true);
         // Bare function: not a descriptor.
-        expect(isValidatorDescriptor((ctx: any) => ctx.value)).toBe(false);
+        expect(isValidator((ctx: any) => ctx.value)).toBe(false);
         // Plain object without `run`: not a descriptor.
-        expect(isValidatorDescriptor({ foo: 1 })).toBe(false);
+        expect(isValidator({ foo: 1 })).toBe(false);
         // Has `run` AND `safeRun` — looks like a Container, not a descriptor.
-        expect(isValidatorDescriptor({ run: () => {}, safeRun: () => {} })).toBe(false);
+        expect(isValidator({ run: () => {}, safeRun: () => {} })).toBe(false);
         // Non-objects.
-        expect(isValidatorDescriptor(null)).toBe(false);
-        expect(isValidatorDescriptor('run')).toBe(false);
+        expect(isValidator(null)).toBe(false);
+        expect(isValidator('run')).toBe(false);
     });
 
     it('mounts a descriptor and runs its `run` function', async () => {

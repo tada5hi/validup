@@ -17,11 +17,11 @@ import {
     defineValidator,
     recordOf,
 } from '../../src';
-import type { Validator } from '../../src';
+import type { ValidatorFn } from '../../src';
 import { expectRunFailureParity, expectRunParity } from '../helpers/parity';
 import { stringValidatorSync } from '../data';
 
-const failing: Validator = () => {
+const failing: ValidatorFn = () => {
     throw new Error('nope');
 };
 
@@ -512,7 +512,7 @@ describe('run/runSync parity', () => {
         });
     });
     describe('compose', () => {
-        const exclaim: Validator = (ctx) => `${ctx.value}!`;
+        const exclaim: ValidatorFn = (ctx) => `${ctx.value}!`;
 
         it('should agree on a compose chain', async () => {
             const container = new Container<{ name: string }>();

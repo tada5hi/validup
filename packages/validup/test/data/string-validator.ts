@@ -5,9 +5,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { Validator } from '../../src';
+import type { ValidatorFn } from '../../src';
 
-const stringValidator : Validator = async (ctx) : Promise<unknown> => {
+const stringValidator : ValidatorFn = async (ctx) : Promise<unknown> => {
     if (typeof ctx.value !== 'string') {
         throw new Error('Value is not a string');
     }
@@ -20,7 +20,7 @@ const stringValidator : Validator = async (ctx) : Promise<unknown> => {
  * same container through `run` *and* `runSync` (e.g. `run-parity.spec.ts`) —
  * `runSync` rejects any validator that returns a thenable.
  */
-const stringValidatorSync : Validator = (ctx) : unknown => {
+const stringValidatorSync : ValidatorFn = (ctx) : unknown => {
     if (typeof ctx.value !== 'string') {
         throw new Error('Value is not a string');
     }

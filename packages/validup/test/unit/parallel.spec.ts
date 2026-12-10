@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { Validator } from '../../src';
+import type { ValidatorFn } from '../../src';
 import { Container, ValidupError, arrayOf } from '../../src';
 
 describe('Container.run parallel mode', () => {
@@ -19,7 +19,7 @@ describe('Container.run parallel mode', () => {
         const startedSignals: Promise<void>[] = [];
         const startedResolvers: Array<() => void> = [];
 
-        const barrier = (label: string): Validator => {
+        const barrier = (label: string): ValidatorFn => {
             const idx = startedSignals.length;
 
             startedSignals.push(new Promise<void>((resolve) => {
@@ -62,7 +62,7 @@ describe('Container.run parallel mode', () => {
     });
 
     it('should aggregate failures from all parallel validators', async () => {
-        const failing: Validator = async () => {
+        const failing: ValidatorFn = async () => {
             throw new Error('boom');
         };
 
@@ -84,14 +84,14 @@ describe('Container.run parallel mode', () => {
     });
 
     it('should preserve registration order when issuing failures', async () => {
-        const failingFirst: Validator = async () => {
+        const failingFirst: ValidatorFn = async () => {
             await new Promise<void>((r) => {
                 setTimeout(r, 20);
             });
 
             throw new Error('first');
         };
-        const failingSecond: Validator = async () => {
+        const failingSecond: ValidatorFn = async () => {
             // Resolves earlier than first, but should still come second
             // in `issues[]` because `a` was registered first.
             throw new Error('second');
@@ -115,7 +115,7 @@ describe('Container.run parallel mode', () => {
 
     it('should propagate abort across parallel mounts', async () => {
         const controller = new AbortController();
-        const stallable: Validator = async (ctx) => {
+        const stallable: ValidatorFn = async (ctx) => {
             await new Promise((resolve, reject) => {
                 const t = setTimeout(resolve, 100);
 
@@ -165,10 +165,10 @@ describe('Container.run parallel mode', () => {
     });
 
     it('should still honor oneOf in parallel mode', async () => {
-        const fail: Validator = async () => {
+        const fail: ValidatorFn = async () => {
             throw new Error('nope');
         };
-        const ok: Validator = async (ctx) => ctx.value;
+        const ok: ValidatorFn = async (ctx) => ctx.value;
 
         const container = new Container<{ a: string, b: string }>({ oneOf: true });
 
@@ -187,7 +187,7 @@ describe('Container.run parallel mode', () => {
         // to a successful result. The fix adds explicit `throwIfAborted()`
         // checks after `Promise.all` settles and before `finalizeOutput`.
         const controller = new AbortController();
-        const signalDeaf: Validator = async (ctx) => {
+        const signalDeaf: ValidatorFn = async (ctx) => {
             // Abort lands while the validator is asleep — and the validator
             // never observes ctx.signal. Mid-flight abort must still surface.
             await new Promise<void>((resolve) => {
@@ -263,7 +263,7 @@ describe('Container.run parallel mode', () => {
 
     it('should still honor group filtering in parallel mode', async () => {
         const seen: string[] = [];
-        const tag = (name: string): Validator => async (ctx) => {
+        const tag = (name: string): ValidatorFn => async (ctx) => {
             seen.push(name);
 
             return ctx.value;

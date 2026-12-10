@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { defineIssueItem } from '@ebec/core';
-import type { Validator } from '../../src';
+import type { ValidatorFn } from '../../src';
 import { Container, ValidupError } from '../../src';
 
 describe('container abort-signal propagation', () => {
@@ -15,7 +15,7 @@ describe('container abort-signal propagation', () => {
         const seen: (AbortSignal | undefined)[] = [];
 
         const container = new Container<{ foo: string }>();
-        const validator: Validator = (ctx) => {
+        const validator: ValidatorFn = (ctx) => {
             seen.push(ctx.signal);
 
             return ctx.value;
@@ -35,7 +35,7 @@ describe('container abort-signal propagation', () => {
         const seen: (AbortSignal | undefined)[] = [];
 
         const container = new Container<{ foo: string }>();
-        const validator: Validator = (ctx) => {
+        const validator: ValidatorFn = (ctx) => {
             seen.push(ctx.signal);
 
             return ctx.value;

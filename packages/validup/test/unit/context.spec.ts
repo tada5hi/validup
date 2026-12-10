@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { Validator } from '../../src';
+import type { ValidatorFn } from '../../src';
 import { Container } from '../../src';
 
 describe('container context propagation', () => {
@@ -16,7 +16,7 @@ describe('container context propagation', () => {
         const seen: unknown[] = [];
 
         const container = new Container<{ foo: string }, AppContext>();
-        const validator: Validator<AppContext> = (ctx) => {
+        const validator: ValidatorFn<AppContext> = (ctx) => {
             seen.push(ctx.context);
 
             return ctx.value;
@@ -33,7 +33,7 @@ describe('container context propagation', () => {
         const seen: unknown[] = [];
 
         const container = new Container<{ foo: string }>();
-        const validator: Validator = (ctx) => {
+        const validator: ValidatorFn = (ctx) => {
             seen.push(ctx.context);
 
             return ctx.value;
@@ -50,7 +50,7 @@ describe('container context propagation', () => {
         const seen: unknown[] = [];
 
         const child = new Container<{ inner: string }, AppContext>();
-        const childValidator: Validator<AppContext> = (ctx) => {
+        const childValidator: ValidatorFn<AppContext> = (ctx) => {
             seen.push(ctx.context);
 
             return ctx.value;
@@ -76,7 +76,7 @@ describe('container context propagation', () => {
         const seen: unknown[] = [];
 
         const container = new Container<{ foo: string }, AppContext>();
-        const validator: Validator<AppContext> = (ctx) => {
+        const validator: ValidatorFn<AppContext> = (ctx) => {
             seen.push(ctx.context);
 
             return ctx.value;

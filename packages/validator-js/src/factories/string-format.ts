@@ -8,7 +8,7 @@
 import validator from 'validator';
 import { IssueCode } from '@ebec/core';
 import { createValidupError, defineValidator } from 'validup';
-import type { ValidatorDescriptor } from 'validup';
+import type { Validator } from 'validup';
 import type { BaseFactoryOptions } from '../module';
 import { toValidatorString } from '../module';
 
@@ -21,7 +21,7 @@ import { toValidatorString } from '../module';
  */
 export function isEmail<C = unknown>(
     options: BaseFactoryOptions & validator.IsEmailOptions = {},
-): ValidatorDescriptor<C> {
+): Validator<C> {
     const message = options.message ?? 'The value is not a valid email address';
 
     return defineValidator<C>({
@@ -45,7 +45,7 @@ export function isEmail<C = unknown>(
  */
 export function isURL<C = unknown>(
     options: BaseFactoryOptions & validator.IsURLOptions = {},
-): ValidatorDescriptor<C> {
+): Validator<C> {
     const message = options.message ?? 'The value is not a valid URL';
 
     return defineValidator<C>({
@@ -71,7 +71,7 @@ export function isURL<C = unknown>(
  */
 export function isUUID<C = unknown>(
     options: BaseFactoryOptions & { version?: validator.UUIDVersion } = {},
-): ValidatorDescriptor<C> {
+): Validator<C> {
     const message = options.message ?? 'The value is not a valid UUID';
 
     return defineValidator<C>({
@@ -95,7 +95,7 @@ export function isUUID<C = unknown>(
  */
 export function isIP<C = unknown>(
     options: BaseFactoryOptions & { version?: '4' | '6' | 4 | 6 } = {},
-): ValidatorDescriptor<C> {
+): Validator<C> {
     const message = options.message ?? 'The value is not a valid IP address';
 
     return defineValidator<C>({
@@ -127,7 +127,7 @@ export function isIP<C = unknown>(
  */
 export function isMACAddress<C = unknown>(
     options: BaseFactoryOptions & validator.IsMACAddressOptions = {},
-): ValidatorDescriptor<C> {
+): Validator<C> {
     const message = options.message ?? 'The value is not a valid MAC address';
 
     return defineValidator<C>({
@@ -149,7 +149,7 @@ export function isMACAddress<C = unknown>(
  */
 export function isDate<C = unknown>(
     options: BaseFactoryOptions & validator.IsDateOptions = {},
-): ValidatorDescriptor<C> {
+): Validator<C> {
     const message = options.message ?? 'The value is not a valid date';
 
     return defineValidator<C>({
@@ -173,7 +173,7 @@ export function isDate<C = unknown>(
  */
 export function isISO8601<C = unknown>(
     options: BaseFactoryOptions & validator.IsISO8601Options = {},
-): ValidatorDescriptor<C> {
+): Validator<C> {
     const message = options.message ?? 'The value is not a valid date';
 
     return defineValidator<C>({
@@ -195,7 +195,7 @@ export function isISO8601<C = unknown>(
  */
 export function isJSON<C = unknown>(
     options: BaseFactoryOptions & validator.IsJSONOptions = {},
-): ValidatorDescriptor<C> {
+): Validator<C> {
     const message = options.message ?? 'The value is not valid JSON';
 
     return defineValidator<C>({
@@ -217,7 +217,7 @@ export function isJSON<C = unknown>(
  */
 export function isBase64<C = unknown>(
     options: BaseFactoryOptions & validator.IsBase64Options = {},
-): ValidatorDescriptor<C> {
+): Validator<C> {
     const message = options.message ?? 'The value is not valid base64';
 
     return defineValidator<C>({
@@ -278,7 +278,7 @@ type StrongPasswordRequirementParams = {
  */
 export function isStrongPassword<C = unknown>(
     options: BaseFactoryOptions & validator.StrongPasswordOptions = {},
-): ValidatorDescriptor<C> {
+): Validator<C> {
     const message = options.message ?? 'The value does not meet the password strength requirements';
     // Strip validup-only `message` AND `returnScore` before forwarding to
     // validator.js. With `returnScore: true`, validator.js returns a numeric

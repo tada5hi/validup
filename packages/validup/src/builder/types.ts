@@ -8,7 +8,7 @@
 import type { Container } from '../container';
 import type { IContainer, MountOptions } from '../container/types';
 
-import type { Validator, ValidatorDescriptor } from '../validator';
+import type { Validator, ValidatorFn } from '../validator';
 
 /**
  * Cosmetic helper — flattens an intersection so editors render
@@ -21,8 +21,8 @@ export type Spread<T> = { [K in keyof T]: T[K] };
  * (function or descriptor, e.g. an adapter's `createValidator`, `compose`, `arrayOf`),
  * a nested builder (auto-`.build()`-ed), or an existing `Container`.
  */
-export type MountTarget<C> = Validator<C, any> |
-    ValidatorDescriptor<C, any> |
+export type MountTarget<C> = ValidatorFn<C, any> |
+    Validator<C, any> |
     IBuilder<any, C> |
     IContainer<any, C>;
 
@@ -41,7 +41,7 @@ export type IsOptional<O> = O extends { optional: true } ? true :
  * Resolved field shape produced by `mount(key, target, …)`.
  *
  * Builder / Container targets → `{ [K]: U }` where `U` is the child's shape.
- * Validator / descriptor targets → `{ [K]: Awaited<Out> }` based on the validator's return
+ * Function / validator targets → `{ [K]: Awaited<Out> }` based on the validator's return
  * type. In all three cases, `IsOptional<O>` widens the property to
  * `{ [K]?: … }` when `options.optional` is the literal `true` or a predicate —
  * matching the runtime behavior that an optional mount may be skipped, leaving
@@ -51,11 +51,11 @@ export type Mounted<K extends string, V, O> = V extends IBuilder<infer U, any> ?
     IsOptional<O> extends true ? { [P in K]?: U } : { [P in K]: U } :
     V extends IContainer<infer U, any> ?
         IsOptional<O> extends true ? { [P in K]?: U } : { [P in K]: U } :
-        V extends ValidatorDescriptor<any, infer Out> ?
+        V extends Validator<any, infer Out> ?
             IsOptional<O> extends true ?
                 { [P in K]?: Awaited<Out> } :
                 { [P in K]: Awaited<Out> } :
-            V extends Validator<any, infer Out> ?
+            V extends ValidatorFn<any, infer Out> ?
                 IsOptional<O> extends true ?
                     { [P in K]?: Awaited<Out> } :
                     { [P in K]: Awaited<Out> } :

@@ -30,7 +30,7 @@ try {
 }
 ```
 
-`createValidator` returns a validup `ValidatorDescriptor`, interchangeable with a bare `Validator` at the mount site. Mount it with any other mount option:
+`createValidator` returns a validup `Validator`, interchangeable with a bare `ValidatorFn` at the mount site. Mount it with any other mount option:
 
 ```typescript
 container.mount('field', { group: 'create' }, createValidator(z.string()));
@@ -183,7 +183,7 @@ Each emitted issue carries the validup `code` (and `data`, when set) in `params`
 
 | Export                       | Description                                                                  |
 |------------------------------|------------------------------------------------------------------------------|
-| `createValidator(schema, options?)` | Wrap a `ZodType` (or `(ctx) => ZodType`) as a validup `ValidatorDescriptor`. `options.sideEffect: true` bypasses the result cache. |
+| `createValidator(schema, options?)` | Wrap a `ZodType` (or `(ctx) => ZodType`) as a validup `Validator`. `options.sideEffect: true` bypasses the result cache. |
 | `buildIssuesForZodError(e, input?)` | Convert a `ZodError` into an array of validup `Issue`s. Pass the parsed input as the second argument to enable `invalid_type` → `REQUIRED` promotion for missing keys. |
 | `buildZodIssuesForError(e)`  | Convert a `ValidupError` into an array of zod raw issues.                    |
 | `buildZodIssuesForIssue(i)`  | Convert a single validup `Issue` into zod raw issues (recurses into groups). |

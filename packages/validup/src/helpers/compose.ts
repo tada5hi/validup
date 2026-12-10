@@ -15,7 +15,7 @@ import { isStructuralThrow } from '../container/structural-throw';
 import { createHoistScope, describeTarget, hoistDefs } from '../describe/helpers';
 import type { DescribeOptions, JSONSchema } from '../describe/types';
 import { ValidupError } from '../error';
-import type { ValidatorContext, ValidatorDescriptor } from '../validator/types';
+import type { Validator, ValidatorContext } from '../validator/types';
 import { errorToIssues } from './error-to-issues';
 import {
     assertElement,
@@ -29,7 +29,7 @@ import { buildOneOfFailedGroup } from './one-of-failed';
 import type { ComposeElement, ComposeOptions } from './types';
 
 /**
- * Compose multiple elements into a single `ValidatorDescriptor`.
+ * Compose multiple elements into a single `Validator`.
  *
  * Default (`oneOf: false`): elements run in order; each stage's
  * return value feeds the next as `ctx.value`. A stage that returns
@@ -45,7 +45,7 @@ import type { ComposeElement, ComposeOptions } from './types';
  * `ValidupError` whose first issue is an `IssueGroup` with
  * `code: IssueCode.ONE_OF_FAILED` carrying every branch's failures.
  *
- * Elements are bare `Validator<C>` functions, `ValidatorDescriptor`s or
+ * Elements are bare `ValidatorFn<C>` functions, `Validator`s or
  * `IContainer`s (see `invokeElement`). Containers participate with the
  * same transform-or-throw contract; their output replaces the threaded
  * value in the all-strategy chain, and a successful container wins the
@@ -95,7 +95,7 @@ import type { ComposeElement, ComposeOptions } from './types';
 export function compose<C = unknown>(
     elements: ComposeElement<C>[],
     options: ComposeOptions = {},
-): ValidatorDescriptor<C> {
+): Validator<C> {
     if (!Array.isArray(elements)) {
         throw new TypeError('compose: elements must be an array.');
     }
@@ -123,7 +123,7 @@ export function compose<C = unknown>(
  */
 export function composeOneOf<C = unknown>(
     elements: ComposeElement<C>[],
-): ValidatorDescriptor<C> {
+): Validator<C> {
     return compose(elements, { oneOf: true });
 }
 
@@ -131,8 +131,8 @@ function buildDescriptor<C>(
     elements: ComposeElement<C>[],
     body: (ctx: ValidatorContext<C>) => TwinBody<unknown>,
     keyword: 'allOf' | 'anyOf',
-): ValidatorDescriptor<C> {
-    const descriptor: ValidatorDescriptor<C> = {
+): Validator<C> {
+    const descriptor: Validator<C> = {
         run: (ctx) => (ctx.sync ? runTwinSync(body(ctx)) : runTwinAsync(body(ctx))),
         describe: (describeOptions) => describeElements(elements, describeOptions, keyword),
     };

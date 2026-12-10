@@ -19,7 +19,7 @@ describe('createValidator', () => {
     // contract: stringify ctx.value, call the predicate, throw a
     // ValidupError carrying the supplied code/data on failure.
 
-    it('lifts a validator.js predicate into a validup Validator', async () => {
+    it('lifts a validator.js predicate into a validup ValidatorFn', async () => {
         const container = new Container<{ card: string }>();
 
         container.mount('card', createValidator(validator.isCreditCard, {

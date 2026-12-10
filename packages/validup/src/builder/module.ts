@@ -12,12 +12,12 @@ import type {
     MountOptions,
 } from '../container/types';
 import type { IBuilder, MountTarget } from './types';
-import type { Validator } from '../validator';
+import type { ValidatorFn } from '../validator';
 
 type ValidatorStep<C> = {
     kind: 'validator',
     key: string,
-    validator: Validator<C>,
+    validator: ValidatorFn<C>,
     options: MountOptions,
 };
 
@@ -78,7 +78,7 @@ export class Builder<T extends Record<string, any>, C> implements IBuilder<T, C>
             step = {
                 kind: 'validator',
                 key,
-                validator: target as Validator<C>,
+                validator: target as ValidatorFn<C>,
                 options,
             };
         }

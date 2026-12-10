@@ -83,7 +83,7 @@ export type ValidatorContext<C = unknown> = {
 };
 
 /**
- * A `Validator` either returns the (optionally transformed) value or throws.
+ * A `ValidatorFn` either returns the (optionally transformed) value or throws.
  *
  * @typeParam C   - Caller-supplied context type, propagated from the parent
  *                  `Container<T, C>` and surfaced on `ValidatorContext.context`.
@@ -92,7 +92,7 @@ export type ValidatorContext<C = unknown> = {
  *                  unchanged. The builder API (`defineSchema`) uses this
  *                  second generic to accumulate per-field types.
  */
-export type Validator<C = unknown, Out = unknown> = (ctx: ValidatorContext<C>) => Out | Promise<Out>;
+export type ValidatorFn<C = unknown, Out = unknown> = (ctx: ValidatorContext<C>) => Out | Promise<Out>;
 
 /**
  * Authored descriptor for a validator — wraps the run function with metadata
@@ -102,12 +102,12 @@ export type Validator<C = unknown, Out = unknown> = (ctx: ValidatorContext<C>) =
  * literally, so the descriptor shape stays consistent if more fields are
  * added later.
  *
- * Mounted via the same `mount(...)` signatures that accept a bare `Validator`
+ * Mounted via the same `mount(...)` signatures that accept a bare `ValidatorFn`
  * — the container normalises a bare function into `{ run: fn }` internally.
  * Side-effect-free descriptors participate in the per-mount result cache
  * (see `ContainerRunOptions.cache`); side-effecting ones never do.
  */
-export type ValidatorDescriptor<C = unknown, Out = unknown> = {
+export type Validator<C = unknown, Out = unknown> = {
     /**
      * `true` declares that the validator's output is NOT a pure function of
      * `(ctx.value, ctx.context, ctx.group)` — it may read sibling fields
@@ -129,7 +129,7 @@ export type ValidatorDescriptor<C = unknown, Out = unknown> = {
     /**
      * The validator function. Same shape as a bare-function mount.
      */
-    run: Validator<C, Out>,
+    run: ValidatorFn<C, Out>,
 
     /**
      * Describe the input this validator accepts as a JSON Schema (draft

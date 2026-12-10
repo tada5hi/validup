@@ -41,7 +41,7 @@ Run with `npm run test:coverage` inside the package. CI does **not** fail on cov
 
 `Container.mount` and `Builder.mount` both classify their arguments by walking a chain of duck-typed predicates, and several of those predicates overlap on the same value. The order of the branches is therefore load-bearing, and `mount-dispatch.spec.ts` pins it:
 
-- `Container.mount` — `isContainer` and `isValidatorDescriptor` must both precede the generic `isObject` MountOptions branch. The two `run`-bearing guards are **mutually exclusive** by construction (`isValidatorDescriptor` requires `typeof input.safeRun !== 'function'`), so their relative order is defence-in-depth; the spec pins that negative check directly rather than pretending an object could satisfy both.
+- `Container.mount` — `isContainer` and `isValidator` must both precede the generic `isObject` MountOptions branch. The two `run`-bearing guards are **mutually exclusive** by construction (`isValidator` requires `typeof input.safeRun !== 'function'`), so their relative order is defence-in-depth; the spec pins that negative check directly rather than pretending an object could satisfy both.
 - A `compose` / `composeOneOf` result is a plain descriptor (`run`, no `safeRun`), so it must take the descriptor branch; the spec asserts it keeps `describe` and `sideEffect` once mounted.
 - `Builder.mount` — `isBuilder` (`build` + `mount`) and `isContainer` (`run` + `safeRun`) genuinely overlap: an object exposing all four satisfies both. `isBuilder` must win, so the child is `target.build()` rather than the target itself.
 
@@ -80,7 +80,7 @@ Read [the focused testing reference](topics/testing-reference.md) for suite owne
 Specs import directly from the package source, not the built dist:
 
 ```ts
-import { Container, type Validator } from '../../src';
+import { Container, type ValidatorFn } from '../../src';
 ```
 
 - Use `expect.assertions(n)` when asserting in `catch` blocks (see `module.spec.ts`) — the codebase is consistent about this.
