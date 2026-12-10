@@ -12,7 +12,7 @@ import {
     Container,
     ValidupError,
 } from 'validup';
-import { createValidator } from '../../src';
+import { createValidator, isEmail } from '../../src';
 
 describe('createValidator', () => {
     // The generic wrap for validator.js functions we don't pre-bake. The
@@ -179,5 +179,30 @@ describe('createValidator', () => {
 
             expect(items[0]?.code).toBe(IssueCode.VALUE_INVALID);
         }
+    });
+
+    it('runs under safeRunSync', () => {
+        const container = new Container<{ card: string, email: string }>();
+
+        container.mount('card', createValidator(validator.isCreditCard, {
+            code: 'credit_card',
+            message: 'Invalid credit card number',
+        }));
+        container.mount('email', isEmail());
+
+        const passed = container.safeRunSync({ card: '4111111111111111', email: 'foo@example.com' });
+
+        expect(passed.success).toBe(true);
+
+        const failed = container.safeRunSync({ card: 'not-a-card', email: 'foo' });
+
+        expect(failed.success).toBe(false);
+
+        if (failed.success) {
+            return;
+        }
+
+        expect(flattenIssueItems(failed.error.issues).map((item) => item.code))
+            .toEqual(['credit_card', IssueCode.EMAIL]);
     });
 });

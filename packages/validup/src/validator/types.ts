@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { Issue } from '@ebec/core';
 import type { IResultCache } from '../cache';
 import type { OptionalValue } from '../constants';
 import type { DescribeOptions, JSONSchema } from '../describe';
@@ -164,4 +165,51 @@ export type Validator<C = unknown, Out = unknown> = {
      * `$defs` are hoisted into the root document.
      */
     describe?: (options: DescribeOptions) => JSONSchema,
+};
+
+/**
+ * Options for {@link defineValidatorAdapter}: the seam between validup and
+ * an external validation library.
+ *
+ * @typeParam C   - Caller-supplied context type.
+ * @typeParam In  - The adapter input (typically the foreign schema).
+ * @typeParam R   - The raw result `parse` produces.
+ * @typeParam Out - The validator's output type.
+ */
+export type ValidatorAdapterOptions<C = unknown, In = undefined, R = unknown, Out = unknown> = {
+    /**
+     * The schema, or a factory `(ctx) => schema` evaluated on every run.
+     * Omit it when the adapter needs no input (e.g. a bare predicate).
+     */
+    input?: In | ((ctx: ValidatorContext<C>) => In),
+
+    /**
+     * Parse / validate `value`. May return the result synchronously or as
+     * a promise. A synchronous result keeps the validator usable under
+     * `runSync`; a promise there raises `RunSyncViolationError`.
+     */
+    parse: (value: unknown, ctx: ValidatorContext<C>, input: In) => R | Promise<R>,
+
+    /**
+     * The issues for a failed result, or `undefined` / `[]` on success.
+     */
+    toIssues: (result: R, value: unknown) => Issue[] | undefined,
+
+    /**
+     * The validator's output for a successful result.
+     */
+    output: (result: R, value: unknown) => Out,
+
+    /**
+     * JSON Schema for a static `input`. Ignored when `input` is a function,
+     * since a per-run schema cannot be described statically. A throw
+     * describes the validator as `{}`.
+     */
+    describe?: (input: In) => JSONSchema,
+
+    /**
+     * Forwarded to {@link Validator.sideEffect}. The key is omitted from
+     * the validator when this is `undefined`.
+     */
+    sideEffect?: boolean,
 };

@@ -7,7 +7,7 @@
 
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec';
 import type { JSONSchema, Validator } from 'validup';
-import { ValidupError, defineValidator } from 'validup';
+import { defineValidatorAdapter } from 'validup';
 import { buildIssuesForStandardSchemaIssues } from './error';
 
 import type { StandardSchemaCreateFn, StandardSchemaCreateValidatorOptions } from './types';
@@ -49,29 +49,21 @@ export function createValidator<
     input: S | StandardSchemaCreateFn<C, S>,
     options: StandardSchemaCreateValidatorOptions = {},
 ): Validator<C, StandardSchemaV1.InferOutput<S>> {
-    return defineValidator<C, StandardSchemaV1.InferOutput<S>>({
+    return defineValidatorAdapter<C, S, StandardSchemaV1.Result<unknown>, StandardSchemaV1.InferOutput<S>>({
+        input,
         sideEffect: options.sideEffect,
-        // A factory input depends on the run context and a schema without
-        // `~standard.jsonSchema` cannot be converted: both leave describe unset.
+        // `validate` may answer synchronously or with a promise; returned
+        // as-is so a synchronous schema also runs under `runSync`.
+        parse: (value, _ctx, schema) => schema['~standard'].validate(value),
+        toIssues: (result) => (result.issues ?
+            buildIssuesForStandardSchemaIssues(result.issues) :
+            undefined),
+        output: (result) => (result as StandardSchemaV1.SuccessResult<unknown>).value as StandardSchemaV1.InferOutput<S>,
+        // A schema without `~standard.jsonSchema` cannot be converted and
+        // leaves describe unset (as does a factory input, via the kit).
         describe: typeof input !== 'function' && supportsJsonSchema(input) ?
-            () => {
-                try {
-                    return input['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as JSONSchema;
-                } catch {
-                    return {};
-                }
-            } :
+            () => input['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as JSONSchema :
             undefined,
-        run: async (ctx) => {
-            const schema = typeof input === 'function' ? input(ctx) : input;
-            const result = await schema['~standard'].validate(ctx.value);
-
-            if (!result.issues) {
-                return result.value as StandardSchemaV1.InferOutput<S>;
-            }
-
-            throw new ValidupError(buildIssuesForStandardSchemaIssues(result.issues));
-        },
     });
 }
 export type { StandardSchemaCreateValidatorOptions };

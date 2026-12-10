@@ -7,10 +7,10 @@
 
 import validator from 'validator';
 import { IssueCode } from '@ebec/core';
-import { createValidupError, defineValidator } from 'validup';
+import { createValidupError } from 'validup';
 import type { JSONSchema, Validator } from 'validup';
 import type { BaseFactoryOptions } from '../module';
-import { toValidatorString } from '../module';
+import { defineStringCheck } from '../check';
 
 function isLengthBound(input: unknown): input is number {
     return Number.isSafeInteger(input) && (input as number) >= 0;
@@ -33,7 +33,7 @@ export function isLength<C = unknown>(
 ): Validator<C> {
     const { min, max } = options;
 
-    return defineValidator<C>({
+    return defineStringCheck<C>({
         describe: () => {
             const schema: JSONSchema = { type: 'string' };
 
@@ -49,15 +49,13 @@ export function isLength<C = unknown>(
 
             return schema;
         },
-        run: (ctx) => {
-            const s = toValidatorString(ctx.value);
-
+        check: (s, ctx) => {
             if (validator.isLength(s, options)) {
-                return ctx.value;
+                return undefined;
             }
 
             if (typeof min === 'number' && s.length < min) {
-                throw createValidupError(
+                return createValidupError(
                     ctx.value,
                     IssueCode.MIN_LENGTH,
                     options.message ?? `The minimum length allowed is ${min}`,
@@ -66,7 +64,7 @@ export function isLength<C = unknown>(
             }
 
             if (typeof max === 'number' && s.length > max) {
-                throw createValidupError(
+                return createValidupError(
                     ctx.value,
                     IssueCode.MAX_LENGTH,
                     options.message ?? `The maximum length allowed is ${max}`,
@@ -79,7 +77,7 @@ export function isLength<C = unknown>(
             // both require their bound in `data`; without a bound we can't
             // honour the vocabulary contract, so emit the generic code.
             if (typeof min === 'number') {
-                throw createValidupError(
+                return createValidupError(
                     ctx.value,
                     IssueCode.MIN_LENGTH,
                     options.message ?? 'The value has an invalid length',
@@ -87,7 +85,7 @@ export function isLength<C = unknown>(
                 );
             }
 
-            throw createValidupError(
+            return createValidupError(
                 ctx.value,
                 IssueCode.VALUE_INVALID,
                 options.message ?? 'The value has an invalid length',

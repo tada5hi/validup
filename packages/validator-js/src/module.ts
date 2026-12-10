@@ -6,8 +6,9 @@
  */
 
 import { IssueCode } from '@ebec/core';
-import { createValidupError, defineValidator } from 'validup';
+import { createValidupError } from 'validup';
 import type { Validator } from 'validup';
+import { defineStringCheck, toValidatorString } from './check';
 
 import type { BaseFactoryOptions, CreateValidatorOptions, ValidatorJsFn } from './types';
 
@@ -27,27 +28,7 @@ import type { BaseFactoryOptions, CreateValidatorOptions, ValidatorJsFn } from '
  * want `VALUE_INVALID`, hand-roll a `ValidatorFn` instead.
  */
 
-/**
- * Build a string representation suitable for validator.js. validator.js
- * functions expect strings; for numbers and booleans we use `String(...)`
- * so consumers can mount `isInt()` on a `number`-shaped field without
- * pre-stringifying.
- */
-export function toValidatorString(value: unknown): string {
-    if (typeof value === 'string') {
-        return value;
-    }
-
-    if (typeof value === 'number' || typeof value === 'boolean') {
-        return String(value);
-    }
-
-    if (value === null || value === undefined) {
-        return '';
-    }
-
-    return String(value);
-}
+export { toValidatorString };
 
 /**
  * Generic wrap for any validator.js function we don't ship a pre-baked
@@ -82,20 +63,19 @@ export function createValidator<C = unknown>(
     const fallbackCode = options.code || IssueCode.VALUE_INVALID;
     const fallbackMessage = options.message ?? 'The value is invalid';
 
-    return defineValidator<C>({
-        sideEffect: options.sideEffect,
+    const validator = defineStringCheck<C>({
         // A copy per call, so a caller mutating the result cannot change
         // what the next `describe()` returns.
         describe: () => (options.schema ? structuredClone(options.schema) : { type: 'string' }),
-        run: (ctx) => {
-            const stringified = toValidatorString(ctx.value);
-
-            if (fn(stringified)) {
-                return ctx.value;
-            }
-
-            throw createValidupError(ctx.value, fallbackCode, fallbackMessage, options.data);
-        },
+        check: (value, ctx) => (fn(value) ?
+            undefined :
+            createValidupError(ctx.value, fallbackCode, fallbackMessage, options.data)),
     });
+
+    // Unlike the factories, the generic wrap writes the key even when the
+    // caller left it unset (present-and-undefined, same cache effect).
+    validator.sideEffect = options.sideEffect;
+
+    return validator;
 }
 export type { ValidatorJsFn, BaseFactoryOptions, CreateValidatorOptions };

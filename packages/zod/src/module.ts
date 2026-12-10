@@ -6,7 +6,7 @@
  */
 
 import type { JSONSchema, Validator } from 'validup';
-import { ValidupError, defineValidator } from 'validup';
+import { defineValidatorAdapter } from 'validup';
 import type { output as ZodOutput, ZodType } from 'zod';
 import { $ZodAsyncError, toJSONSchema } from 'zod/v4/core';
 import { buildIssuesForZodError } from './error';
@@ -46,63 +46,41 @@ export function createValidator<
     input: Z | ZodCreateFn<C, Z>,
     options: ZodCreateValidatorOptions = {},
 ): Validator<C, ZodOutput<Z>> {
-    return defineValidator<C, ZodOutput<Z>>({
+    type Outcome = ReturnType<Z['safeParse']>;
+
+    return defineValidatorAdapter<C, Z, Outcome, ZodOutput<Z>>({
+        input,
         sideEffect: options.sideEffect,
-        // A factory input depends on the run context, so it cannot be
-        // described statically and stays `{}` (describe left unset).
-        describe: typeof input === 'function' ?
-            undefined :
-            () => {
-                try {
-                    return toJSONSchema(input, {
-                        io: 'input',
-                        unrepresentable: 'any',
-                        override: describeUndefinedAsNever,
-                    }) as JSONSchema;
-                } catch {
-                    return {};
-                }
-            },
-        run: (ctx) => {
-            const zod = typeof input === 'function' ? input(ctx) : input;
-
-            type Outcome = ReturnType<Z['safeParse']>;
-            const unwrap = (outcome: Outcome): ZodOutput<Z> => {
-                if (outcome.success) {
-                    return outcome.data as ZodOutput<Z>;
-                }
-
-                throw new ValidupError(buildIssuesForZodError(outcome.error, ctx.value));
-            };
-
+        parse: (value, ctx, zod) => {
             if (!ctx.sync) {
-                return zod.safeParseAsync(ctx.value)
-                    .then((outcome) => unwrap(outcome as Outcome));
+                return zod.safeParseAsync(value) as Promise<Outcome>;
             }
 
-            let outcome: Outcome;
-
             try {
-                outcome = zod.safeParse(ctx.value) as Outcome;
+                return zod.safeParse(value) as Outcome;
             } catch (e) {
                 if (e instanceof $ZodAsyncError) {
-                    // An async schema cannot be parsed synchronously. Return a
-                    // thenable so `runSync` raises its structural
-                    // `RunSyncViolationError` (never folded into issues), and
-                    // own the rejection here so it is never reported as
-                    // unhandled, whatever the caller does with it.
-                    const rejected = Promise.reject(e);
-
-                    rejected.catch(() => { /* ownership only */ });
-
-                    return rejected as Promise<ZodOutput<Z>>;
+                    // An async schema cannot be parsed synchronously. A
+                    // rejected thenable makes `runSync` raise its structural
+                    // `RunSyncViolationError` (never folded into issues); the
+                    // kit owns the rejection.
+                    return Promise.reject(e);
                 }
 
                 throw e;
             }
-
-            return unwrap(outcome);
         },
+        toIssues: (outcome, value) => (outcome.success ?
+            undefined :
+            buildIssuesForZodError(outcome.error, value)),
+        output: (outcome) => outcome.data as ZodOutput<Z>,
+        // Only consulted for a static schema: a factory input leaves
+        // describe unset.
+        describe: (zod) => toJSONSchema(zod, {
+            io: 'input',
+            unrepresentable: 'any',
+            override: describeUndefinedAsNever,
+        }) as JSONSchema,
     });
 }
 export type { ZodCreateValidatorOptions };

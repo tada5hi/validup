@@ -7,10 +7,10 @@
 
 import validator from 'validator';
 import { IssueCode } from '@ebec/core';
-import { createValidupError, defineValidator } from 'validup';
+import { createValidupError } from 'validup';
 import type { Validator } from 'validup';
 import type { BaseFactoryOptions } from '../module';
-import { toValidatorString } from '../module';
+import { defineStringCheck } from '../check';
 
 /**
  * Factory: validator.js `isEmail`. Emits `IssueCode.EMAIL` on failure.
@@ -24,18 +24,16 @@ export function isEmail<C = unknown>(
 ): Validator<C> {
     const message = options.message ?? 'The value is not a valid email address';
 
-    return defineValidator<C>({
+    return defineStringCheck<C>({
         describe: () => (options.allow_display_name || options.require_display_name ?
             { type: 'string' } :
             { type: 'string', format: 'email' }),
-        run: (ctx) => {
-            const s = toValidatorString(ctx.value);
-
+        check: (s, ctx) => {
             if (validator.isEmail(s, options)) {
-                return ctx.value;
+                return undefined;
             }
 
-            throw createValidupError(ctx.value, IssueCode.EMAIL, message);
+            return createValidupError(ctx.value, IssueCode.EMAIL, message);
         },
     });
 }
@@ -48,16 +46,14 @@ export function isURL<C = unknown>(
 ): Validator<C> {
     const message = options.message ?? 'The value is not a valid URL';
 
-    return defineValidator<C>({
+    return defineStringCheck<C>({
         describe: () => ({ type: 'string' }),
-        run: (ctx) => {
-            const s = toValidatorString(ctx.value);
-
+        check: (s, ctx) => {
             if (validator.isURL(s, options)) {
-                return ctx.value;
+                return undefined;
             }
 
-            throw createValidupError(ctx.value, IssueCode.URL, message);
+            return createValidupError(ctx.value, IssueCode.URL, message);
         },
     });
 }
@@ -74,16 +70,14 @@ export function isUUID<C = unknown>(
 ): Validator<C> {
     const message = options.message ?? 'The value is not a valid UUID';
 
-    return defineValidator<C>({
+    return defineStringCheck<C>({
         describe: () => ({ type: 'string', format: 'uuid' }),
-        run: (ctx) => {
-            const s = toValidatorString(ctx.value);
-
+        check: (s, ctx) => {
             if (validator.isUUID(s, options.version)) {
-                return ctx.value;
+                return undefined;
             }
 
-            throw createValidupError(ctx.value, IssueCode.UUID, message);
+            return createValidupError(ctx.value, IssueCode.UUID, message);
         },
     });
 }
@@ -98,7 +92,7 @@ export function isIP<C = unknown>(
 ): Validator<C> {
     const message = options.message ?? 'The value is not a valid IP address';
 
-    return defineValidator<C>({
+    return defineStringCheck<C>({
         describe: () => {
             const version = String(options.version ?? '');
 
@@ -110,14 +104,12 @@ export function isIP<C = unknown>(
                 { type: 'string', format: 'ipv6' } :
                 { type: 'string' };
         },
-        run: (ctx) => {
-            const s = toValidatorString(ctx.value);
-
+        check: (s, ctx) => {
             if (validator.isIP(s, options.version)) {
-                return ctx.value;
+                return undefined;
             }
 
-            throw createValidupError(ctx.value, IssueCode.IP_ADDRESS, message);
+            return createValidupError(ctx.value, IssueCode.IP_ADDRESS, message);
         },
     });
 }
@@ -130,16 +122,14 @@ export function isMACAddress<C = unknown>(
 ): Validator<C> {
     const message = options.message ?? 'The value is not a valid MAC address';
 
-    return defineValidator<C>({
+    return defineStringCheck<C>({
         describe: () => ({ type: 'string' }),
-        run: (ctx) => {
-            const s = toValidatorString(ctx.value);
-
+        check: (s, ctx) => {
             if (validator.isMACAddress(s, options)) {
-                return ctx.value;
+                return undefined;
             }
 
-            throw createValidupError(ctx.value, IssueCode.MAC_ADDRESS, message);
+            return createValidupError(ctx.value, IssueCode.MAC_ADDRESS, message);
         },
     });
 }
@@ -152,16 +142,14 @@ export function isDate<C = unknown>(
 ): Validator<C> {
     const message = options.message ?? 'The value is not a valid date';
 
-    return defineValidator<C>({
+    return defineStringCheck<C>({
         describe: () => ({ type: 'string' }),
-        run: (ctx) => {
-            const s = toValidatorString(ctx.value);
-
+        check: (s, ctx) => {
             if (validator.isDate(s, options)) {
-                return ctx.value;
+                return undefined;
             }
 
-            throw createValidupError(ctx.value, IssueCode.DATE, message);
+            return createValidupError(ctx.value, IssueCode.DATE, message);
         },
     });
 }
@@ -176,16 +164,14 @@ export function isISO8601<C = unknown>(
 ): Validator<C> {
     const message = options.message ?? 'The value is not a valid date';
 
-    return defineValidator<C>({
+    return defineStringCheck<C>({
         describe: () => ({ type: 'string' }),
-        run: (ctx) => {
-            const s = toValidatorString(ctx.value);
-
+        check: (s, ctx) => {
             if (validator.isISO8601(s, options)) {
-                return ctx.value;
+                return undefined;
             }
 
-            throw createValidupError(ctx.value, IssueCode.DATE, message);
+            return createValidupError(ctx.value, IssueCode.DATE, message);
         },
     });
 }
@@ -198,16 +184,14 @@ export function isJSON<C = unknown>(
 ): Validator<C> {
     const message = options.message ?? 'The value is not valid JSON';
 
-    return defineValidator<C>({
+    return defineStringCheck<C>({
         describe: () => ({ type: 'string' }),
-        run: (ctx) => {
-            const s = toValidatorString(ctx.value);
-
+        check: (s, ctx) => {
             if (validator.isJSON(s, options)) {
-                return ctx.value;
+                return undefined;
             }
 
-            throw createValidupError(ctx.value, IssueCode.JSON, message);
+            return createValidupError(ctx.value, IssueCode.JSON, message);
         },
     });
 }
@@ -220,16 +204,14 @@ export function isBase64<C = unknown>(
 ): Validator<C> {
     const message = options.message ?? 'The value is not valid base64';
 
-    return defineValidator<C>({
+    return defineStringCheck<C>({
         describe: () => ({ type: 'string' }),
-        run: (ctx) => {
-            const s = toValidatorString(ctx.value);
-
+        check: (s, ctx) => {
             if (validator.isBase64(s, options)) {
-                return ctx.value;
+                return undefined;
             }
 
-            throw createValidupError(ctx.value, IssueCode.BASE64, message);
+            return createValidupError(ctx.value, IssueCode.BASE64, message);
         },
     });
 }
@@ -306,20 +288,19 @@ export function isStrongPassword<C = unknown>(
         }
     }
 
-    return defineValidator<C>({
+    return defineStringCheck<C>({
         describe: () => ({ type: 'string' }),
-        run: (ctx) => {
-            const s = toValidatorString(ctx.value);
+        check: (s, ctx) => {
             // validator.js mutates the options argument it receives (merging
             // defaults in-place). Pass a shallow clone so consumer-side
             // `options` and our captured template stay clean.
             const probeOptions = { ...rest } as validator.StrongPasswordOptions;
 
             if (validator.isStrongPassword(s, probeOptions) === true) {
-                return ctx.value;
+                return undefined;
             }
 
-            throw createValidupError(
+            return createValidupError(
                 ctx.value,
                 IssueCode.STRONG_PASSWORD,
                 message,
