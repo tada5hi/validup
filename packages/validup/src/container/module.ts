@@ -18,7 +18,7 @@ import type {
 } from '../cache';
 import { GroupKey } from '../constants';
 import type { DescribeOptions, JSONSchema } from '../describe';
-import { describeContainer, describeMounts } from '../describe/helpers';
+import { describeContainer, describeIdentity, describeMounts } from '../describe/helpers';
 import { ValidupError, isError, isValidupError } from '../error';
 import type { PathFilterResolution } from '../helpers';
 import {
@@ -985,7 +985,7 @@ export class Container<
         const mounts = this.items.filter((item) => this.isItemGroupIncluded(item, options.group) &&
             !resolvePathFilter(pathsToInclude, pathsToExclude, item.path ?? '', item.type === 'container').skip);
 
-        return describeContainer(this, () => describeMounts(mounts, options, !!this.options.oneOf));
+        return describeContainer(describeIdentity(this, options.group), () => describeMounts(mounts, options, !!this.options.oneOf));
     }
 
     /**

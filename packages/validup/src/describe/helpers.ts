@@ -34,6 +34,20 @@ const DATA_KEYWORDS = new Set(['const', 'enum', 'default', 'examples']);
  */
 const SCHEMA_MAP_KEYWORDS = new Set(['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas']);
 
+/**
+ * Reference keywords. Without a matching `$dynamicAnchor`, `$dynamicRef`
+ * resolves like `$ref`, so both are relocated.
+ */
+const REF_KEYWORDS = new Set(['$ref', '$dynamicRef']);
+
+/**
+ * Keywords declaring a plain-name fragment (`#Node`). Names are document
+ * wide, so two hoisted copies of one schema would declare one twice.
+ */
+const ANCHOR_KEYWORDS = new Set(['$anchor', '$dynamicAnchor']);
+
+const ANCHOR_REF = /^#([A-Za-z_][-A-Za-z0-9._]*)$/;
+
 function define<V>(target: Record<PropertyKey, V>, key: PropertyKey, value: V) {
     // defineProperty, not assignment: a key such as `__proto__` must land as
     // an own property instead of replacing the prototype.
@@ -54,6 +68,27 @@ function unescapePointer(input: string) {
 }
 
 /**
+ * A ref's fragment is a URI fragment: a JSON Pointer inside it is
+ * percent-encoded (RFC 6901, section 6), so it is decoded before its tokens
+ * are read. A malformed escape leaves the ref as written.
+ */
+function decodeFragment(ref: string): string {
+    try {
+        return decodeURIComponent(ref);
+    } catch {
+        return ref;
+    }
+}
+
+/**
+ * Percent-encode what a URI fragment cannot hold literally in a `#…` ref;
+ * `/` and `~` stay, so the result is still a readable pointer.
+ */
+function encodeFragment(ref: string): string {
+    return `#${ref.slice(1).replace(/[^\w\-.~!$&'()*+,;=:@/?]/gu, (char) => encodeURIComponent(char))}`;
+}
+
+/**
  * A schema that declares `$id` is its own resource: a `#…` ref inside it
  * resolves against that schema, not against the document root.
  */
@@ -61,9 +96,13 @@ function isSchemaResource(input: unknown): boolean {
     return isObject(input) && typeof input.$id === 'string';
 }
 
-function rewriteRefs(input: unknown, rewrite: (ref: string) => string): unknown {
+function rewriteRefs(
+    input: unknown,
+    rewrite: (ref: string) => string,
+    rewriteAnchor?: (name: string) => string,
+): unknown {
     if (Array.isArray(input)) {
-        return input.map((el) => rewriteRefs(el, rewrite));
+        return input.map((el) => rewriteRefs(el, rewrite, rewriteAnchor));
     }
 
     // An embedded resource keeps its refs: they are relative to it.
@@ -77,8 +116,10 @@ function rewriteRefs(input: unknown, rewrite: (ref: string) => string): unknown 
     for (const key of keys) {
         const value = input[key];
 
-        if (key === '$ref' && typeof value === 'string') {
+        if (REF_KEYWORDS.has(key) && typeof value === 'string') {
             define(output, key, rewrite(value));
+        } else if (ANCHOR_KEYWORDS.has(key) && typeof value === 'string' && rewriteAnchor) {
+            define(output, key, rewriteAnchor(value));
         } else if (DATA_KEYWORDS.has(key)) {
             define(output, key, value);
         } else if (SCHEMA_MAP_KEYWORDS.has(key) && isObject(value)) {
@@ -86,12 +127,12 @@ function rewriteRefs(input: unknown, rewrite: (ref: string) => string): unknown 
             const names = Object.keys(value);
 
             for (const name of names) {
-                define(map, name, rewriteRefs(value[name], rewrite));
+                define(map, name, rewriteRefs(value[name], rewrite, rewriteAnchor));
             }
 
             define(output, key, map);
         } else {
-            define(output, key, rewriteRefs(value, rewrite));
+            define(output, key, rewriteRefs(value, rewrite, rewriteAnchor));
         }
     }
 
@@ -99,7 +140,9 @@ function rewriteRefs(input: unknown, rewrite: (ref: string) => string): unknown 
 }
 
 function isRootRef(ref: string) {
-    return ref === '#' || (ref.startsWith('#/') && !ref.startsWith(DEFS_REF_PREFIX));
+    const decoded = decodeFragment(ref);
+
+    return decoded === '#' || (decoded.startsWith('#/') && !decoded.startsWith(DEFS_REF_PREFIX));
 }
 
 function containsRootRef(input: unknown): boolean {
@@ -114,6 +157,47 @@ function containsRootRef(input: unknown): boolean {
     });
 
     return found;
+}
+
+function collectAnchors(input: unknown, anchors: Set<string>) {
+    rewriteRefs(input, (ref) => ref, (name) => {
+        anchors.add(name);
+
+        return name;
+    });
+}
+
+/**
+ * Anchor names already used in the document a `defs` map belongs to.
+ * Every schema placed in that document passes through `hoistDefs` with
+ * the same map, so the map identifies the document.
+ */
+const documentAnchors = new WeakMap<object, Set<string>>();
+
+function reserveAnchor(defs: Record<string, JSONSchema>, base: string): string {
+    let used = documentAnchors.get(defs);
+
+    if (!used) {
+        used = new Set();
+        documentAnchors.set(defs, used);
+    }
+
+    let stem = base.replace(/[^-A-Za-z0-9._]/g, '_');
+
+    if (!/^[A-Za-z_]/.test(stem)) {
+        stem = `_${stem}`;
+    }
+
+    let name = stem;
+    let i = 2;
+
+    while (used.has(name)) {
+        name = `${stem}_${i++}`;
+    }
+
+    used.add(name);
+
+    return name;
 }
 
 function reserveName(defs: Record<string, JSONSchema>, base: string): string {
@@ -162,7 +246,12 @@ export function stripSchemaKeyword(schema: JSONSchema): JSONSchema {
  * `defs` under `${prefix}root`; its in-place replacement is a `$ref` to it.
  *
  * A local `$ref: '#/$defs/<name>'` whose name is not among the schema's own
- * `$defs` (a dangling ref) is passed through unchanged.
+ * `$defs` (a dangling ref) is passed through unchanged. `$dynamicRef` is
+ * relocated like `$ref`, and a percent-encoded fragment is decoded first.
+ *
+ * Anchors (`$anchor`, `$dynamicAnchor`) are renamed to `${prefix}${name}`,
+ * unique in the document `defs` belongs to, and `#<name>` refs follow, so
+ * one schema placed twice does not declare one anchor twice.
  *
  * A schema whose root declares `$id` is a self-contained resource: its refs
  * resolve against itself, so it is returned unchanged with its `$defs` in
@@ -199,6 +288,20 @@ export function hoistDefs(
     const hasRootRefInDefs = localNames.some((name) => containsRootRef((local as Record<string, unknown>)[name]));
     let rootName: string | undefined;
 
+    const anchors = new Set<string>();
+
+    collectAnchors(body, anchors);
+
+    for (const name of localNames) {
+        collectAnchors((local as Record<string, unknown>)[name], anchors);
+    }
+
+    const anchorRenames = new Map<string, string>();
+
+    for (const anchor of anchors) {
+        anchorRenames.set(anchor, reserveAnchor(defs, `${prefix}${anchor}`));
+    }
+
     if (
         containsRootRef(body) ||
         hasRootRefInDefs
@@ -206,13 +309,15 @@ export function hoistDefs(
         rootName = reserveName(defs, `${prefix}root`);
     }
 
-    if (renames.size === 0 && typeof rootName === 'undefined') {
+    if (renames.size === 0 && typeof rootName === 'undefined' && anchorRenames.size === 0) {
         return body;
     }
 
     const rewrite = (ref: string): string => {
-        if (ref.startsWith(DEFS_REF_PREFIX)) {
-            const rest = ref.slice(DEFS_REF_PREFIX.length);
+        const decoded = decodeFragment(ref);
+
+        if (decoded.startsWith(DEFS_REF_PREFIX)) {
+            const rest = decoded.slice(DEFS_REF_PREFIX.length);
             const index = rest.indexOf('/');
             const name = unescapePointer(index === -1 ? rest : rest.slice(0, index));
             const target = renames.get(name);
@@ -221,21 +326,32 @@ export function hoistDefs(
                 return ref;
             }
 
-            return `${DEFS_REF_PREFIX}${escapePointer(target)}${index === -1 ? '' : rest.slice(index)}`;
+            return encodeFragment(`${DEFS_REF_PREFIX}${escapePointer(target)}${index === -1 ? '' : rest.slice(index)}`);
         }
 
         if (typeof rootName !== 'undefined' && isRootRef(ref)) {
-            return `${DEFS_REF_PREFIX}${escapePointer(rootName)}${ref.slice(1)}`;
+            return encodeFragment(`${DEFS_REF_PREFIX}${escapePointer(rootName)}${decoded.slice(1)}`);
+        }
+
+        const anchor = ANCHOR_REF.exec(decoded);
+
+        if (anchor) {
+            const target = anchorRenames.get(anchor[1]);
+
+            if (typeof target !== 'undefined') {
+                return `#${target}`;
+            }
         }
 
         return ref;
     };
+    const rewriteAnchor = (name: string): string => anchorRenames.get(name) ?? name;
 
     for (const name of localNames) {
-        define(defs, renames.get(name)!, rewriteRefs((local as Record<string, unknown>)[name], rewrite) as JSONSchema);
+        define(defs, renames.get(name)!, rewriteRefs((local as Record<string, unknown>)[name], rewrite, rewriteAnchor) as JSONSchema);
     }
 
-    const rewritten = rewriteRefs(body, rewrite) as JSONSchema;
+    const rewritten = rewriteRefs(body, rewrite, rewriteAnchor) as JSONSchema;
 
     if (typeof rootName === 'undefined') {
         return rewritten;
@@ -243,7 +359,7 @@ export function hoistDefs(
 
     define(defs, rootName, rewritten);
 
-    return { $ref: `${DEFS_REF_PREFIX}${escapePointer(rootName)}` };
+    return { $ref: encodeFragment(`${DEFS_REF_PREFIX}${escapePointer(rootName)}`) };
 }
 
 // ----------------------------------------------------------------------------
@@ -296,8 +412,35 @@ function containerDefName(container: object): ContainerDefName {
     return name;
 }
 
+const identities = new WeakMap<object, Map<string, object>>();
+
 /**
- * Run `Container.describe()`'s body with cycle detection. A container
+ * Recursion identity of one `describe()` call: the container and the
+ * group it is described for. The same container described for another
+ * group selects other mounts, so it is a different schema, not a cycle.
+ */
+export function describeIdentity(container: object, group: string | undefined): object {
+    let byGroup = identities.get(container);
+
+    if (!byGroup) {
+        byGroup = new Map();
+        identities.set(container, byGroup);
+    }
+
+    const key = typeof group === 'string' ? `group:${group}` : 'none';
+    let identity = byGroup.get(key);
+
+    if (!identity) {
+        identity = {};
+        byGroup.set(key, identity);
+    }
+
+    return identity;
+}
+
+/**
+ * Run `Container.describe()`'s body with cycle detection. `container` is
+ * the identity from {@link describeIdentity}. A container
  * re-entered while it is being described (`c.mount('children', each(c))`,
  * mutual recursion, an ancestor mounted below a descendant) yields
  * `{ $ref: '#/$defs/<placeholder>' }` instead of recursing. Enclosing
@@ -633,7 +776,7 @@ function describeMount(
     const childRequired = (schema.required ?? []) as unknown[];
 
     const entries: DescribeEntry[] = Object.entries(properties).map(([key, value]) => ({
-        path: [key],
+        path: normalizeSegments([key]),
         schema: value,
         required: required && childRequired.includes(key),
     }));
@@ -643,7 +786,7 @@ function describeMount(
     for (const key of childRequired) {
         if (typeof key === 'string' && !hasOwnProperty(properties, key)) {
             entries.push({
-                path: [key],
+                path: normalizeSegments([key]),
                 schema: {},
                 required,
             });

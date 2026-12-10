@@ -944,3 +944,101 @@ describe('describe: recursive container graphs', () => {
         expect(schema.$defs).toBeUndefined();
     });
 });
+
+describe('describe: review round 3 edge cases', () => {
+    const compile = (schema: JSONSchema) => new Ajv2020({ strict: false }).compile(schema);
+
+    it('relocates a $dynamicRef to the schema root', () => {
+        const node = defineValidator({
+            run: (c) => c.value,
+            describe: () => ({
+                type: 'object',
+                properties: { name: { type: 'string' }, next: { $dynamicRef: '#' } },
+                required: ['name'],
+            }),
+        });
+        const c = new Container();
+
+        c.mount('tree', node);
+
+        const validate = compile(c.describe());
+
+        expect(validate({ tree: { name: 'r', next: { name: 's' } } })).toBe(true);
+        expect(validate({ tree: { name: 'r', next: { next: {} } } })).toBe(false);
+    });
+
+    it('decodes a percent-encoded $defs ref before renaming it', () => {
+        const spaced = defineValidator({
+            run: (c) => c.value,
+            describe: () => ({ $defs: { 'A B': { type: 'string' } }, $ref: '#/$defs/A%20B' }),
+        });
+        const c = new Container();
+
+        c.mount('x', spaced);
+
+        const schema = c.describe();
+        const validate = compile(schema);
+
+        expect((schema.properties as Record<string, JSONSchema>).x).toEqual({ $ref: '#/$defs/x_A%20B' });
+        expect(validate({ x: 'a' })).toBe(true);
+        expect(validate({ x: 1 })).toBe(false);
+    });
+
+    it('keeps anchors distinct when one descriptor is mounted twice', () => {
+        const anchored = defineValidator({
+            run: (c) => c.value,
+            describe: () => ({
+                $ref: '#Node',
+                $defs: {
+                    Node: {
+                        $anchor: 'Node', 
+                        type: 'object', 
+                        properties: { id: { type: 'string' } }, 
+                    }, 
+                },
+            }),
+        });
+        const c = new Container();
+
+        c.mount('a', anchored);
+        c.mount('b', anchored);
+
+        const validate = compile(c.describe());
+
+        expect(validate({ a: { id: 'x' }, b: { id: 'y' } })).toBe(true);
+        expect(validate({ a: { id: 1 }, b: { id: 'y' } })).toBe(false);
+        expect(validate({ a: { id: 'x' }, b: { id: 1 } })).toBe(false);
+    });
+
+    it('does not treat the same container described for another group as recursion', () => {
+        const c = new Container();
+
+        c.mount('value', { group: 'update' }, str);
+        c.mount('outer', { group: 'create' }, defineValidator({
+            run: (ctx) => ctx.value,
+            describe: () => c.describe({ group: 'update' }),
+        }));
+
+        const schema = c.describe({ group: 'create' });
+        const validate = compile(schema);
+
+        expect(validate({ outer: { value: 'x' } })).toBe(true);
+        expect(validate({ outer: { value: 1 } })).toBe(false);
+        expect(schema.$defs).toBeUndefined();
+    });
+
+    it('merges a keyless child key with the same numeric-looking direct key', () => {
+        const child = new Container();
+        const c = new Container();
+
+        child.mount('0', str);
+        c.mount('0', num);
+        c.mount(child);
+
+        const schema = c.describe();
+
+        expect(schema.required).toEqual(['0']);
+        expect((schema.properties as Record<string, JSONSchema>)['0']).toEqual({ allOf: [{ type: 'number' }, { type: 'string' }] });
+        expect(() => compile(schema)).not.toThrow();
+    });
+});
