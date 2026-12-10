@@ -77,6 +77,8 @@ A client validating with the schema (for example with ajv) may therefore reject 
 | `optional: true` or a predicate               | Not required                                                                        |
 | Same key mounted more than once               | `allOf` of the schemas at that key                                                  |
 | `new Container({ oneOf: true })`              | `{ anyOf: [...] }`, one object schema per mount, each requiring its key             |
+| `mount('a', compose([x, y]))`                 | `{ allOf: [x, y] }` when every element describes itself, else `{}`                  |
+| `mount('a', composeOneOf([x, y]))`            | `{ anyOf: [x, y] }` when every element describes itself, else `{}`                  |
 
 Limitation: when one key has both an index mount and a property mount below it (`tags[0]` and `tags.label`), the key is described as `{ type: 'array' }` only and the property mount is left out. That schema is looser than the runtime at that key; validup does not guess a shape that fits both.
 

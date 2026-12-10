@@ -97,6 +97,31 @@ container.mount('name', isString);     // sees the trimmed value
 
 > **Note:** parallel mode (`opts.parallel: true`) reads `value` from the input data only, skipping the sibling-output read. Use sequential mode for sanitize-then-validate chains.
 
+## Composing validators: `compose`
+
+`compose(elements, options?)` folds several elements into one mountable validator. An element is a bare function, a `ValidatorDescriptor` (anything `defineValidator` or an adapter's `createValidator` returns) or a container:
+
+```typescript
+import { compose, composeOneOf } from 'validup';
+
+// Fail-fast (default): stages run in order, each one's output feeds the next.
+container.mount('email', compose([trim, isEmail(), isLength({ max: 254 })]));
+
+// Collect-all: every stage runs; failures aggregate into one ValidupError.
+container.mount('password', compose([isLength({ min: 8 }), matches(/[0-9]/)], { bail: false }));
+
+// Any-of: the first branch to succeed wins; otherwise a ONE_OF_FAILED group.
+container.mount('contact', composeOneOf([isEmail(), isMobilePhone(), addressContainer]));
+```
+
+The result is a `ValidatorDescriptor`, not a function:
+
+- It follows the run mode. Under `runSync()` every element runs synchronously, and an element that returns a promise (or a container without `runSync`) throws a `RunSyncViolationError`; under `run()` it awaits each element.
+- It describes itself for [`container.describe()`](/guide/describe): `{ allOf: [...] }` for `compose`, `{ anyOf: [...] }` for `composeOneOf`, when every element can describe itself. Otherwise it is `{}`.
+- It is `sideEffect: true` (never cached) when any element is a container or a side-effecting descriptor.
+
+To call a composed validator yourself, use its `run` method: `compose([...]).run(ctx)`.
+
 ## Lazy / context-aware validators
 
 The integration adapters (`@validup/zod`, `@validup/standard-schema`) accept either a schema or a function `(ctx) => schema`. The function form lets you build a per-call schema from `ctx.group`, `ctx.context`, or `ctx.data`. `@validup/validator-js` factories aren't lazy by default: they bind their options at factory-build time; wrap them in a closure if you need per-context configuration.

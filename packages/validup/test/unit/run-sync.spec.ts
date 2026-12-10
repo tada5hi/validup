@@ -258,13 +258,9 @@ describe('ValidatorContext.sync', () => {
 
         parent.mount('child', compose([record(seen), branch]));
 
-        // compose itself returns a promise, so runSync rejects it as a
-        // structural violation; the elements have still observed the mode.
-        expect(() => parent.runSync({ child: { name: 'a' } })).toThrow(RunSyncViolationError);
-        // Let the abandoned compose chain reach its container element.
-        await new Promise((resolve) => {
-            setTimeout(resolve, 0); 
-        });
+        // compose follows ctx.sync, so the sync run completes and both
+        // elements observe the mode.
+        expect(parent.runSync({ child: { name: 'a' } })).toEqual({ child: { name: 'a' } });
         await parent.run({ child: { name: 'a' } });
 
         expect(seen).toEqual([true, true, false, false]);

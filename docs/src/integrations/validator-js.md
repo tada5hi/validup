@@ -103,11 +103,16 @@ Accepts any `(value: string, ...args: any[]) => boolean` predicate. Takes `{ cod
 
 ## Composing factories
 
-For fields that need multiple checks, use validup's `compose` helper:
+For fields that need multiple checks, use validup's `compose` helper. It accepts the factories' descriptors directly, works under `runSync()`, and is itself a descriptor (call `.run(ctx)` to invoke it by hand):
 
 ```typescript
 import { compose } from 'validup';
-import { isEmail, isLength } from '@validup/validator-js';
+import {
+    isAlphanumeric,
+    isEmail,
+    isLength,
+    matches,
+} from '@validup/validator-js';
 
 // Fail-fast (default): first failure stops the chain, output threads through.
 container.mount('email', compose([isEmail(), isLength({ max: 254 })]));

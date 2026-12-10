@@ -42,6 +42,7 @@ Run with `npm run test:coverage` inside the package. CI does **not** fail on cov
 `Container.mount` and `Builder.mount` both classify their arguments by walking a chain of duck-typed predicates, and several of those predicates overlap on the same value. The order of the branches is therefore load-bearing, and `mount-dispatch.spec.ts` pins it:
 
 - `Container.mount` — `isContainer` and `isValidatorDescriptor` must both precede the generic `isObject` MountOptions branch. The two `run`-bearing guards are **mutually exclusive** by construction (`isValidatorDescriptor` requires `typeof input.safeRun !== 'function'`), so their relative order is defence-in-depth; the spec pins that negative check directly rather than pretending an object could satisfy both.
+- A `compose` / `composeOneOf` result is a plain descriptor (`run`, no `safeRun`), so it must take the descriptor branch; the spec asserts it keeps `describe` and `sideEffect` once mounted.
 - `Builder.mount` — `isBuilder` (`build` + `mount`) and `isContainer` (`run` + `safeRun`) genuinely overlap: an object exposing all four satisfies both. `isBuilder` must win, so the child is `target.build()` rather than the target itself.
 
 When adding a predicate to either chain, add its row here — a spec that only asserts "the happy shape works" will not catch a reorder.

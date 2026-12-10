@@ -11,6 +11,8 @@ import {
     Container,
     OptionalValue,
     ResultCache,
+    compose,
+    composeOneOf,
     defineValidator,
 } from '../../src';
 import type { Validator } from '../../src';
@@ -505,6 +507,52 @@ describe('run/runSync parity', () => {
             if (!async.success && !sync.success) {
                 expect(sync.error.issues).toEqual(async.error.issues);
             }
+        });
+    });
+    describe('compose', () => {
+        const exclaim: Validator = (ctx) => `${ctx.value}!`;
+
+        it('should agree on a compose chain', async () => {
+            const container = new Container<{ name: string }>();
+
+            container.mount('name', compose([stringValidatorSync, exclaim, defineValidator({ run: exclaim })]));
+
+            const output = await expectRunParity(container, { name: 'Peter' });
+
+            expect(output).toEqual({ name: 'Peter!!' });
+        });
+
+        it('should agree on a collect-all compose failure', async () => {
+            const container = new Container<{ name: string }>();
+
+            container.mount('name', compose([stringValidatorSync, failing], { bail: false }));
+
+            const issues = await expectRunFailureParity(container, { name: 42 });
+
+            expect(flattenIssueItems(issues).length).toEqual(2);
+        });
+
+        it('should agree on a composeOneOf winner and a container branch', async () => {
+            const child = new Container<{ city: string }>();
+
+            child.mount('city', stringValidatorSync);
+
+            const container = new Container<{ address: unknown }>();
+
+            container.mount('address', composeOneOf([stringValidatorSync, child]));
+
+            expect(await expectRunParity(container, { address: 'x' })).toEqual({ address: 'x' });
+            expect(await expectRunParity(container, { address: { city: 'y' } })).toEqual({ address: { city: 'y' } });
+        });
+
+        it('should agree on a composeOneOf failure', async () => {
+            const container = new Container<{ name: string }>();
+
+            container.mount('name', composeOneOf([stringValidatorSync, failing]));
+
+            const issues = await expectRunFailureParity(container, { name: 42 });
+
+            expect(flattenIssueItems(issues).length).toEqual(2);
         });
     });
 });

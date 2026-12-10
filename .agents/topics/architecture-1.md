@@ -210,8 +210,8 @@ These two differ from the fold sites in *how* they use the predicate: they **sup
 
 | Site | Reached via | Filtered before | Now |
 |---|---|---|---|
-| `composeAnyOf`'s per-branch catch | `composeOneOf(...)` / `compose(..., { oneOf: true })` | the abort leg alone (`ctx.signal?.aborted`) | full `isStructuralThrow` — a container element's `PathsStrictViolationError` / `RunSyncViolationError` is not buried under `ONE_OF_FAILED` |
-| `compose`'s collect-all catch | `compose(..., { bail: false })` | **nothing** — no abort read, neither error-type leg | `bail \|\| isStructuralThrow(...)`; the caller can again tell "misconfigured graph" and "cancelled" from "validation failed" |
+| `composeAnyOfBody`'s per-branch catch | `composeOneOf(...)` / `compose(..., { oneOf: true })` | the abort leg alone (`ctx.signal?.aborted`) | full `isStructuralThrow` — a container element's `PathsStrictViolationError` / `RunSyncViolationError` is not buried under `ONE_OF_FAILED` |
+| `composeAllBody`'s collect-all catch | `compose(..., { bail: false })` | **nothing** — no abort read, neither error-type leg | `bail \|\| isStructuralThrow(...)`; the caller can again tell "misconfigured graph" and "cancelled" from "validation failed" |
 
 The `bail: true` default already re-threw the first failure verbatim, so only the explicit `{ bail: false }` opt-in was ever affected on the second row — which is why the gap survived so long. Both are covered by `compose.spec.ts` → "compose — structural throws are not folded into issues", which pairs each propagation case with an ordinary-failure case so the widening cannot silently swallow real validation issues.
 
@@ -258,7 +258,7 @@ The matcher lives in `isOptionalValue(value, input)` (`helpers/optional-value.ts
 
 ### Validator composition (`helpers/compose.ts`)
 
-`compose(elements, options?)` builds a single `Validator` from many. Each element is a `ComposeElement<C> = Validator<C> | IContainer<any, any>`; an internal `invokeComposeElement` dispatcher detects via `isContainer` and either calls the validator with the threaded `ctx` or invokes the container's `run(value, { path, group, context, signal })` with the threaded value as input (normalised to `{}` for non-object values, mirroring `Container.run`'s defensive cast for nested containers mounted on a non-object value). Containers participate with the same transform-or-throw contract; their parsed output replaces the threaded value in the all-strategy chain, and a successful container wins the branch in `oneOf` mode.
+`compose(elements, options?)` returns a `ValidatorDescriptor<C>` built from many elements (`ComposeElement<C> = Validator<C> | ValidatorDescriptor<C> | IContainer<any, any>`). Each strategy body is a twin generator dispatching elements through `invokeElement`; see [Architecture topic 2 → compose](architecture-2.md#compose-as-a-twin-descriptor) for dispatch, `ctx.sync`, `describe` and `sideEffect`.
 
 The strategy is picked via `options.oneOf`, discriminated at the type level so the (`bail` × `oneOf`) combinations that don't make sense are rejected by the compiler:
 
@@ -271,16 +271,16 @@ type ComposeOptions =
 - **`oneOf: false`** (default) — every element must pass. Sequential loop; each stage's defined return replaces the threaded `ctx.value` (a `undefined` return passes through). `bail: true` (default) re-throws the first failure verbatim; `bail: false` collects every failure into one aggregate `ValidupError` and threads through throwing stages so the next branch still runs against the last successful value.
 - **`oneOf: true`** — branches run as alternatives in registration order. First defined return wins (with the same pass-through fallback to `ctx.value`); subsequent branches never run. All branches failing throws a `ValidupError` whose first issue is an `IssueGroup` with `code: IssueCode.ONE_OF_FAILED` carrying every branch's failures, each stamped with `data: { branch: index }` so consumers can attribute issues. Aborts via `ctx.signal` — and structural violations from a container element — re-throw verbatim instead of being folded into branch failures (see [the structural carve-out](#the-structural-carve-out-isstructuralthrow)). Empty branch list throws `ONE_OF_FAILED` with an empty inner list — "zero successes" is still zero successes.
 
-`composeOneOf([...])` is sugar for `compose([...], { oneOf: true })`. The any-of path lives in a private `composeAnyOf` helper inside `compose.ts` so the main `compose` body stays focused on the all-strategy chain.
+`composeOneOf([...])` is sugar for `compose([...], { oneOf: true })`; the bodies are the private generators `composeAllBody` / `composeAnyOfBody`.
 
 Symmetric with `Container.options.oneOf`, just at the validator level — both share the `IssueCode.ONE_OF_FAILED` group shape so consumers / i18n catalogs only need one branch. Allowing `IContainer` as a compose element completes the symmetry: mount-level oneOf works at the container boundary; compose-level oneOf works wherever a `Validator` is expected, including with nested containers as branches.
 
-**Cycle note.** `helpers/compose.ts` imports `IContainer` (type-only) from `container/types.ts` and `isContainer` from `container/check.ts` directly, not through the `../container` barrel, because the barrel re-exports `container/module.ts` which itself imports from `../helpers`. Hitting the leaf modules avoids the barrel-level cycle.
+**Cycle note.** `helpers/compose.ts` and `helpers/invoke.ts` import `container/check`, `container/types`, `container/structural-throw` and `container/run-sync-violation` directly, not through the `../container` barrel, because the barrel re-exports `container/module.ts` which itself imports from `../helpers`. Hitting the leaf modules avoids the barrel-level cycle.
 
 **Shared primitives.** Two small helpers carved out of the overlap between compose's catch sites and `Container.finalizeOutput`:
 
-- `errorToIssues(error, { code?, path? })` (`helpers/error-to-issues.ts`) — the defensive `ValidupError` / `Error` / non-`Error` → `Issue[]` fold both helpers needed in identical shape. `ValidupError` issues are spread verbatim (callers map / prefix afterward); `Error` and non-`Error` throws become a single synthetic `IssueItem` with the supplied `code` (defaults to `VALUE_INVALID`) and `path` (defaults to `[]`). The non-`Error` branch has one special case worth knowing: a thrown **non-empty string** becomes the message verbatim; everything else (including the empty string) gets the `Non-Error throw: ` prefix. Used by compose's collect-all catch, `composeAnyOf`'s per-branch wrapper, AND `Container.wrapSafeRunError`.
-- `buildOneOfFailedGroup(branchIssues, { path?, message? })` (`helpers/one-of-failed.ts`) — single source of truth for the `IssueCode.ONE_OF_FAILED` wrapping shape. Used by both `composeAnyOf` and `Container.finalizeOutput` so consumers / i18n catalogs only have one variant to format.
+- `errorToIssues(error, { code?, path? })` (`helpers/error-to-issues.ts`) — the defensive `ValidupError` / `Error` / non-`Error` → `Issue[]` fold both helpers needed in identical shape. `ValidupError` issues are spread verbatim (callers map / prefix afterward); `Error` and non-`Error` throws become a single synthetic `IssueItem` with the supplied `code` (defaults to `VALUE_INVALID`) and `path` (defaults to `[]`). The non-`Error` branch has one special case worth knowing: a thrown **non-empty string** becomes the message verbatim; everything else (including the empty string) gets the `Non-Error throw: ` prefix. Used by both compose bodies AND `Container.wrapSafeRunError`.
+- `buildOneOfFailedGroup(branchIssues, { path?, message? })` (`helpers/one-of-failed.ts`) — single source of truth for the `IssueCode.ONE_OF_FAILED` wrapping shape. Used by both `composeAnyOfBody` and `Container.finalizeOutput` so consumers / i18n catalogs only have one variant to format.
 
 #### Two container fold sites, two different answers
 
