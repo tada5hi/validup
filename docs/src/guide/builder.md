@@ -36,8 +36,11 @@ The builder mirrors `Container.mount`'s keyed forms, `(key, target)` and `(key, 
 |---------------------------------------------|-------------------------------------------------------------------------------------|
 | `Validator<C, Out>`                         | adds `{ [K]: Awaited<Out> }`                                                        |
 | `Validator<C, Out>` with `options.optional` | adds `{ [K]?: Awaited<Out> }`                                                       |
+| `ValidatorDescriptor<C, Out>`               | adds `{ [K]: Awaited<Out> }` (`defineValidator`, adapter `createValidator`, `compose`, `each`, `eachValue`) |
 | `IBuilder<U, C>`                            | adds `{ [K]: U }` and auto-`.build()`s the child                                    |
 | `IContainer<U, C>` (e.g. `Container<U, C>`) | adds `{ [K]: U }`                                                                   |
+
+Descriptors, including the results of `each(...)` and `eachValue(...)`, mount directly: `.mount('tags', each(isString))` adds `{ tags: string[] }`. The `each` target itself must be a validator, descriptor or `Container`; a builder passed to `each` still needs `.build()` first.
 
 ```typescript
 defineSchema()

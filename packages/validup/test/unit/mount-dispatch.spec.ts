@@ -290,4 +290,16 @@ describe('Builder.mount — target dispatch', () => {
 
         expect(await parent.run({ name: 'Peter' })).toEqual({ name: 'Peter' });
     });
+
+    it('forwards a validator descriptor to Container.mount', async () => {
+        const parent = defineSchema()
+            .mount('name', defineValidator({ run: (ctx) => String(ctx.value).toUpperCase() }))
+            .build();
+
+        const item = (parent as any).items[0];
+
+        expect(item.type).toBe('validator');
+
+        expect(await parent.run({ name: 'peter' })).toEqual({ name: 'PETER' });
+    });
 });

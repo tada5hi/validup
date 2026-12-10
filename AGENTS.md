@@ -20,7 +20,7 @@ npm run build
 # Run all tests
 npm run test
 
-# Typecheck the specs (validator-js + vue only — see .agents/testing.md)
+# Typecheck the specs (validup scopes it to test/types/; see .agents/testing.md)
 npm run test:types
 
 # Lint

@@ -49,7 +49,7 @@ When adding a predicate to either chain, add its row here — a spec that only a
 
 ### Type-level checks
 
-Each package has **two** TypeScript configs: `tsconfig.build.json` (`src/**/*` only — what `npm run build:types` and therefore the published declarations read) and `tsconfig.json` (what `npx tsc --noEmit` and your editor read). Test coverage in these configs is explicit; keep each package’s `test:types` command wired to its test configuration.
+Each package has **two** TypeScript configs: `tsconfig.build.json` (`src/**/*` only: what `npm run build:types` and therefore the published declarations read) and `tsconfig.json` (what `npx tsc --noEmit` and your editor read). Test coverage in these configs is explicit; keep each package’s `test:types` command wired to its test configuration. `validup` scopes `tsconfig.json` to `src/**` plus `test/types/**/*.ts` (compile-time-only assertions using `expectTypeOf`, not collected by vitest); validator-js and vue include all their specs.
 
 **`test:types` runs in CI.** Root `npm run test:types` → `nx run-many -t test:types`, wired as its own step in the `tests` job of `.github/workflows/main.yml`.
 

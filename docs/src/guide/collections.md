@@ -103,4 +103,4 @@ Wildcard mount paths (`*`, `**`, `[*]`) are rejected at `mount()` with a `Syntax
 | `mount('hosts.*', v)` over a record   | `mount('hosts', eachValue(v))`                                 |
 | `mount('**', v)` or `mount('a.**', v)` | No replacement: validate the structure explicitly             |
 
-`item` is a container (`const item = new Container(); item.mount('name', v);`); with the [builder](/guide/builder), pass `defineSchema().mount('name', v).build()`.
+`item` is a container (`const item = new Container(); item.mount('name', v);`); with the [builder](/guide/builder), pass `defineSchema().mount('name', v).build()` as the `each` target (a builder itself is not a valid target). The resulting `each(...)` descriptor mounts on a builder directly, with its element type inferred.

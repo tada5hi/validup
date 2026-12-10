@@ -25,8 +25,8 @@ const out = await container.run(data); // statically typed from the mounts
 
 The interface lives in `builder/types.ts`. Three type-level pieces do the work:
 
-- **`MountTarget<C>`** = `Validator<C, any> | IBuilder<any, C> | IContainer<any, C>` — the three things mountable under a key.
-- **`Mounted<K, V, O>`** resolves the field shape per target kind: a builder or container contributes its own accumulated `U`; a validator contributes `Awaited<Out>` from its return type.
+- **`MountTarget<C>`** = `Validator<C, any> | ValidatorDescriptor<C, any> | IBuilder<any, C> | IContainer<any, C>`: the things mountable under a key.
+- **`Mounted<K, V, O>`** resolves the field shape per target kind: a builder or container contributes its own accumulated `U`; a descriptor (matched before the plain validator) or validator contributes `Awaited<Out>` from its output type.
 - **`IsOptional<O>`** widens the accumulated key to `{ K?: … }` when `options.optional` is the literal `true` or a predicate — mirroring the runtime fact that an optional mount may be skipped, leaving the key absent. This relies on the `const` modifier on `mount`'s options generic to preserve the literal `true` from inline option objects; a variable typed as plain `boolean` stays required.
 - **`Spread<T>`** is cosmetic only — flattens the intersection so editors render `{ foo: string, bar: number }` rather than a chain of `&`.
 
