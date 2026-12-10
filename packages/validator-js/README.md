@@ -20,7 +20,7 @@ npm install @validup/validator-js validator validup --save
 
 | Peer dependency | Supported versions |
 |-----------------|--------------------|
-| `validup`       | `^2.0.0`           |
+| `validup`       | `^2.0.2`           |
 | `validator`     | `^13.0.0`          |
 
 ## Quick Start
