@@ -5,7 +5,7 @@
 | File                          | Covers                                                    |
 |-------------------------------|-----------------------------------------------------------|
 | `module.spec.ts`              | Basic mount + run, defaults, failure paths                |
-| `mount-key.spec.ts`           | Mount keys, wildcard rejection                              |
+| `mount-key.spec.ts`           | Mount keys, wildcard rejection                            |
 | `group.spec.ts`               | `MountOptions.group` + `ContainerRunOptions.group`        |
 | `optional.spec.ts`            | `optional` / `optionalValue` / `optionalInclude`          |
 | `one-of.spec.ts`              | `ContainerOptions.oneOf` aggregation behavior             |

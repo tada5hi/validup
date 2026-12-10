@@ -14,7 +14,7 @@ import type { Result } from '../../src';
 /**
  * Every mount runs a **pre-dispatch** region before its validator or child
  * container is invoked: key preparation, the value read, and the optional
- * gate. All three touch the caller's input, so all four can throw
+ * gate. All three touch the caller's input, so all three can throw
  * on an object that is merely *lazy* — an ORM entity with a deferred relation,
  * a class instance with a computed getter, a Vue reactive proxy.
  *

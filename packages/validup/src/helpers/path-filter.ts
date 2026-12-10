@@ -7,7 +7,7 @@
 
 /**
  * Resolve `pathsToInclude` / `pathsToExclude` against a single mounted item's
- * (already-expanded) local `key`. Returns whether to skip the item, plus the
+ * local mount `key`. Returns whether to skip the item, plus the
  * filter sub-lists to forward into a child container — with the parent prefix
  * stripped so the child can match purely against its own local keys.
  *

@@ -9,7 +9,7 @@ import type { IResultCache } from '../cache';
 
 export type ValidatorContext<C = unknown> = {
     /**
-     * The expanded mount path in the current container.
+     * The mount path in the current container.
      */
     key: string,
 

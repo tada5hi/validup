@@ -69,7 +69,7 @@ type ExecutionFailureContext<C> = {
      * invariant.
      */
     value: unknown,
-    /** Expanded mount path. Prepended to nested `ValidupError` issues. */
+    /** Mount path segments. Prepended to nested `ValidupError` issues. */
     keyParts: PropertyKey[],
     /** Trailing path segment. Drives the wrapping `IssueGroup` shape. */
     pathRelative: PropertyKey | undefined,
@@ -80,7 +80,7 @@ type ExecutionFailureContext<C> = {
 };
 
 /**
- * Everything a single `(mount, expanded key)` pair needs before the mount can
+ * Everything a single `(mount, key)` pair needs before the mount can
  * be dispatched. Produced once per key by `Container.prepareMountKey` and
  * consumed identically by the twin body and by `runParallel`.
  *
@@ -91,7 +91,7 @@ type ExecutionFailureContext<C> = {
  * pure.
  */
 type MountKeyPlan = {
-    /** Expanded key split into segments. Prefixed onto child issue paths. */
+    /** Mount key split into segments. Prefixed onto child issue paths. */
     keyParts: PropertyKey[],
     /** Trailing segment. Drives the wrapping `IssueGroup` shape on failure. */
     pathRelative: PropertyKey | undefined,
@@ -958,7 +958,7 @@ export class Container<
     }
 
     /**
-     * Resolve everything a single `(mount, expanded key)` pair needs before
+     * Resolve everything a single `(mount, key)` pair needs before
      * dispatch: the split path parts, the absolute path handed to validators
      * and child containers, and the include/exclude verdict.
      *
@@ -1084,10 +1084,7 @@ export class Container<
      *
      * Produces the same `keyParts` / `pathRelative` pair `prepareMountKey`
      * would have, so a pre-dispatch failure is attributed to the mount that
-     * caused it rather than surfacing path-less. For an item-level failure
-     * (path expansion) the caller passes the *unexpanded* mount path, so a
-     * glob mount is identified by its literal pattern (`items.*.name`) — the
-     * keys it would have expanded to are precisely what could not be computed.
+     * caused it rather than surfacing path-less.
      */
     private describeKey(key: string): {
         keyParts: PropertyKey[],
@@ -1274,7 +1271,7 @@ export class Container<
     /**
      * Structural pre-flight for `pathsStrict`. Verifies every resolved
      * `pathsToInclude` / `pathsToExclude` entry is satisfied by *this*
-     * container — either an exact match against an expanded mount key, or a
+     * container — either an exact match against a mount key, or a
      * prefix descent into a container mount (whose child re-checks the
      * forwarded remainder, since `pathsStrict` threads downward). Anything
      * unmatched throws {@link PathsStrictViolationError} with absolute paths.
@@ -1313,7 +1310,7 @@ export class Container<
             return;
         }
 
-        const expanded: { keys: string[], isContainer: boolean }[] = [];
+        const mountKeys: { keys: string[], isContainer: boolean }[] = [];
         let hasKeylessContainer = false;
 
         for (const item of this.items) {
@@ -1326,7 +1323,7 @@ export class Container<
                 hasKeylessContainer = true;
             }
 
-            expanded.push({ keys, isContainer: itemIsContainer });
+            mountKeys.push({ keys, isContainer: itemIsContainer });
         }
 
         const isSatisfied = (path: string): boolean => {
@@ -1337,7 +1334,7 @@ export class Container<
                 return true;
             }
 
-            for (const entry of expanded) {
+            for (const entry of mountKeys) {
                 for (const key of entry.keys) {
                     if (key.length === 0) {
                         continue;
@@ -1393,7 +1390,7 @@ export class Container<
      * about the failing step: the thrown value (`error`), the mount
      * descriptor (`item`), the current input (`value` — kept around so we
      * can re-evaluate predicate-optional declarations at error time), the
-     * expanded path (`keyParts` — used to prepend to nested `ValidupError`
+     * mount path (`keyParts` — used to prepend to nested `ValidupError`
      * issues) and the trailing segment (`pathRelative` — used when wrapping
      * multi-issue or container emissions into an `IssueGroup`). The
      * destination accumulator (`issues`) and the abort `signal` round out

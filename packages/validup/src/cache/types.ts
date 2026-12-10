@@ -34,7 +34,7 @@ export type ResultCacheOutcome = { ok: true, value: unknown } |
     { ok: false, error: unknown };
 
 /**
- * One cache slot for a (mount, expanded-key) pair. Stores the
+ * One cache slot for a (mount, key) pair. Stores the
  * snapshot used to gate reuse and the raw outcome to replay.
  */
 export type ResultCacheEntry = {
