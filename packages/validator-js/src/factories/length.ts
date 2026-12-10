@@ -12,6 +12,10 @@ import type { JSONSchema, ValidatorDescriptor } from 'validup';
 import type { BaseFactoryOptions } from '../module';
 import { toValidatorString } from '../module';
 
+function isLengthBound(input: unknown): input is number {
+    return Number.isInteger(input) && (input as number) >= 0;
+}
+
 /**
  * Factory: validator.js `isLength`. Detects which bound failed at
  * validation time so the resulting issue carries a useful vocabulary
@@ -33,11 +37,13 @@ export function isLength<C = unknown>(
         describe: () => {
             const schema: JSONSchema = { type: 'string' };
 
-            if (typeof min === 'number') {
+            // JSON Schema length bounds are non-negative integers; any other
+            // bound (Infinity, negative, fractional) is left out.
+            if (isLengthBound(min)) {
                 schema.minLength = min;
             }
 
-            if (typeof max === 'number') {
+            if (isLengthBound(max)) {
                 schema.maxLength = max;
             }
 

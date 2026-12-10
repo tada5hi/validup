@@ -94,12 +94,12 @@ Every validator carries a `describe()` schema for [`Container.describe()`](/guid
 | `isEmail()` | `format: 'email'` (plain string with `allow_display_name` or `require_display_name`) |
 | `isUUID()` | `format: 'uuid'` |
 | `isIP({ version })` | `format: 'ipv4'` for `4`, `'ipv6'` for `6`, plain string otherwise |
-| `isLength({ min, max })` | `minLength` / `maxLength` |
-| `matches(re)` | `pattern: re.source`, only when the RegExp has no flags (or the string form has no `modifiers`) |
+| `isLength({ min, max })` | `minLength` / `maxLength`, each only for a non-negative integer bound |
+| `matches(re)` | `pattern: re.source`, only when the RegExp has no flags (or the string form has no `modifiers`) and the source compiles in Unicode mode |
 | `isAlpha()` / `isAlphanumeric()` | `pattern` for the default `en-US` locale without `ignore` |
 | everything else | `{ type: 'string' }` |
 
-`isURL`, `isInt`, `isFloat`, `isNumeric`, `isDecimal`, `isDate` and `isISO8601` are plain strings on purpose: validator.js accepts shapes (a URL without a protocol, `1e5`, partial dates) that the matching JSON Schema `format` or `pattern` would reject. `isEmail` defaults accept UTF-8 local parts (`josé@example.com`) that `format: 'email'` (ASCII) rejects, so that schema is stricter than the runtime there. `isLength` counts code points for `minLength` / `maxLength`, while validator.js also discounts presentation sequences, so the schema can be looser for emoji such as `❤️`. `matches` emits the RegExp source verbatim, and some validators (ajv) compile `pattern` with the `u` flag, so escapes that are not valid in unicode mode (such as `/\_/`) may not compile. The `format: 'ipv6'` schema is stricter than validator.js, which also accepts zone ids (`fe80::1%eth0`). Pass `schema` to `createValidator` to supply your own JSON Schema (`describe()` returns a fresh copy per call):
+`isURL`, `isInt`, `isFloat`, `isNumeric`, `isDecimal`, `isDate` and `isISO8601` are plain strings on purpose: validator.js accepts shapes (a URL without a protocol, `1e5`, partial dates) that the matching JSON Schema `format` or `pattern` would reject. `isEmail` defaults accept UTF-8 local parts (`josé@example.com`) that `format: 'email'` (ASCII) rejects, so that schema is stricter than the runtime there. `isLength` counts code points for `minLength` / `maxLength`, while validator.js also discounts presentation sequences, so the schema can be looser for emoji such as `❤️`. `matches` emits the RegExp source verbatim, and some validators (ajv) compile `pattern` with the `u` flag, so a source that is not valid in Unicode mode (such as `/^\-$/`) is described as a plain string instead. The `format: 'ipv6'` schema is stricter than validator.js, which also accepts zone ids (`fe80::1%eth0`). Pass `schema` to `createValidator` to supply your own JSON Schema (`describe()` returns a fresh copy per call):
 
 ```typescript
 createValidator(validator.isCreditCard, {

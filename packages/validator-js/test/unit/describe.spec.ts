@@ -88,11 +88,24 @@ describe('describe()', () => {
         expect(schemaOf(isLength())).toStrictEqual(STRING);
     });
 
+    it('isLength emits only non-negative integer bounds', () => {
+        expect(schemaOf(isLength({ min: 2, max: Infinity }))).toStrictEqual({ type: 'string', minLength: 2 });
+        expect(schemaOf(isLength({ min: -1, max: 5 }))).toStrictEqual({ type: 'string', maxLength: 5 });
+        expect(schemaOf(isLength({ min: 1.5, max: Number.NaN }))).toStrictEqual(STRING);
+        expect(schemaOf(isLength({ min: 0 }))).toStrictEqual({ type: 'string', minLength: 0 });
+    });
+
     it('matches', () => {
         expect(schemaOf(matches(/^a+$/))).toStrictEqual({ type: 'string', pattern: '^a+$' });
         expect(schemaOf(matches('^a+$'))).toStrictEqual({ type: 'string', pattern: '^a+$' });
         expect(schemaOf(matches(/x/i))).toStrictEqual(STRING);
         expect(schemaOf(matches('x', { modifiers: 'i' }))).toStrictEqual(STRING);
+    });
+
+    it('matches omits a pattern that does not compile in Unicode mode', () => {
+        expect(schemaOf(matches(/^\-$/))).toStrictEqual(STRING);
+        expect(schemaOf(matches('^\\-$'))).toStrictEqual(STRING);
+        expect(schemaOf(matches(/^a+$/))).toStrictEqual({ type: 'string', pattern: '^a+$' });
     });
 
     it('isAlpha / isAlphanumeric', () => {

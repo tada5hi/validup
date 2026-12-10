@@ -14,6 +14,22 @@ import type { BaseFactoryOptions } from '../module';
 import { toValidatorString } from '../module';
 
 /**
+ * Whether `source` compiles with the `u` flag. JSON Schema validators such
+ * as Ajv compile `pattern` in Unicode mode, where escapes like `\-` outside
+ * a character class are syntax errors.
+ */
+function isUnicodePattern(source: string): boolean {
+    try {
+        // eslint-disable-next-line no-new
+        new RegExp(source, 'u');
+
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
  * Factory: validator.js `matches`. Emits `IssueCode.PATTERN` on failure
  * with `data: { pattern: string }` (the regex source, no flags) so
  * i18n templates can quote it.
@@ -30,7 +46,7 @@ export function matches<C = unknown>(pattern: RegExp | string, options: BaseFact
                 !options.modifiers :
                 pattern.flags === '';
 
-            return flagless ?
+            return flagless && isUnicodePattern(patternSource) ?
                 { type: 'string', pattern: patternSource } :
                 { type: 'string' };
         },
