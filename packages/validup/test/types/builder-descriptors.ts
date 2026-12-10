@@ -67,6 +67,13 @@ expectTypeOf(each<unknown, undefined>(() => undefined)).toEqualTypeOf<ValidatorD
 expectTypeOf(eachValue<unknown, undefined>(() => undefined))
     .toEqualTypeOf<ValidatorDescriptor<unknown, Record<string, unknown>>>();
 
+// An async target is awaited per element.
+declare const asyncString: ValidatorDescriptor<unknown, Promise<string>>;
+declare const asyncMaybe: ValidatorDescriptor<unknown, Promise<string | undefined>>;
+expectTypeOf(each(asyncString)).toEqualTypeOf<ValidatorDescriptor<unknown, string[]>>();
+expectTypeOf(eachValue(asyncString)).toEqualTypeOf<ValidatorDescriptor<unknown, Record<string, string>>>();
+expectTypeOf(each(asyncMaybe)).toEqualTypeOf<ValidatorDescriptor<unknown, unknown[]>>();
+
 const passThrough = defineSchema()
     .mount('voids', each((c) => {
         String(c.value);

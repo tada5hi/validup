@@ -86,9 +86,10 @@ const RECORD: CollectionKind = {
 /**
  * Output type of one element. An element whose target returns `undefined`
  * keeps its input value, whose type is unknown here, so a target that may
- * return `undefined` (or `void`) yields `unknown`.
+ * return `undefined` (or `void`) yields `unknown`. An async target's
+ * result is awaited per element, so `Out` is unwrapped first.
  */
-type EachElement<Out> = [undefined] extends [Out] ? unknown : Out;
+type EachElement<Out> = [undefined] extends [Awaited<Out>] ? unknown : Awaited<Out>;
 
 /**
  * Validate every element of an array with one target: a bare validator,
