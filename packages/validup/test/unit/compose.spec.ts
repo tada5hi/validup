@@ -953,6 +953,27 @@ describe('compose: element validation', () => {
         expect(() => composeOneOf([element as any])).toThrow(TypeError);
     });
 
+    it('snapshots the element list at factory time', async () => {
+        const elements: any[] = [(ctx: any) => ctx.value];
+        const composed = compose(elements);
+        let calls = 0;
+
+        elements.push(defineValidator({
+            sideEffect: true,
+            run: () => {
+                calls++;
+
+                throw new Error('late');
+            },
+        }));
+        elements.push('not-an-element');
+
+        expect(composed.sideEffect).toBeUndefined();
+        expect(composed.describe!({})).toEqual({});
+        await expect(composed.run({ value: 'x' } as any)).resolves.toBe('x');
+        expect(calls).toBe(0);
+    });
+
     it('rejects a non-array element list', () => {
         expect(() => compose('nope' as any)).toThrow(TypeError);
     });

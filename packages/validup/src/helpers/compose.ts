@@ -100,15 +100,20 @@ export function compose<C = unknown>(
         throw new TypeError('compose: elements must be an array.');
     }
 
-    elements.forEach((element, index) => assertElement(element, `compose: element ${index}`));
+    // One snapshot for validation, execution, `describe` and `sideEffect`:
+    // a caller mutating its array afterwards must not change one without
+    // the others.
+    const snapshot = [...elements];
+
+    snapshot.forEach((element, index) => assertElement(element, `compose: element ${index}`));
 
     if (options.oneOf === true) {
-        return buildDescriptor(elements, (ctx) => composeAnyOfBody(elements, ctx), 'anyOf');
+        return buildDescriptor(snapshot, (ctx) => composeAnyOfBody(snapshot, ctx), 'anyOf');
     }
 
     const bail = options.bail ?? true;
 
-    return buildDescriptor(elements, (ctx) => composeAllBody(elements, ctx, bail), 'allOf');
+    return buildDescriptor(snapshot, (ctx) => composeAllBody(snapshot, ctx, bail), 'allOf');
 }
 
 /**
