@@ -80,7 +80,7 @@ type ZodCreateFn<C = unknown> = (ctx: ValidatorContext<C>) => ZodType;
 
 ## Describe
 
-`createValidator(schema)` describes itself via `z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' })`, so [`container.describe()`](/guide/describe) reports the input shape (a transform describes what it accepts). `z.undefined()` and `z.void()` describe as `{ not: {} }`, so a union member that only admits `undefined` (`z.boolean().or(z.undefined())`) adds nothing; key absence is covered by `required`. A factory input `(ctx) => schema` depends on the run context and is described as `{}`, as is a schema zod cannot convert.
+`createValidator(schema)` describes itself via `z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' })`, so [`container.describe()`](/guide/describe) reports the input shape (a transform describes what it accepts). `z.undefined()` and `z.void()` describe as `{ not: {} }`, so a union member that only admits `undefined` (`z.boolean().or(z.undefined())`) adds nothing; key absence is covered by `required`. A required key typed only as `z.undefined()` therefore becomes unsatisfiable in the schema (intended: send nothing for it). `z.literal(undefined)` is not mapped. A factory input `(ctx) => schema` depends on the run context and is described as `{}`, as is a schema zod cannot convert.
 
 ## Zod → Validup
 

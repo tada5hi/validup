@@ -118,7 +118,7 @@ Pass `{ sideEffect: true }` for schemas with async refines or `superRefine` call
 
 ## Describe
 
-`createValidator(schema)` describes itself, so `container.describe()` returns a JSON Schema (draft 2020-12) of the input. The schema comes from `z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' })`, so a transform describes what it accepts. `z.undefined()` and `z.void()` describe as `{ not: {} }`, so a union member that only admits `undefined` (`z.boolean().or(z.undefined())`) adds nothing; key absence is covered by `required`. A factory input `(ctx) => schema` and a schema zod cannot convert are described as `{}`.
+`createValidator(schema)` describes itself, so `container.describe()` returns a JSON Schema (draft 2020-12) of the input. The schema comes from `z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' })`, so a transform describes what it accepts. `z.undefined()` and `z.void()` describe as `{ not: {} }`, so a union member that only admits `undefined` (`z.boolean().or(z.undefined())`) adds nothing; key absence is covered by `required`. A required key typed only as `z.undefined()` therefore becomes unsatisfiable in the schema (intended: send nothing for it). `z.literal(undefined)` is not mapped. A factory input `(ctx) => schema` and a schema zod cannot convert are described as `{}`.
 
 ```typescript
 container.mount('cidrs', createValidator(z.array(z.cidrv4()).min(1)));
