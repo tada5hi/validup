@@ -91,6 +91,13 @@ describe('defaults and mount path identity', () => {
             .resolves.toEqual({ 'codes.01': 'x' });
     });
 
+    it('keeps an escaped segment next to a leading-zero key', async () => {
+        const container = new Container();
+        const output = await container.run({}, { defaults: { [String.raw`obj.\[0].01`]: 'x' } });
+
+        expect(JSON.parse(JSON.stringify(output))).toEqual({ obj: { '[0]': { '01': 'x' } } });
+    });
+
     it('forwards a child default of either spelling into a child container', async () => {
         const child = new Container();
 
