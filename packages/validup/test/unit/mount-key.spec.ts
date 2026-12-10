@@ -131,6 +131,42 @@ describe('module/mount-key', () => {
         expect(() => container.mount('a.constructor', (ctx) => ctx.value)).toThrow(SyntaxError);
     });
 
+    it('should accept an escaped literal dot in a mount path', async () => {
+        const container = new Container();
+
+        container.mount(String.raw`name\.`, (ctx) => `${ctx.value}!`);
+        container.mount(String.raw`a\..b`, (ctx) => `${ctx.value}?`);
+
+        expect(await container.run({ 'name.': 'x', 'a.': { b: 'y' } } as any))
+            .toEqual({ 'name.': 'x!', 'a.': { b: 'y?' } });
+    });
+
+    it('should give a dotted and a bracketed index mount the same context path and issues', async () => {
+        const paths: PropertyKey[][] = [];
+        const build = (key: string) => {
+            const container = new Container();
+
+            container.mount(key, (ctx) => {
+                paths.push(ctx.path);
+
+                throw new Error('bad');
+            });
+
+            return container;
+        };
+
+        const dotted = await build('items.0.name').safeRun({ items: [{ name: 'x' }] });
+        const bracketed = await build('items[0].name').safeRun({ items: [{ name: 'x' }] });
+
+        expect(paths[0]).toEqual(['items', 0, 'name']);
+        expect(paths[1]).toEqual(['items', 0, 'name']);
+        expect(dotted.success || bracketed.success).toBe(false);
+
+        if (!dotted.success && !bracketed.success) {
+            expect(dotted.error.issues).toEqual(bracketed.error.issues);
+        }
+    });
+
     it('should reject an empty path segment at mount time', () => {
         const container = new Container();
 

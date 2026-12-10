@@ -108,13 +108,13 @@ const WILDCARD_SEGMENTS = new Set(['*', '**', '[*]']);
  * `mount()` instead of on every run.
  */
 export function compilePath(input: string): CompiledPath {
-    if (/^\.|\.\.|\.$/.test(input)) {
+    if (hasEmptySegment(input)) {
         throw new SyntaxError(`Mount path "${input}" contains an empty segment.`);
     }
 
-    const segments = pathToArray(input);
+    const parsed = pathToArray(input);
 
-    for (const segment of segments) {
+    for (const segment of parsed) {
         if (WILDCARD_SEGMENTS.has(String(segment))) {
             throw new SyntaxError(`Wildcard mount paths are not supported (got "${input}"). Mount the collection key and use arrayOf() for arrays or recordOf() for records.`);
         }
@@ -124,7 +124,46 @@ export function compilePath(input: string): CompiledPath {
         }
     }
 
-    return { key: segmentsToPath(segments), segments };
+    // Segments are re-parsed from the canonical key, so `items.0` and
+    // `items[0]` both yield a numeric index: pathtrace parses a dotted
+    // numeric segment as a string and a bracketed one as a number.
+    const key = segmentsToPath(parsed);
+
+    return { key, segments: pathToArray(key) };
+}
+
+/**
+ * `true` when an unescaped `.` starts or ends the path or follows another
+ * one. A backslash escapes the next character (`name\.` is the literal key
+ * `name.`), so only separators count.
+ */
+function hasEmptySegment(input: string): boolean {
+    let previousWasSeparator = true;
+
+    for (let i = 0; i < input.length; i++) {
+        const char = input[i];
+
+        if (char === '\\') {
+            i++;
+            previousWasSeparator = false;
+
+            continue;
+        }
+
+        if (char === '.') {
+            if (previousWasSeparator) {
+                return true;
+            }
+
+            previousWasSeparator = true;
+
+            continue;
+        }
+
+        previousWasSeparator = false;
+    }
+
+    return previousWasSeparator && input.length > 0;
 }
 
 /**
