@@ -291,7 +291,9 @@ export class Container<
                 path,
                 type: 'validator',
                 sideEffect: descriptor.sideEffect,
-                ...(typeof descriptor.describe === 'function' ? { describe: descriptor.describe } : {}),
+                // Bound so a method-style `describe` keeps its `this`, matching
+                // the bound call `describeTarget` makes on a descriptor.
+                ...(typeof descriptor.describe === 'function' ? { describe: descriptor.describe.bind(descriptor) } : {}),
             });
 
             return;

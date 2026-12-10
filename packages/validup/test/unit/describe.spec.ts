@@ -119,6 +119,67 @@ describe('src/container/describe', () => {
         expect(c.describe().properties).toEqual({ tags: { type: 'array' } });
     });
 
+    it('treats a canonical numeric dotted segment as an array index', () => {
+        const c = new Container();
+
+        c.mount('tags.0', str);
+        c.mount('codes.01', str);
+        expect(c.describe().properties).toEqual({
+            tags: { type: 'array' },
+            codes: {
+                type: 'object',
+                properties: { '01': { type: 'string' } },
+                required: ['01'],
+            },
+        });
+    });
+
+    it('merges tags.0 and tags[0] onto one array node', () => {
+        const c = new Container();
+
+        c.mount('tags.0', str);
+        c.mount('tags[0]', num);
+        expect(c.describe().properties).toEqual({ tags: { type: 'array' } });
+    });
+
+    it('keeps `this` for a method-style describe', () => {
+        const descriptor = {
+            schemaType: 'string',
+            run: (ctx: { value: unknown }) => ctx.value,
+            describe(this: { schemaType: string }) {
+                return { type: this.schemaType };
+            },
+        };
+
+        const c = new Container();
+
+        c.mount('x', descriptor);
+        expect(c.describe().properties).toEqual({ x: { type: 'string' } });
+        expect(describeTarget(descriptor, {})).toEqual({ type: 'string' });
+    });
+
+    it('adds nothing for a keyless container without describe()', () => {
+        const foreign = {
+            run: async () => ({}),
+            safeRun: async () => ({ success: true as const, data: {} }),
+        };
+
+        const c = new Container();
+
+        c.mount('a', str);
+        c.mount(foreign);
+
+        const schema = c.describe();
+
+        expect(schema).toEqual({
+            $schema: DIALECT,
+            type: 'object',
+            properties: { a: { type: 'string' } },
+            required: ['a'],
+        });
+        expect('allOf' in schema).toBe(false);
+    });
+
     it('recurses into a keyed container mount without repeating $schema', () => {
         const child = new Container();
 
@@ -233,14 +294,14 @@ describe('src/container/describe', () => {
             $schema: DIALECT,
             anyOf: [
                 {
-                    type: 'object', 
-                    properties: { a: { type: 'string' } }, 
-                    required: ['a'], 
+                    type: 'object',
+                    properties: { a: { type: 'string' } },
+                    required: ['a'],
                 },
                 {
-                    type: 'object', 
-                    properties: { b: { type: 'number' } }, 
-                    required: ['b'], 
+                    type: 'object',
+                    properties: { b: { type: 'number' } },
+                    required: ['b'],
                 },
             ],
         });
@@ -409,6 +470,16 @@ describe('src/describe/helpers', () => {
             properties: { a: { type: 'string' } },
             required: ['a'],
         });
+    });
+
+    it('hoistDefs passes a dangling local $ref through unchanged', () => {
+        const defs: Record<string, JSONSchema> = {};
+        const out = hoistDefs({
+            properties: { a: { $ref: '#/$defs/A' }, b: { $ref: '#/$defs/Missing' } },
+            $defs: { A: { type: 'string' } },
+        }, defs, 'p_');
+
+        expect(out).toEqual({ properties: { a: { $ref: '#/$defs/p_A' }, b: { $ref: '#/$defs/Missing' } } });
     });
 
     it('hoistDefs suffixes colliding names', () => {

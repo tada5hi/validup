@@ -70,13 +70,15 @@ A client validating with the schema (for example with ajv) may therefore reject 
 | `mount('name', validator)`                    | `properties.name` from the validator's `describe()`                                 |
 | Bare function or descriptor without `describe` | `{}`                                                                               |
 | `mount('address', childContainer)`            | `properties.address` from `childContainer.describe()` (its `$schema` is dropped)    |
-| `mount(childContainer)` (keyless)             | The child's properties and `required` merge into the parent                         |
+| `mount(childContainer)` (keyless)             | The child's properties and `required` merge into the parent; a child without `describe()` adds nothing |
 | `mount('a.b', validator)`                     | Nested: `properties.a` is `{ type: 'object', properties: { b } }`; shared prefixes merge |
-| `mount('tags[0]', validator)`                 | `properties.tags` is `{ type: 'array' }` with no `items` constraint                 |
+| `mount('tags[0]', validator)` or `mount('tags.0', validator)` | `properties.tags` is `{ type: 'array' }` with no `items` constraint |
 | No `optional` on the mount                    | The key (and every parent segment of a dotted path) is listed in `required`         |
 | `optional: true` or a predicate               | Not required                                                                        |
 | Same key mounted more than once               | `allOf` of the schemas at that key                                                  |
 | `new Container({ oneOf: true })`              | `{ anyOf: [...] }`, one object schema per mount, each requiring its key             |
+
+Limitation: when one key has both an index mount and a property mount below it (`tags[0]` and `tags.label`), the key is described as `{ type: 'array' }` only and the property mount is left out. That schema is looser than the runtime at that key; validup does not guess a shape that fits both.
 
 `required` is omitted when empty. `oneOf` containers use `anyOf` rather than JSON Schema `oneOf`: the runtime passes when **any** mount passes, while `oneOf` would reject an input that matches two branches.
 
@@ -87,8 +89,10 @@ Only the root carries `$schema`. When a nested schema brings its own `$defs` (re
 Pass `group` to describe only the mounts active for that group. Selection follows exactly the same rule as [`run()`](/guide/groups): ungrouped mounts always appear, `'*'` selects every mount, and without a group only ungrouped and `'*'`-grouped mounts appear. The group is forwarded to nested containers and to each validator's `describe()`.
 
 ```typescript
+const str = defineValidator({ run: (ctx) => ctx.value, describe: () => ({ type: 'string' }) });
+
 const user = new Container<{ id: string; name: string }>();
-user.mount('id', { group: 'update' }, uuid);
+user.mount('id', { group: 'update' }, str);
 user.mount('name', str);
 
 user.describe({ group: 'create' }); // properties: { name }

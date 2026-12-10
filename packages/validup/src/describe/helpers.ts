@@ -152,6 +152,9 @@ export function stripSchemaKeyword(schema: JSONSchema): JSONSchema {
  * outside `$defs`, as zod emits for recursive schemas) is moved whole into
  * `defs` under `${prefix}root`; its in-place replacement is a `$ref` to it.
  *
+ * A local `$ref: '#/$defs/<name>'` whose name is not among the schema's own
+ * `$defs` (a dangling ref) is passed through unchanged.
+ *
  * Mutates `defs`; returns the schema to place.
  */
 export function hoistDefs(
@@ -298,8 +301,11 @@ function renderNode(node: DescribeNode): JSONSchema {
     let base: JSONSchema | undefined;
 
     if (node.children.size > 0) {
-        // A numeric segment (`tags[0]`) means the parent is an array. A
-        // per-index mount cannot describe the element type, so no `items`.
+        // A numeric segment (`tags[0]`, `tags.0`) means the parent is an
+        // array. A per-index mount cannot describe the element type, so no
+        // `items`. Property children next to an index child are not
+        // representable on an array and are left out (documented limit):
+        // the result is looser, never an invented rule.
         // Plain loop rather than iterator helpers, which older browsers lack.
         let isArray = false;
 
@@ -399,6 +405,20 @@ function buildDefsPrefix(path: PropertyKey[]): string {
     return `${path.map(String).join('_').replace(/[^\w$-]/g, '_')}_`;
 }
 
+const CANONICAL_INDEX = /^(0|[1-9]\d*)$/;
+
+/**
+ * `tags.0` and `tags[0]` address the same array element, but pathtrace
+ * yields `'0'` for the former and `0` for the latter. Canonical numeric
+ * strings become numbers so both land on one node; non-canonical ones
+ * (`'01'`) stay object keys, as they do at runtime.
+ */
+function normalizeSegments(segments: PropertyKey[]): PropertyKey[] {
+    return segments.map((segment) => (typeof segment === 'string' && CANONICAL_INDEX.test(segment) ?
+        Number(segment) :
+        segment));
+}
+
 /**
  * Turn one mount into placement entries. Nested `$defs` are hoisted into
  * `defs`.
@@ -408,7 +428,7 @@ function describeMount(
     options: DescribeOptions,
     defs: Record<string, JSONSchema>,
 ): DescribeEntry[] {
-    const path = item.path ? pathToArray(item.path) : [];
+    const path = item.path ? normalizeSegments(pathToArray(item.path)) : [];
     const required = !item.options.optional;
 
     let schema: JSONSchema | undefined;
@@ -420,6 +440,12 @@ function describeMount(
     }
 
     if (typeof schema === 'undefined') {
+        // A keyless child that cannot describe itself contributes nothing;
+        // `allOf: [{}]` on the parent would say the same with more noise.
+        if (path.length === 0) {
+            return [];
+        }
+
         return [{
             path,
             schema: {},
@@ -435,6 +461,10 @@ function describeMount(
             schema,
             required,
         }];
+    }
+
+    if (Object.keys(schema).length === 0) {
+        return [];
     }
 
     if (!isMergeableObjectSchema(schema)) {
