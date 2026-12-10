@@ -79,9 +79,9 @@ describe('describe()', () => {
 
     it('isLength', () => {
         expect(schemaOf(isLength({ min: 2, max: 5 }))).toStrictEqual({
-            type: 'string', 
-            minLength: 2, 
-            maxLength: 5, 
+            type: 'string',
+            minLength: 2,
+            maxLength: 5,
         });
         expect(schemaOf(isLength({ min: 2 }))).toStrictEqual({ type: 'string', minLength: 2 });
         expect(schemaOf(isLength({ max: 5 }))).toStrictEqual({ type: 'string', maxLength: 5 });
@@ -127,9 +127,9 @@ describe('describe()', () => {
     it('createValidator returns a fresh schema per describe() call', () => {
         const schema = { type: 'string', format: 'x' };
         const descriptor = createValidator(validator.isCreditCard, {
-            code: 'x', 
-            message: 'm', 
-            schema, 
+            code: 'x',
+            message: 'm',
+            schema,
         });
 
         const first = descriptor.describe!({});
