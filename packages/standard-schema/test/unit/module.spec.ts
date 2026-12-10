@@ -224,5 +224,22 @@ describe('@validup/standard-schema', () => {
             expect(outcome.error.issues).toHaveLength(1);
             expect(outcome.error.issues[0]).toMatchObject({ path: ['name'], message: 'nope' });
         });
+
+        it('should fail a result carrying an empty issues array', () => {
+            // Per the Standard Schema spec the presence of `issues` marks a
+            // failure; an empty list must not read `value` and pass.
+            const empty = {
+                '~standard': {
+                    version: 1 as const,
+                    vendor: 'test',
+                    validate: () => ({ issues: [] }),
+                },
+            };
+            const container = new Container();
+
+            container.mount('name', createValidator(empty));
+
+            expect(container.safeRunSync({ name: 'foo' }).success).toBe(false);
+        });
     });
 });

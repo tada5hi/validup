@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { IssueCode, defineIssueItem } from '@ebec/core';
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec';
 import type { JSONSchema, Validator } from 'validup';
 import { defineValidatorAdapter } from 'validup';
@@ -55,9 +56,20 @@ export function createValidator<
         // `validate` may answer synchronously or with a promise; returned
         // as-is so a synchronous schema also runs under `runSync`.
         parse: (value, _ctx, schema) => schema['~standard'].validate(value),
-        toIssues: (result) => (result.issues ?
-            buildIssuesForStandardSchemaIssues(result.issues) :
-            undefined),
+        toIssues: (result) => {
+            if (!result.issues) {
+                return undefined;
+            }
+
+            // The presence of `issues` marks a failure, even an empty list.
+            return result.issues.length > 0 ?
+                buildIssuesForStandardSchemaIssues(result.issues) :
+                [defineIssueItem({
+                    code: IssueCode.VALUE_INVALID,
+                    message: 'Value is invalid',
+                    path: [],
+                })];
+        },
         output: (result) => (result as StandardSchemaV1.SuccessResult<unknown>).value as StandardSchemaV1.InferOutput<S>,
         // A schema without `~standard.jsonSchema` cannot be converted and
         // leaves describe unset (as does a factory input, via the kit).
