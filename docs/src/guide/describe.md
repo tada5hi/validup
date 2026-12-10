@@ -84,7 +84,9 @@ Only the root carries `$schema`. When a nested schema brings its own `$defs` (re
 
 ## Groups
 
-Pass `group` to describe only the mounts active for that group. Selection follows exactly the same rule as [`run()`](/guide/groups): ungrouped mounts always appear, `'*'` selects every mount, and without a group only ungrouped and `'*'`-grouped mounts appear. So `describe()` without `{ group }` leaves out every mount bound to a named group, just as `run()` without a group skips them. The group is forwarded to nested containers and to each validator's `describe()`.
+Pass `group` to describe only the mounts active for that group. Selection follows exactly the same rule as [`run()`](/guide/groups): ungrouped mounts always appear, `'*'` selects every mount, and without a group only ungrouped and `'*'`-grouped mounts appear. So `describe()` without `{ group }` leaves out every mount bound to a named group, just as `run()` without a group skips them.
+
+The container's own `pathsToInclude` / `pathsToExclude` (set in its constructor) apply too, exactly as `run()` applies them when no run option overrides them: a top-level key the filter skips is not described. Selection mirrors `run()` on both axes, group and container-level path filters. The group is forwarded to nested containers and to each validator's `describe()`.
 
 ```typescript
 const str = defineValidator({ run: (ctx) => ctx.value, describe: () => ({ type: 'string' }) });

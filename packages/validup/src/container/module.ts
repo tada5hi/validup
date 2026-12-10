@@ -944,17 +944,21 @@ export class Container<
 
     /**
      * Describe the container's **intended input** as a JSON Schema (draft
-     * 2020-12): what a well-formed client should send. The schema may be
-     * stricter than the runtime (a non-optional mount is `required` even if
-     * its validator accepts a missing key; `optionalValue` skips do not widen
-     * the type; a key mounted twice is `allOf`) but never invents a rule:
-     * anything that cannot describe itself is `{}`.
+     * 2020-12): what a well-formed client should send. It describes what
+     * each describable part declares and never invents a rule: anything that
+     * cannot describe itself is `{}`. It can be stricter than the runtime (a
+     * non-optional mount is `required` even if its validator accepts a
+     * missing key; `optionalValue` skips do not widen the type) and looser
+     * where a rule has no JSON Schema form.
      *
-     * Mount selection mirrors `run()`: the same group filter decides which
-     * mounts appear. Synchronous; never touches input data.
+     * Mount selection mirrors `run()` without run options: the group filter
+     * and the container-level `pathsToInclude` / `pathsToExclude` decide
+     * which mounts appear. Synchronous; never touches input data.
      */
     describe(options: DescribeOptions = {}): JSONSchema {
-        const mounts = this.items.filter((item) => this.isItemGroupIncluded(item, options.group));
+        const { pathsToInclude, pathsToExclude } = this.resolveContainerFilters({});
+        const mounts = this.items.filter((item) => this.isItemGroupIncluded(item, options.group) &&
+            !resolvePathFilter(pathsToInclude, pathsToExclude, item.path ?? '', item.type === 'container').skip);
 
         return describeMounts(mounts, options, !!this.options.oneOf);
     }

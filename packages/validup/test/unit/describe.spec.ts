@@ -249,6 +249,54 @@ describe('src/container/describe', () => {
         expect(Object.keys(c.describe({ group: '*' }).properties as object)).toEqual(['x', 'y', 'z', 'w']);
     });
 
+    it('applies container-level pathsToInclude like run() without run options', async () => {
+        const c = new Container<{
+            x: string, 
+            y: number, 
+            z: number 
+        }>({ pathsToInclude: ['x', 'z'] });
+
+        c.mount('x', str);
+        c.mount('y', num);
+        c.mount('z', num);
+
+        const schema = c.describe();
+
+        expect(Object.keys(schema.properties as object)).toEqual(['x', 'z']);
+        expect(schema.required).toEqual(['x', 'z']);
+        expect(Object.keys(await c.run({
+            x: 'a', 
+            y: 1, 
+            z: 2, 
+        }))).toEqual(['x', 'z']);
+    });
+
+    it('applies container-level pathsToExclude like run() without run options', async () => {
+        const child = new Container<{ city: string }>();
+
+        child.mount('city', str);
+
+        const c = new Container<{
+            x: string, 
+            y: number, 
+            address: { city: string } 
+        }>({ pathsToExclude: ['y', 'address'] });
+
+        c.mount('x', str);
+        c.mount('y', num);
+        c.mount('address', child);
+
+        const schema = c.describe();
+
+        expect(Object.keys(schema.properties as object)).toEqual(['x']);
+        expect(schema.required).toEqual(['x']);
+        expect(Object.keys(await c.run({
+            x: 'a', 
+            y: 1, 
+            address: { city: 'b' }, 
+        }))).toEqual(['x']);
+    });
+
     it('forwards the group to nested containers and validator describe()', () => {
         const seen: (string | undefined)[] = [];
         const probe = defineValidator({
