@@ -12,10 +12,6 @@ import { buildIssuesForStandardSchemaIssues } from './error';
 
 import type { StandardSchemaCreateFn, StandardSchemaCreateValidatorOptions } from './types';
 
-/**
- * Options accepted by {@link createValidator}.
- */
-
 function supportsJsonSchema(
     schema: StandardSchemaV1,
 ): schema is StandardSchemaV1 & StandardJSONSchemaV1 {

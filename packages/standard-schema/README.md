@@ -85,7 +85,7 @@ container.mount('email', createValidator(asyncSchema, { sideEffect: true }));
 
 ## Describe
 
-`createValidator(schema)` describes itself when the schema also implements [`StandardJSONSchemaV1`](https://standardschema.dev) (zod 4 does): `container.describe()` then reports `schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })`, the input shape. A schema without `jsonSchema`, a factory input `(ctx) => schema` and a converter that throws are described as `{}`.
+`createValidator(schema)` describes itself when the schema also implements [`StandardJSONSchemaV1`](https://standardschema.dev) (for example recent zod 4 releases; older ones do not expose it, and `describe` stays unset for them): `container.describe()` then reports `schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })`, the input shape. A schema without `jsonSchema`, a factory input `(ctx) => schema` and a converter that throws are described as `{}`.
 
 ## Error Mapping
 
