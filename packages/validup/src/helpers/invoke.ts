@@ -30,7 +30,8 @@ import type { ComposeElement } from './types';
  * carries its own per-mount `meta.optional` tagging, so the mount that runs
  * `each` / `compose` must not deep-stamp it (the "no inheritance" rule of a
  * direct container mount). Tracked by identity, so nothing leaks into the
- * public issue shape; copies made while re-pathing carry the mark forward
+ * public issue shape; copies made while re-pathing carry the mark forward,
+ * at every depth,
  * through {@link carryContainerOrigin}.
  */
 const containerIssues = new WeakSet<Issue>();
@@ -40,11 +41,27 @@ export function isContainerIssue(issue: Issue): boolean {
 }
 
 /**
- * Mark `copy` as container-originated when `source` is.
+ * Carry the container-origin mark from `source` onto `copy`, at every
+ * depth: `prefixIssuePath` copies a group's nested issues too, and a mark
+ * on a nested source issue (a container branch inside a `composeOneOf`
+ * group, say) must survive on its nested copy. `copy` must have the same
+ * tree shape as `source`, which `prefixIssuePath` and a shallow spread
+ * both preserve.
  */
 export function carryContainerOrigin<I extends Issue>(source: Issue, copy: I): I {
     if (containerIssues.has(source)) {
         containerIssues.add(copy);
+    }
+
+    if (
+        source !== copy &&
+        source.type === 'group' &&
+        copy.type === 'group' &&
+        source.issues !== copy.issues
+    ) {
+        for (let i = 0; i < copy.issues.length; i++) {
+            carryContainerOrigin(source.issues[i], copy.issues[i]);
+        }
     }
 
     return copy;

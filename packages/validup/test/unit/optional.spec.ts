@@ -964,6 +964,67 @@ describe('optional', () => {
                 expect(leaves.find((leaf) => leaf.message === 'not a string')?.meta?.optional).toBe(true);
             });
 
+            describe('through nested groups: each(composeOneOf([containerA, containerB]))', () => {
+                function build() {
+                    const shapeA = new Container<{ a: string }>();
+                    const shapeB = new Container<{ b: string }>();
+
+                    shapeA.mount('a', stringValidatorSync);
+                    shapeB.mount('b', stringValidatorSync);
+
+                    const container = new Container();
+
+                    container.mount('items', { optional: true }, each(composeOneOf([shapeA, shapeB])));
+
+                    return container;
+                }
+
+                function expectUnstamped(issues: Issue[]) {
+                    expect(leafAt(issues, 'items', 0, 'a')).toBeDefined();
+                    expect(leafAt(issues, 'items', 0, 'a')?.meta?.optional).toBeUndefined();
+                    expect(leafAt(issues, 'items', 0, 'b')?.meta?.optional).toBeUndefined();
+                }
+
+                it('run', async () => {
+                    expectUnstamped(await runAndCollectIssues(build(), { items: [{}] }));
+                });
+
+                it('runSync', () => {
+                    expect.assertions(3);
+
+                    try {
+                        build().runSync({ items: [{}] });
+                    } catch (e) {
+                        expectUnstamped((e as ValidupError).issues);
+                    }
+                });
+
+                it('parallel', async () => {
+                    expect.assertions(3);
+
+                    try {
+                        await build().run({ items: [{}] }, { parallel: true });
+                    } catch (e) {
+                        expectUnstamped((e as ValidupError).issues);
+                    }
+                });
+
+                it('each(composeOneOf([each(container)]))', async () => {
+                    const inner = new Container<{ a: string }>();
+
+                    inner.mount('a', stringValidatorSync);
+
+                    const container = new Container();
+
+                    container.mount('items', { optional: true }, each(composeOneOf([each(inner)])));
+
+                    const issues = await runAndCollectIssues(container, { items: [[{}]] });
+
+                    expect(leafAt(issues, 'items', 0, 0, 'a')).toBeDefined();
+                    expect(leafAt(issues, 'items', 0, 0, 'a')?.meta?.optional).toBeUndefined();
+                });
+            });
+
             it('still stamps the mount-level issues of an optional each()', async () => {
                 const container = new Container();
 
