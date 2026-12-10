@@ -32,26 +32,22 @@ import {
 } from '../helpers';
 import { hasOwnProperty, isObject } from '../utils';
 import type { TwinBody } from 'twinop';
-import { op, runTwinAsync, runTwinSync } from 'twinop';
-import type {
-    Validator,
-    ValidatorContext,
-    ValidatorFn,
-} from '../validator';
-import { isValidator } from '../validator';
-import { isContainer } from './check';
+import { runTwinAsync, runTwinSync } from 'twinop';
+import type { IBuilder } from '../builder/types';
+import type { ValidatorContext } from '../validator';
 import type {
     ContainerInput,
     ContainerOptions,
     ContainerRunOptions,
     IContainer,
-    Mount,
     MountOptions,
+    MountTarget,
     Result,
 } from './types';
+import type { Mount } from './unit';
+import { inheritRunOptions, isMountTarget, toUnit } from './unit';
 import type { Issue } from '@ebec/core';
 import { defineIssueGroup, defineIssueItem, prefixIssuePath } from '@ebec/core';
-import { RunSyncViolationError, assertSyncOutcome } from './run-sync-violation';
 import { PathsStrictViolationError } from './paths-strict-violation';
 import { isStructuralThrow } from './structural-throw';
 // Leaf module: `helpers/invoke.ts` is internal and not in the helpers barrel.
@@ -135,7 +131,7 @@ export class Container<
 > implements IContainer<T, C> {
     protected options : ContainerOptions<T>;
 
-    protected items : Mount<C>[];
+    private items : Mount<C>[];
 
     // ----------------------------------------------
 
@@ -148,22 +144,22 @@ export class Container<
 
     // ----------------------------------------------
 
-    mount(container: IContainer<any, any>) : void;
+    mount(container: IContainer<any, any> | IBuilder<any, any>) : void;
 
     mount(
         options: MountOptions,
-        container: IContainer<any, any>
+        container: IContainer<any, any> | IBuilder<any, any>
     ): void;
 
     mount(
         key: Path<T> | (string & {}),
-        data: IContainer<any, any> | ValidatorFn<C> | Validator<C>
+        target: MountTarget<C>
     ) : void;
 
     mount(
         key: Path<T> | (string & {}),
         options: MountOptions,
-        data: IContainer<any, any> | ValidatorFn<C> | Validator<C>
+        target: MountTarget<C>
     ) : void;
 
     mount(...args: any[]) : void {
@@ -178,12 +174,8 @@ export class Container<
         let path : string | undefined;
         let pathSeen = false;
 
-        let data: IContainer<any, any> | ValidatorFn<C> | Validator<C> | undefined;
-        let dataSeen = false;
-        // Tracked separately so we don't re-detect on store — `isContainer` /
-        // `isValidator` walk the value once each here, then the
-        // result is consulted directly when we push onto `this.items`.
-        let dataKind: 'container' | 'validator' | 'descriptor' | undefined;
+        let target: unknown;
+        let targetSeen = false;
 
         let options: MountOptions = {};
         let optionsSeen = false;
@@ -200,43 +192,15 @@ export class Container<
                 continue;
             }
 
-            if (typeof arg === 'function') {
-                if (dataSeen) {
+            // Checked before the generic options branch: every mount target
+            // except a bare function is an object too.
+            if (isMountTarget(arg)) {
+                if (targetSeen) {
                     throw new SyntaxError('mount() received multiple validator/container arguments.');
                 }
 
-                dataSeen = true;
-                data = arg;
-                dataKind = 'validator';
-
-                continue;
-            }
-
-            if (isContainer(arg)) {
-                if (dataSeen) {
-                    throw new SyntaxError('mount() received multiple validator/container arguments.');
-                }
-
-                dataSeen = true;
-                data = arg;
-                dataKind = 'container';
-
-                continue;
-            }
-
-            // Descriptor check goes BEFORE the generic `isObject` branch:
-            // a `Validator` is an object that happens to carry
-            // a `run` function but lacks `safeRun`, distinguishing it from
-            // both `MountOptions` (no `run`) and `IContainer` (has both
-            // `run` and `safeRun`).
-            if (isValidator(arg)) {
-                if (dataSeen) {
-                    throw new SyntaxError('mount() received multiple validator/container arguments.');
-                }
-
-                dataSeen = true;
-                data = arg;
-                dataKind = 'descriptor';
+                targetSeen = true;
+                target = arg;
 
                 continue;
             }
@@ -251,66 +215,32 @@ export class Container<
             }
         }
 
+        if (!targetSeen) {
+            throw new SyntaxError('No container/validator could be extracted from the fn arguments.');
+        }
+
+        const unit = toUnit<C>(target, 'mount() target');
+
         if (
-            dataKind !== 'container' &&
+            unit.kind !== 'container' &&
             (typeof path === 'undefined' || path.length === 0)
         ) {
             throw new SyntaxError('Only a container can be mounted without a key.');
-        }
-
-        if (typeof data === 'undefined' || typeof dataKind === 'undefined') {
-            throw new SyntaxError('No container/validator could be extracted from the fn arguments.');
         }
 
         // Parsed and validated once, here: one canonical spelling per
         // location (`foo.1` and `foo[1]` both become `foo[1]`), so output
         // reads/writes, cache keys, issue paths and describe() agree on its
         // identity, and a path that could never resolve fails at mount time.
-        let segments: PropertyKey[] = [];
-
-        if (typeof path === 'string' && path.length > 0) {
-            const compiled = compilePath(path);
-
-            path = compiled.key;
-            segments = compiled.segments;
-        }
-
-        if (dataKind === 'container') {
-            this.items.push({
-                options,
-                data: data as IContainer<any, any>,
-                path,
-                segments,
-                type: 'container',
-            });
-
-            return;
-        }
-
-        if (dataKind === 'descriptor') {
-            const descriptor = data as Validator<C>;
-
-            this.items.push({
-                options,
-                data: descriptor.run,
-                path,
-                segments,
-                type: 'validator',
-                sideEffect: descriptor.sideEffect,
-                // Bound so a method-style `describe` keeps its `this`, matching
-                // the bound call `describeTarget` makes on a descriptor.
-                ...(typeof descriptor.describe === 'function' ? { describe: descriptor.describe.bind(descriptor) } : {}),
-            });
-
-            return;
-        }
+        const compiled = typeof path === 'string' && path.length > 0 ?
+            compilePath(path) :
+            { key: '', segments: [] };
 
         this.items.push({
+            unit,
             options,
-            data: data as ValidatorFn<C>,
-            path,
-            segments,
-            type: 'validator',
+            path: compiled.key,
+            segments: compiled.segments,
         });
     }
 
@@ -422,7 +352,7 @@ export class Container<
             // skip) and the per-item path bookkeeping stay unchanged;
             // unrolling it would re-indent the whole body for no behavior
             // change.
-            const keys: string[] = [item.path ?? ''];
+            const keys: string[] = [item.path];
 
             for (const key of keys) {
                 // Declared outside the `try` so the catch can attribute a
@@ -453,34 +383,22 @@ export class Container<
                         if (optional.write) {
                             output[key] = optional.value;
                         }
-                    } else if (item.type === 'container') {
-                        const child = item.data;
-                        const childInput = isObject(value) ? value : {};
+                    } else if (item.unit.kind === 'container') {
                         const childOptions = this.buildChildRunOptions(options, key, plan, pathsStrict);
+                        const ctx = this.buildValidatorContext(key, plan, value, data, options, sync);
 
-                        const tmp: Record<string, any> = yield* op(
-                            () => child.run(childInput, childOptions),
-                            () => {
-                                const childRunSync = (
-                                    child as IContainer<any, any> & {
-                                        runSync?: (...args: any[]) => any
-                                    }
-                                ).runSync;
-
-                                if (typeof childRunSync !== 'function') {
-                                    throw new RunSyncViolationError(`runSync: nested container at "${key || '<root>'}" does not implement runSync`);
-                                }
-
-                                return childRunSync.call(child, childInput, childOptions);
-                            },
-                        );
+                        const tmp = (yield* item.unit.invoke(
+                            ctx,
+                            childOptions,
+                            `nested container at "${key || '<root>'}"`,
+                        )) as Record<string, any>;
 
                         const tmpKeys = Object.keys(tmp);
 
                         for (const tmpKey of tmpKeys) {
                             output[joinPathKey(key, tmpKey)] = tmp[tmpKey];
                         }
-                    } else if (item.type === 'validator') {
+                    } else if (item.unit.kind === 'validator') {
                         const snapshot: ResultCacheSnapshot = {
                             value,
                             context: options.context,
@@ -500,16 +418,13 @@ export class Container<
                                 throw cached.error;
                             }
                         } else {
-                            const validator = item.data;
                             const ctx = this.buildValidatorContext(key, plan, value, data, options, sync);
 
                             try {
-                                const result = yield* op(
-                                    () => validator(ctx),
-                                    () => assertSyncOutcome(
-                                        validator(ctx),
-                                        `runSync: validator at "${key || '<root>'}" returned a Promise`,
-                                    ),
+                                const result = yield* item.unit.invoke(
+                                    ctx,
+                                    {},
+                                    `validator at "${key || '<root>'}"`,
                                 );
 
                                 output[key] = result;
@@ -651,7 +566,7 @@ export class Container<
             let syncPathCount = 0;
 
             // Single-iteration loop, see the twin body.
-            const keys: string[] = [item.path ?? ''];
+            const keys: string[] = [item.path];
 
             for (const key of keys) {
                 // See the twin body's copy of this block: `plan` stays
@@ -709,7 +624,7 @@ export class Container<
                     pathRelative: attribution.pathRelative,
                     value,
                     promise,
-                    kind: item.type,
+                    kind: item.unit.kind,
                 });
             }
 
@@ -834,11 +749,12 @@ export class Container<
         options: ContainerRunOptions<T, C>,
         pathsStrict: boolean,
     ): Promise<unknown> {
-        if (item.type === 'container') {
-            return item.data.run(
-                isObject(value) ? value : {},
-                this.buildChildRunOptions(options, key, plan, pathsStrict, true),
-            );
+        if (item.unit.kind === 'container') {
+            return runTwinAsync(item.unit.invoke(
+                this.buildValidatorContext(key, plan, value, data, options, false),
+                this.buildChildRunOptions(options, key, plan, pathsStrict),
+                `nested container at "${key || '<root>'}"`,
+            ));
         }
 
         const snapshot: ResultCacheSnapshot = {
@@ -863,12 +779,11 @@ export class Container<
         // `Promise.allSettled` always sees a thenable. Cache writes happen
         // inside the wrapper so the entry is persisted before the promise
         // settles.
-        const validator = item.data;
         const ctx = this.buildValidatorContext(key, plan, value, data, options, false);
 
         return (async () => {
             try {
-                const result = await validator(ctx);
+                const result = await runTwinAsync(item.unit.invoke(ctx, {}, `validator at "${key || '<root>'}"`));
 
                 this.writeCachedOutcome(
                     item,
@@ -987,7 +902,7 @@ export class Container<
     describe(options: DescribeOptions = {}): JSONSchema {
         const { pathsToInclude, pathsToExclude } = this.resolveContainerFilters({});
         const mounts = this.items.filter((item) => this.isItemGroupIncluded(item, options.group) &&
-            !resolvePathFilter(pathsToInclude, pathsToExclude, item.path ?? '', item.type === 'container').skip);
+            !resolvePathFilter(pathsToInclude, pathsToExclude, item.path, item.unit.kind === 'container').skip);
 
         const { context, options: nested } = useDescribeContext(options);
 
@@ -1022,7 +937,7 @@ export class Container<
                 pathsToInclude,
                 pathsToExclude,
                 key,
-                item.type === 'container',
+                item.unit.kind === 'container',
             ),
         };
     }
@@ -1126,12 +1041,12 @@ export class Container<
         key: string,
         plan: MountKeyPlan,
         pathsStrict: boolean,
-        parallel = false,
     ): ContainerRunOptions<any, C> {
         return {
-            group: options.group,
+            ...inheritRunOptions(options, plan.pathAbsolute),
+            // Narrowing only a direct mount gets: an element of `compose` /
+            // `arrayOf` / `recordOf` has no mount key to narrow by.
             flat: true,
-            path: plan.pathAbsolute,
             pathsToInclude: plan.filter.pathsToInclude,
             pathsToExclude: plan.filter.pathsToExclude,
             // Not forwarded into keyless (`key === ''`) children: they share
@@ -1141,15 +1056,6 @@ export class Container<
             // spot.
             ...(pathsStrict && key.length > 0 ? { pathsStrict: true } : {}),
             defaults: resolveDefaults(options.defaults, key),
-            context: options.context,
-            signal: options.signal,
-            cache: options.cache,
-            ...(parallel ? { parallel: true } : {}),
-            optionalValue: options.optionalValue,
-            // Presence, not value — see `resolveOptionalDirective`. The child
-            // must see the layer's intent (emit-undefined vs. not-set) verbatim.
-            ...(hasOwnProperty(options, 'optionalAs') ?
-                { optionalAs: options.optionalAs } : {}),
         };
     }
 
@@ -1175,6 +1081,9 @@ export class Container<
             signal: options.signal,
             cache: options.cache,
             sync,
+            ...(options.parallel ? { parallel: true } : {}),
+            ...(typeof options.optionalValue !== 'undefined' ? { optionalValue: options.optionalValue } : {}),
+            ...(hasOwnProperty(options, 'optionalAs') ? { optionalAs: options.optionalAs } : {}),
         };
     }
 
@@ -1200,8 +1109,8 @@ export class Container<
     ): ResultCacheOutcome | undefined {
         if (
             !cache ||
-            item.type !== 'validator' ||
-            item.sideEffect === true
+            item.unit.kind !== 'validator' ||
+            item.unit.sideEffect === true
         ) {
             return undefined;
         }
@@ -1247,8 +1156,8 @@ export class Container<
     ): void {
         if (
             !cache ||
-            item.type !== 'validator' ||
-            item.sideEffect === true ||
+            item.unit.kind !== 'validator' ||
+            item.unit.sideEffect === true ||
             signal?.aborted
         ) {
             return;
@@ -1338,8 +1247,8 @@ export class Container<
         let hasKeylessContainer = false;
 
         for (const item of this.items) {
-            const key = item.path ?? '';
-            const itemIsContainer = item.type === 'container';
+            const key = item.path;
+            const itemIsContainer = item.unit.kind === 'container';
 
             if (itemIsContainer && key.length === 0) {
                 hasKeylessContainer = true;
@@ -1522,7 +1431,7 @@ export class Container<
                 // validator returning a nested `IssueGroup` tags leaves too.
                 // For child Container runs, leave the bubbled tree alone —
                 // see comment above.
-                childIssues.push(item.type === 'validator' ? markOptionalDeep(prefixed, error.issues[i]) : prefixed);
+                childIssues.push(item.unit.kind === 'validator' ? markOptionalDeep(prefixed, error.issues[i]) : prefixed);
             }
         } else if (isError(error)) {
             childIssues.push(markOptional(defineIssueItem({
@@ -1543,7 +1452,7 @@ export class Container<
         }
 
         if (pathRelative) {
-            if (item.type === 'container' || childIssues.length > 1) {
+            if (item.unit.kind === 'container' || childIssues.length > 1) {
                 // The wrapping group is itself an emission of *this* mount —
                 // stamp it (shallow) so a tree-walking consumer can read the
                 // optional signal at the group level. The leaves inside

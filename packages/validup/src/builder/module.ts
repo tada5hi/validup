@@ -5,37 +5,19 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { Container, isContainer } from '../container';
+import { Container } from '../container';
 import type {
     ContainerOptions,
-    IContainer,
     MountOptions,
+    MountTarget,
 } from '../container/types';
-import type { IBuilder, MountTarget } from './types';
-import type { ValidatorFn } from '../validator';
+import type { IBuilder } from './types';
 
-type ValidatorStep<C> = {
-    kind: 'validator',
+type Step<C> = {
     key: string,
-    validator: ValidatorFn<C>,
     options: MountOptions,
+    target: MountTarget<C>,
 };
-
-type NestStep<C> = {
-    kind: 'nest',
-    key: string,
-    child: IContainer<any, C>,
-    options: MountOptions,
-};
-
-type Step<C> = ValidatorStep<C> | NestStep<C>;
-
-function isBuilder(value: unknown): value is IBuilder<Record<string, any>, unknown> {
-    return typeof value === 'object' &&
-        value !== null &&
-        typeof (value as { build?: unknown }).build === 'function' &&
-        typeof (value as { mount?: unknown }).mount === 'function';
-}
 
 export class Builder<T extends Record<string, any>, C> implements IBuilder<T, C> {
     private readonly options: ContainerOptions<any>;
@@ -58,32 +40,11 @@ export class Builder<T extends Record<string, any>, C> implements IBuilder<T, C>
             target = rest[1] as MountTarget<C>;
         }
 
-        let step: Step<C>;
-
-        if (isBuilder(target)) {
-            step = {
-                kind: 'nest',
-                key,
-                child: (target as IBuilder<any, C>).build(),
-                options,
-            };
-        } else if (isContainer(target)) {
-            step = {
-                kind: 'nest',
-                key,
-                child: target as IContainer<any, C>,
-                options,
-            };
-        } else {
-            step = {
-                kind: 'validator',
-                key,
-                validator: target as ValidatorFn<C>,
-                options,
-            };
-        }
-
-        return new Builder<any, C>(this.options, [...this.steps, step]);
+        return new Builder<any, C>(this.options, [...this.steps, {
+            key, 
+            options, 
+            target, 
+        }]);
     }
 
     oneOf(): IBuilder<T, C> {
@@ -130,11 +91,7 @@ export class Builder<T extends Record<string, any>, C> implements IBuilder<T, C>
         const container = new Container<T, C>(this.options as ContainerOptions<T>);
 
         for (const step of this.steps) {
-            if (step.kind === 'nest') {
-                container.mount(step.key, step.options, step.child);
-            } else {
-                container.mount(step.key, step.options, step.validator);
-            }
+            container.mount(step.key, step.options, step.target as any);
         }
 
         return container;

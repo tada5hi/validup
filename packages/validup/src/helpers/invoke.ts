@@ -8,21 +8,16 @@
 import type { Issue } from '@ebec/core';
 import { IssueCode, defineIssueItem } from '@ebec/core';
 import type { TwinBody } from 'twinop';
-import { op } from 'twinop';
 // Leaf modules, not the `../container` barrel: the barrel re-exports
 // `container/module.ts`, which imports from `../helpers`.
-import { isContainer } from '../container/check';
-import { RunSyncViolationError, assertSyncOutcome } from '../container/run-sync-violation';
 import { isStructuralThrow } from '../container/structural-throw';
-import type { IContainer } from '../container/types';
+import type { Unit } from '../container/unit';
+import { inheritRunOptions } from '../container/unit';
 import { ValidupError } from '../error/base';
 import { isValidupError } from '../error/check';
-import { isObject } from '../utils';
-import { isValidator } from '../validator/check';
-import type { ValidatorContext, ValidatorFn } from '../validator/types';
+import type { ValidatorContext } from '../validator/types';
 import { buildErrorMessageForAttribute } from './error';
 import { errorToIssues } from './error-to-issues';
-import type { ComposeElement } from './types';
 
 /**
  * Internal module: shared element invocation for `compose` and the
@@ -95,120 +90,50 @@ export function carryContainerOrigin<I extends Issue>(source: Issue, copy: I): I
 
 function describeLocation(ctx: ValidatorContext<any>): string {
     // `ctx.path` is absolute and already ends in the mount key.
-    return ctx.path.map(String).join('.') || '<root>';
+    return (ctx.path ?? []).map(String).join('.') || '<root>';
 }
 
 /**
- * Invoke one element against `ctx` as a twin body yielding a single `op`.
+ * Invoke one element (a `compose` / `arrayOf` / `recordOf` unit) against
+ * `ctx` as a twin body yielding a single `op`.
  *
- * - A container receives `ctx.value` as its input (normalised to `{}` for a
- *   non-object value, as `Container.run` does for a nested container) and
- *   the run options `path`, `group`, `context`, `signal` and `cache` from
- *   `ctx`. The async side calls `run`; the sync side calls `runSync` and
- *   throws `RunSyncViolationError` when the container lacks it.
- * - A descriptor's `run` or a bare validator receives `ctx` itself. The
- *   sync side throws `RunSyncViolationError` on a thenable return, after
- *   taking ownership of its rejection.
- *
- * Other run-level options (`pathsToInclude`, `pathsToExclude`, `defaults`,
- * `parallel`) are not forwarded: the parent narrows them per mount key,
- * which an element has no equivalent of.
+ * A container element inherits the run options a direct mount inherits
+ * (see `inheritRunOptions`), read from `ctx`. Filters, defaults,
+ * `pathsStrict` and `flat` are not forwarded: the parent narrows those per
+ * mount key, which an element has no equivalent of. Its issues are marked
+ * as container-origin so the optional stamp is not inherited.
  */
 export function* invokeElement<C>(
-    element: ComposeElement<C>,
+    unit: Unit<C>,
     ctx: ValidatorContext<C>,
 ): TwinBody<unknown> {
-    if (isContainer(element)) {
-        const container = element as IContainer<any, any>;
-        const input = isObject(ctx.value) ? ctx.value : {};
-        const options = {
-            path: ctx.path,
-            group: ctx.group,
-            context: ctx.context,
-            signal: ctx.signal,
-            cache: ctx.cache,
-        };
+    const location = describeLocation(ctx);
 
-        try {
-            return yield* op<unknown>(
-                () => container.run(input, options),
-                () => {
-                    if (typeof container.runSync !== 'function') {
-                        throw new RunSyncViolationError(`runSync: container element at "${describeLocation(ctx)}" does not implement runSync`);
-                    }
+    if (unit.kind !== 'container') {
+        return yield* unit.invoke(ctx, {}, `element at "${location}"`);
+    }
 
-                    return container.runSync(input, options);
-                },
-            );
-        } catch (e) {
-            // Cancellation and structural throws keep their identity.
-            if (!isStructuralThrow(e, ctx.signal) && isValidupError(e)) {
-                // Mark copies, not the thrown issues: the same issue objects
-                // may be thrown again by a mount that is not a container.
-                const issues = e.issues.map((issue) => {
-                    const copy = carryContainerOrigin(issue, copyIssue(issue));
+    try {
+        return yield* unit.invoke(
+            ctx,
+            inheritRunOptions(ctx, ctx.path),
+            `container element at "${location}"`,
+        );
+    } catch (e) {
+        if (!isStructuralThrow(e, ctx.signal) && isValidupError(e)) {
+            const issues = e.issues.map((issue) => {
+                const copy = carryContainerOrigin(issue, copyIssue(issue));
 
-                    markContainerOrigin(copy);
+                markContainerOrigin(copy);
 
-                    return copy;
-                });
+                return copy;
+            });
 
-                throw new ValidupError(issues);
-            }
-
-            throw e;
+            throw new ValidupError(issues);
         }
+
+        throw e;
     }
-
-    const call = isValidator<C>(element) ?
-        (input: ValidatorContext<C>) => element.run(input) :
-        (element as ValidatorFn<C>);
-
-    return yield* op<unknown>(
-        () => call(ctx),
-        () => assertSyncOutcome(
-            call(ctx),
-            `runSync: element at "${describeLocation(ctx)}" returned a Promise`,
-        ),
-    );
-}
-
-/**
- * `true` when invoking the element is not a pure function of
- * `(value, context, group)`: a container (whose mounts may read anything)
- * or a descriptor declaring `sideEffect: true`. `undefined` otherwise.
- */
-export function elementSideEffect(element: ComposeElement<any>): boolean | undefined {
-    if (isContainer(element)) {
-        return true;
-    }
-
-    if (isValidator(element) && element.sideEffect === true) {
-        return true;
-    }
-
-    return undefined;
-}
-
-/**
- * Throw a `TypeError` unless `element` is something `invokeElement` can
- * run: a function, a `Validator` or an `IContainer`. Called at
- * factory time, so a misconfigured `arrayOf` / `compose` fails where it is
- * built instead of reporting a per-element issue at run time (or passing
- * vacuously on an empty collection).
- */
-export function assertElement(element: unknown, label: string): void {
-    if (
-        typeof element === 'function' ||
-        isContainer(element) ||
-        isValidator(element)
-    ) {
-        return;
-    }
-
-    const kind = element === null ? 'null' : typeof element;
-
-    throw new TypeError(`${label} must be a validator function, a Validator or a container, got ${kind}.`);
 }
 
 /**

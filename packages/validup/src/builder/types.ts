@@ -6,7 +6,7 @@
  */
 
 import type { Container } from '../container';
-import type { IContainer, MountOptions } from '../container/types';
+import type { IContainer, MountOptions, MountTarget } from '../container/types';
 
 import type { Validator, ValidatorFn } from '../validator';
 
@@ -15,16 +15,6 @@ import type { Validator, ValidatorFn } from '../validator';
  * `{ foo: string; bar: number }` instead of `{ foo: string } & { bar: number }`.
  */
 export type Spread<T> = { [K in keyof T]: T[K] };
-
-/**
- * Anything that can be mounted under a key on a `Builder`: a leaf validator
- * (function or descriptor, e.g. an adapter's `createValidator`, `compose`, `arrayOf`),
- * a nested builder (auto-`.build()`-ed), or an existing `Container`.
- */
-export type MountTarget<C> = ValidatorFn<C, any> |
-    Validator<C, any> |
-    IBuilder<any, C> |
-    IContainer<any, C>;
 
 /**
  * `true` when `O` declares `optional: true` or `optional: (value) => …`. The

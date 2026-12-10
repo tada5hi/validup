@@ -6,6 +6,7 @@
  */
 
 import type { IResultCache } from '../cache';
+import type { OptionalValue } from '../constants';
 import type { DescribeOptions, JSONSchema } from '../describe';
 
 export type ValidatorContext<C = unknown> = {
@@ -80,6 +81,27 @@ export type ValidatorContext<C = unknown> = {
      * so a value cached by `run` is replayed by `runSync` and vice versa.
      */
     sync?: boolean,
+
+    /**
+     * The run-level `optionalValue`, when the run set one. A container
+     * reached through `compose` / `arrayOf` / `recordOf` inherits it, so
+     * its `optional: true` mounts treat the same values as empty as the
+     * parent does. Forward it when running a nested container by hand.
+     */
+    optionalValue?: `${OptionalValue}` | readonly `${OptionalValue}`[],
+
+    /**
+     * The run-level `optionalAs`. Present as an own property only when the
+     * run set it (even to `undefined`), mirroring the run option's
+     * presence semantics. Inherited like `optionalValue`.
+     */
+    optionalAs?: unknown,
+
+    /**
+     * `true` when the run was started with `parallel: true`. Inherited by
+     * containers reached through `compose` / `arrayOf` / `recordOf`.
+     */
+    parallel?: boolean,
 };
 
 /**

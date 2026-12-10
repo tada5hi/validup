@@ -56,8 +56,7 @@ describe('Container.mount — argument dispatch', () => {
         // Structural: the mount landed in the container branch.
         const item = (container as any).items[0];
 
-        expect(item.type).toBe('container');
-        expect(item.data).toBe(containerLike);
+        expect(item.unit.kind).toBe('container');
 
         // Behavioural (survives a refactor of the `Mount` union): a container
         // mount is invoked as `child.run(value, childOptions)` — two args, the
@@ -90,10 +89,8 @@ describe('Container.mount — argument dispatch', () => {
 
         const item = (container as any).items[0];
 
-        expect(item.type).toBe('validator');
-        // The stored callee is the descriptor's `run`, not the descriptor.
-        expect(item.data).toBe(descriptor.run);
-        expect(item.sideEffect).toBe(true);
+        expect(item.unit.kind).toBe('validator');
+        expect(item.unit.sideEffect).toBe(true);
 
         expect(await container.run({ foo: 'x' })).toEqual({ foo: 'x!' });
     });
@@ -119,9 +116,8 @@ describe('Container.mount — argument dispatch', () => {
 
         const item = (container as any).items[0];
 
-        expect(item.type).toBe('validator');
-        expect(item.sideEffect).toBe(true);
-        expect(typeof item.describe).toBe('function');
+        expect(item.unit.kind).toBe('validator');
+        expect(item.unit.sideEffect).toBe(true);
         expect(container.describe().properties).toEqual({ foo: { allOf: [{ type: 'string' }, { minLength: 1 }] } });
         expect(await container.run({ foo: 'x' })).toEqual({ foo: 'x!' });
     });
@@ -136,7 +132,7 @@ describe('Container.mount — argument dispatch', () => {
 
         const item = (container as any).items[0];
 
-        expect(item.type).toBe('container');
+        expect(item.unit.kind).toBe('container');
         expect(item.options).toEqual({ group: 'create' });
 
         // Group-filtered out — the container mount never runs.
@@ -251,7 +247,7 @@ describe('Builder.mount — target dispatch', () => {
         expect(output).toEqual({ child: { marker: 'from-build' } });
     });
 
-    it('materializes a nested builder at mount time', () => {
+    it('materializes a nested builder when the parent is built', async () => {
         const child = defineSchema().mount('city', (ctx) => String(ctx.value));
         const parent = defineSchema().mount('address', child).build();
 
@@ -260,8 +256,8 @@ describe('Builder.mount — target dispatch', () => {
 
         const item = (parent as any).items[0];
 
-        expect(item.type).toBe('container');
-        expect(item.data).toBeInstanceOf(Container);
+        expect(item.unit.kind).toBe('container');
+        expect(await parent.run({ address: { city: 1 } })).toEqual({ address: { city: '1' } });
     });
 
     it('mounts an existing Container as-is', async () => {
@@ -269,16 +265,17 @@ describe('Builder.mount — target dispatch', () => {
 
         child.mount('city', (ctx) => String(ctx.value));
 
+        const run = vi.spyOn(child, 'run');
         const parent = defineSchema().mount('address', child).build();
 
         const item = (parent as any).items[0];
 
-        expect(item.type).toBe('container');
-        // No `build()` indirection for a real container — it is the child.
-        expect(item.data).toBe(child);
+        expect(item.unit.kind).toBe('container');
 
         expect(await parent.run({ address: { city: 'Berlin' } }))
             .toEqual({ address: { city: 'Berlin' } });
+        // No `build()` indirection for a real container: it is the child.
+        expect(run).toHaveBeenCalledTimes(1);
     });
 
     it('falls through to the validator branch for a bare function', async () => {
@@ -286,7 +283,7 @@ describe('Builder.mount — target dispatch', () => {
 
         const item = (parent as any).items[0];
 
-        expect(item.type).toBe('validator');
+        expect(item.unit.kind).toBe('validator');
 
         expect(await parent.run({ name: 'Peter' })).toEqual({ name: 'Peter' });
     });
@@ -298,7 +295,7 @@ describe('Builder.mount — target dispatch', () => {
 
         const item = (parent as any).items[0];
 
-        expect(item.type).toBe('validator');
+        expect(item.unit.kind).toBe('validator');
 
         expect(await parent.run({ name: 'peter' })).toEqual({ name: 'PETER' });
     });

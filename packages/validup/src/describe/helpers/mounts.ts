@@ -5,14 +5,13 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { Mount } from '../../container/types';
+import type { Mount } from '../../container/unit/types';
 import { hasOwnProperty, isObject } from '../../utils';
 import type { DescribeOptions, JSONSchema } from '../types';
 import { JSON_SCHEMA_DIALECT } from './constants';
 import type { HoistScope } from './types';
-import { createHoistScope, hoistDefs, stripSchemaKeyword } from './hoist';
+import { createHoistScope, hoistDefs } from './hoist';
 import { define } from './pointer';
-import { describeTarget } from './target';
 
 /**
  * One schema placed below the object being built. `path: []` places it on
@@ -196,13 +195,8 @@ function describeMount(
     const path = normalizeSegments(item.segments);
     const required = !item.options.optional;
 
-    let schema: JSONSchema | undefined;
+    let schema: JSONSchema | undefined = item.unit.describe(options);
 
-    if (item.type === 'container') {
-        schema = describeTarget(item.data, options);
-    } else if (typeof item.describe === 'function') {
-        schema = stripSchemaKeyword(item.describe(options));
-    }
 
     if (typeof schema === 'undefined') {
         // A keyless child that cannot describe itself contributes nothing;
