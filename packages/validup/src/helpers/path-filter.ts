@@ -14,11 +14,14 @@
  * Semantics:
  * - Un-keyed container mount (`key === ''`) shares the parent's namespace, so
  *   filters are forwarded verbatim.
+ * - Paths are matched segment by segment, so `foo.1` and `foo[1]` match
+ *   either spelling of the key; forwarded remainders use the canonical one.
  * - Exact match in `pathsToInclude` / `pathsToExclude` matches the whole mount.
  * - Prefix match (`<key>.…`) only descends into container mounts; leaf
  *   validators with deeper-target filters fall through (skipped for include,
  *   kept for exclude).
  */
+import { matchPathKey } from './path-key';
 import type { PathFilterResolution } from './types';
 
 export function resolvePathFilter(
@@ -42,10 +45,12 @@ export function resolvePathFilter(
         const stripped: string[] = [];
 
         for (const path of pathsToInclude) {
-            if (path === key) {
+            const remainder = matchPathKey(path, key);
+
+            if (remainder === '') {
                 exact = true;
-            } else if (isContainer && path.startsWith(`${key}.`)) {
-                stripped.push(path.slice(key.length + 1));
+            } else if (isContainer && typeof remainder !== 'undefined') {
+                stripped.push(remainder);
             }
         }
 
@@ -68,7 +73,9 @@ export function resolvePathFilter(
         const stripped: string[] = [];
 
         for (const path of pathsToExclude) {
-            if (path === key) {
+            const remainder = matchPathKey(path, key);
+
+            if (remainder === '') {
                 return {
                     skip: true,
                     pathsToInclude: undefined,
@@ -76,8 +83,8 @@ export function resolvePathFilter(
                 };
             }
 
-            if (isContainer && path.startsWith(`${key}.`)) {
-                stripped.push(path.slice(key.length + 1));
+            if (isContainer && typeof remainder !== 'undefined') {
+                stripped.push(remainder);
             }
         }
 

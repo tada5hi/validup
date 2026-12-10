@@ -6,6 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { IssueCode } from '@ebec/core';
 import type { ValidatorContext } from '../../src';
 import { Container, defineSchema } from '../../src';
 
@@ -192,7 +193,15 @@ describe('module/mount-key', () => {
         nested.mount('foo[0].bar', exact);
 
         await expect(nested.run({ foo: [{ bar: ' b ' }] }, { flat: true })).resolves.toEqual({ 'foo[0].bar': 'b' });
-        await expect(nested.run({ foo: [{ bar: ' b ' }] }, { parallel: true, flat: true })).rejects.toThrow();
+        // Parallel captures every value before any mount runs, so the
+        // second mount sees the untrimmed input.
+        await expect(nested.run({ foo: [{ bar: ' b ' }] }, { parallel: true, flat: true })).rejects.toMatchObject({
+            issues: [{
+                path: ['foo', 0, 'bar'],
+                code: IssueCode.VALUE_INVALID,
+                message: 'untrimmed:  b ',
+            }],
+        });
     });
 
     it('should keep a spelling whose canonical form would change its meaning', async () => {
@@ -201,5 +210,79 @@ describe('module/mount-key', () => {
         container.mount('codes.01', (ctx) => ctx.value);
 
         await expect(container.run({ codes: { '01': 'x' } }, { flat: true })).resolves.toEqual({ 'codes.01': 'x' });
+    });
+
+    describe('path filters match either spelling', () => {
+        const spellings = [['foo.1', 'foo[1]'], ['foo[1]', 'foo.1'], ['foo.1', 'foo.1'], ['foo[1]', 'foo[1]']];
+
+        for (const [mountPath, filterPath] of spellings) {
+            for (const pathsStrict of [false, true]) {
+                it(`mount ${mountPath}, filter ${filterPath}, pathsStrict ${pathsStrict}`, async () => {
+                    const container = new Container();
+
+                    container.mount('foo[0]', (ctx) => ctx.value);
+                    container.mount(mountPath, (ctx) => ctx.value);
+
+                    await expect(container.run({ foo: ['a', 'b'] }, {
+                        flat: true,
+                        pathsStrict,
+                        pathsToInclude: [filterPath],
+                    })).resolves.toEqual({ 'foo[1]': 'b' });
+
+                    await expect(container.run({ foo: ['a', 'b'] }, {
+                        flat: true,
+                        pathsStrict,
+                        pathsToExclude: [filterPath],
+                    })).resolves.toEqual({ 'foo[0]': 'a' });
+                });
+            }
+        }
+
+        it('forwards a remainder of either spelling into a child container', async () => {
+            const child = new Container();
+
+            child.mount('bar', (ctx) => ctx.value);
+            child.mount('baz', (ctx) => ctx.value);
+
+            for (const mountPath of ['foo.0', 'foo[0]']) {
+                const container = new Container();
+
+                container.mount(mountPath, child);
+
+                for (const filterPath of ['foo.0.bar', 'foo[0].bar']) {
+                    for (const pathsStrict of [false, true]) {
+                        await expect(container.run({ foo: [{ bar: 1, baz: 2 }] }, {
+                            flat: true,
+                            pathsStrict,
+                            pathsToInclude: [filterPath],
+                        })).resolves.toEqual({ 'foo[0].bar': 1 });
+
+                        await expect(container.run({ foo: [{ bar: 1, baz: 2 }] }, {
+                            flat: true,
+                            pathsStrict,
+                            pathsToExclude: [filterPath],
+                        })).resolves.toEqual({ 'foo[0].baz': 2 });
+                    }
+                }
+            }
+        });
+
+        it('applies either spelling to describe()', () => {
+            for (const mountPath of ['foo.1', 'foo[1]']) {
+                for (const filterPath of ['foo.1', 'foo[1]']) {
+                    const included = new Container({ pathsToInclude: [filterPath] });
+
+                    included.mount('a', (ctx) => ctx.value);
+                    included.mount(mountPath, (ctx) => ctx.value);
+                    expect(Object.keys(included.describe().properties as object)).toEqual(['foo']);
+
+                    const excluded = new Container({ pathsToExclude: [filterPath] });
+
+                    excluded.mount('a', (ctx) => ctx.value);
+                    excluded.mount(mountPath, (ctx) => ctx.value);
+                    expect(Object.keys(excluded.describe().properties as object)).toEqual(['a']);
+                }
+            }
+        });
     });
 });

@@ -7,7 +7,6 @@
 
 import type { Path } from 'pathtrace';
 import {
-    arrayToPath,
     getPathValue,
     pathToArray,
     setPathValue,
@@ -57,6 +56,7 @@ import { PathsStrictViolationError } from './paths-strict-violation';
 import { isStructuralThrow } from './structural-throw';
 // Leaf module: `helpers/invoke.ts` is internal and not in the helpers barrel.
 import { isContainerIssue } from '../helpers/invoke';
+import { matchPathKey, segmentsToPath } from '../helpers/path-key';
 
 /**
  * Bundle of state the error path needs from the surrounding run loop.
@@ -267,18 +267,11 @@ export class Container<
             }
 
             // One canonical spelling per location (`foo.1` and `foo[1]` both
-            // become `foo[1]`), so output reads/writes, cache keys, path
-            // filters, issue paths and describe() agree on its identity.
-            // A spelling the round trip would change the meaning of
-            // (`codes.01` would become index 1) keeps its original form.
-            const canonical = arrayToPath(segments);
-            const reparsed = pathToArray(canonical);
-            const faithful = reparsed.length === segments.length &&
-                reparsed.every((segment, index) => String(segment) === String(segments[index]));
-
-            if (faithful) {
-                path = canonical;
-            }
+            // become `foo[1]`), so output reads/writes, cache keys, issue
+            // paths and describe() agree on its identity. Path filters match
+            // segment by segment (`matchPathKey`), so either spelling works
+            // there too.
+            path = segmentsToPath(segments);
         }
 
         if (dataKind === 'container') {
@@ -1378,11 +1371,9 @@ export class Container<
                     continue;
                 }
 
-                if (path === key) {
-                    return true;
-                }
+                const remainder = matchPathKey(path, key);
 
-                if (isContainer && path.startsWith(`${key}.`)) {
+                if (remainder === '' || (isContainer && typeof remainder !== 'undefined')) {
                     return true;
                 }
             }
