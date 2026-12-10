@@ -57,7 +57,8 @@ Mount paths are static and parsed by [pathtrace](https://www.npmjs.com/package/p
 | `'email'`     | `data.email`                                             |
 | `'user.name'` | `data.user.name`                                         |
 | `'tags[0]'`   | `data.tags[0]`                                           |
-Wildcard segments (`*`, `**`, `[*]`) are rejected with a `SyntaxError` when the mount is registered. To validate the elements of a collection, mount the collection key and validate its elements with `each()` (arrays) or `eachValue()` (records).
+
+Wildcard segments (`*`, `**`, `[*]`) are rejected with a `SyntaxError` when the mount is registered. To validate the elements of a collection, mount the collection key and validate its elements with `each()` (arrays) or `eachValue()` (records); see [Collections](/guide/collections).
 
 ## Mount options
 

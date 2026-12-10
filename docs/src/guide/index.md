@@ -83,6 +83,7 @@ See [Run Modes](/guide/run-modes) for the trade-offs.
 ## Where to next
 
 - [Container](/guide/container): mount semantics, registration order, nested containers.
+- [Collections](/guide/collections): `each()` / `eachValue()` for array elements and record values.
 - [Builder API](/guide/builder): `defineSchema()`, the opt-in compile-time-typed wrapper around `Container`.
 - [Validator](/guide/validator): context fields, transforms, lazy schemas.
 - [Issues & Errors](/guide/issues): structured failures, `formatIssue`, `flattenIssueItems`.

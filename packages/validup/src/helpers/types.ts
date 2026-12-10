@@ -19,6 +19,13 @@ import type { OptionalValue } from '../constants';
  */
 export type ComposeElement<C = unknown> = Validator<C> | ValidatorDescriptor<C> | IContainer<any, any>;
 
+/**
+ * The per-element target of `each` / `eachValue`: a bare validator, a
+ * `ValidatorDescriptor` or a container. For a container target the element
+ * output is the container's `T`.
+ */
+export type EachTarget<C = unknown, Out = unknown> = Validator<C, Out> | ValidatorDescriptor<C, Out> | IContainer<any, C>;
+
 export type ComposeOptions = {
     /**
      * Run every validator and require all to pass (default). Stages

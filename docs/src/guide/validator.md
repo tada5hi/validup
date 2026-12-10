@@ -122,6 +122,8 @@ The result is a `ValidatorDescriptor`, not a function:
 
 To call a composed validator yourself, use its `run` method: `compose([...]).run(ctx)`.
 
+To validate every element of an array or record, see [Collections](/guide/collections): `each()` and `eachValue()` are descriptors too, so they compose with an array-level rule.
+
 ## Lazy / context-aware validators
 
 The integration adapters (`@validup/zod`, `@validup/standard-schema`) accept either a schema or a function `(ctx) => schema`. The function form lets you build a per-call schema from `ctx.group`, `ctx.context`, or `ctx.data`. `@validup/validator-js` factories aren't lazy by default: they bind their options at factory-build time; wrap them in a closure if you need per-context configuration.

@@ -8,6 +8,7 @@
 export * from './compose';
 export * from './create-error';
 export * from './defaults';
+export * from './each';
 export * from './error';
 export * from './error-to-issues';
 export * from './one-of-failed';

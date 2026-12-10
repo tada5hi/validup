@@ -28,6 +28,7 @@ Mount any validator function (or nested container) onto any path of your input, 
 - [Mounting](#mounting)
   - [Path Patterns](#path-patterns)
   - [Nested Containers](#nested-containers)
+  - [Collections](#collections)
   - [Mounting Without a Path](#mounting-without-a-path)
 - [Subclassing](#subclassing)
 - [Groups](#groups)
@@ -320,6 +321,29 @@ const valid = await user.run({
     address: { city: 'Berlin', country: 'DE' },
 });
 ```
+
+### Collections
+
+Mount a collection by its key and validate the elements with `each(target)` (arrays) or `eachValue(target)` (records). The target is a bare validator, a `ValidatorDescriptor` or a container:
+
+```typescript
+import { Container, compose, each, eachValue } from 'validup';
+
+const item = new Container<{ name: string }>();
+item.mount('name', isString);
+
+container.mount('items', each(item));          // every array element
+container.mount('hosts', eachValue(isString)); // every record value
+container.mount('tags', compose([minItems(1), each(isString)])); // array-level rule + elements
+```
+
+- A wrong shape fails with one `VALUE_INVALID` issue at the mount path (`Value must be an array.` / `Value must be an object.`; `eachValue` rejects arrays and `null`).
+- Every element runs (collect-all); element issues carry the index or record key: `['items', 2, 'name']`, `['hosts', 'a.example']`.
+- The output is a new array / record of the per-element outputs (`undefined` returns pass the element through). Under `runSync` it runs synchronously.
+- `each(container)` is `sideEffect: true`; a descriptor target's `sideEffect` is inherited.
+- `describe()`: `{ type: 'array', items: <target> }` / `{ type: 'object', additionalProperties: <target> }`.
+
+Path filters stop at the mount key: they select the whole `each` mount, never single elements.
 
 ### Mounting Without a Path
 
@@ -968,6 +992,19 @@ container.mount('contact', composeOneOf([
 Threading notes:
 - A stage that returns `undefined` is treated as a pass-through: the upstream value continues down the chain. Validators that DO want to explicitly clear the field must throw or return a sentinel.
 - Container elements receive `ctx.value` as their `input` (normalised to `{}` for non-object values, matching how a nested container mounted directly handles a non-object mount value). Their `path` / `group` / `context` / `signal` / `cache` flow from the threaded `ctx`, so issues from a container branch carry absolute paths from the outer mount (`composeOneOf` mounted at `foo` with a child schema's `street` field surfaces issues at `['foo', 'street']`).
+
+### Collection Validators
+
+```typescript
+import { each, eachValue, type EachTarget } from 'validup';
+
+type EachTarget<C = unknown, Out = unknown> = Validator<C, Out> | ValidatorDescriptor<C, Out> | IContainer<any, C>;
+
+function each<C, Out>(target: EachTarget<C, Out>): ValidatorDescriptor<C, Out[]>;
+function eachValue<C, Out>(target: EachTarget<C, Out>): ValidatorDescriptor<C, Record<string, Out>>;
+```
+
+For a container target, `Out` is the container's `T`. See [Collections](#collections).
 
 ### Type Guards
 

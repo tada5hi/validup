@@ -8,7 +8,7 @@
     <b>A <a href="https://www.npmjs.com/package/validup">validup</a> integration for any <a href="https://standardschema.dev">Standard Schema</a> validator: zod, valibot, arktype, effect-schema, and anything else that implements the spec.</b>
 </p>
 
-Mount any Standard Schema as a validup `Validator` on a `Container` path; validup handles path expansion, group filtering, optional/default semantics, and error aggregation while the underlying library does the actual parsing.
+Mount any Standard Schema as a validup `Validator` on a `Container` path; validup handles collections, group filtering, optional/default semantics, and error aggregation while the underlying library does the actual parsing.
 
 **Table of Contents**
 

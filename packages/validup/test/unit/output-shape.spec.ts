@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { Container } from '../../src';
+import { Container, each, eachValue } from '../../src';
 
 /**
  * `finalizeOutput` expands the flat, dotted-key output back into a nested
@@ -91,5 +91,35 @@ describe('nested output reconstruction', () => {
         const output = await container.run(input);
 
         expect(structuredClone(output)).toEqual(input);
+    });
+
+    it('returns each() output as a real array', async () => {
+        const child = new Container();
+
+        child.mount('name', echo);
+
+        const container = new Container();
+
+        container.mount('items', each(child));
+        container.mount('tags', each(echo));
+        container.mount('hosts', eachValue(echo));
+
+        const input = {
+            items: [{ name: 'alpha' }, { name: 'beta' }],
+            tags: ['a', 'b'],
+            hosts: { 'a.example': 1 },
+        };
+        const output = await container.run(input);
+
+        const json = JSON.parse(JSON.stringify(output));
+
+        expect(Array.isArray(json.items)).toBe(true);
+        expect(Array.isArray(json.tags)).toBe(true);
+        expect(json).toEqual(input);
+
+        const cloned = structuredClone(output) as typeof input;
+
+        expect(Array.isArray(cloned.items)).toBe(true);
+        expect(cloned).toEqual(input);
     });
 });

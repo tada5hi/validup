@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { nextTick, reactive } from 'vue';
-import { Container } from 'validup';
+import { Container, each } from 'validup';
 import type { Validator } from 'validup';
 import { useValidup } from '../../src';
 
@@ -74,6 +74,28 @@ describe('nested paths', () => {
 
         expect(state.tags[0]).toBe('urgent');
         expect($v.fields.at('tags[0]').$dirty.value).toBe(true);
+    });
+
+    it('maps each() element issues onto per-element fields', async () => {
+        const item = new Container<{ name: string }>();
+
+        item.mount('name', isNonEmptyString);
+
+        const container = new Container<{ items: { name: string }[] }>();
+
+        container.mount('items', each(item));
+
+        const state = reactive({ items: [{ name: 'a' }, { name: '' }] });
+        const $v = useValidup(container, state);
+
+        await flush();
+
+        $v.fields.items.$touch();
+        await flush();
+
+        expect($v.fields.at('items.1.name').$errors.value.length).toBeGreaterThan(0);
+        expect($v.fields.at('items[1].name').$errors.value.length).toBeGreaterThan(0);
+        expect($v.fields.at('items.0.name').$errors.value).toHaveLength(0);
     });
 
     it('surfaces nested errors when an ancestor path is dirty', async () => {

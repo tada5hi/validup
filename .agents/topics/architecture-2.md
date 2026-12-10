@@ -58,6 +58,18 @@ Note the builder deliberately exposes only the **keyed** `mount` forms — `(key
 - **`describe`.** `{ allOf: [...] }` (all-strategy) or `{ anyOf: [...] }` (one-of) when every element describes itself through `describeTarget`; otherwise `{}`. An empty list (`allOf` / `anyOf` must be non-empty) is `{}` for the all-strategy (passes anything) and `{ not: {} }` for one-of (always fails). A single describable element is not collapsed. Each element schema goes through `hoistDefs(schema, defs, '<index>_')` into a local map emitted as `$defs` when non-empty, so the composed schema resolves on its own; a parent container re-hoists it under its mount-path prefix.
 - **`sideEffect`** is `true` when any element's `elementSideEffect` is, else unset. A compose with a container element is therefore never cached at its own mount; the container's mounts still use the forwarded cache.
 
+## Collections: `each` / `eachValue`
+
+`each(target)` / `eachValue(target)` (`helpers/each.ts`) are the replacement for wildcard mount paths: the mount names the collection key and the descriptor walks the elements. Both share one twin body, `eachBody`, parameterised by a `CollectionKind` (entries extraction, wrong-shape message, element key format, describe keyword, `$defs` prefix). Treat it as a sibling of `compose`: same `invokeElement` dispatch, same `ctx.sync` driver, same `errorToIssues` fold.
+
+- **Shape.** `each` takes `Array.isArray`; `eachValue` takes the repo's `isObject` (non-null, not an array) and walks `Object.entries`. Anything else throws `ValidupError` with one `VALUE_INVALID` item at `path: []` ("Value must be an array." / "Value must be an object."); the container prefixes the mount key.
+- **Element context.** `value` is the element, `path` is `[...ctx.path, indexOrKey]`, `key` is `` `${key}[${i}]` `` (arrays) or `` `${key}.${k}` `` / `k` at the root (records).
+- **Collect-all.** `ctx.signal?.throwIfAborted()` runs before each element; a failure goes through `isStructuralThrow(e, ctx.signal)` (rethrown verbatim) and otherwise `errorToIssues(e)` + `prefixIssuePath(issue, [indexOrKey])`. Issues are thrown together after the loop. Issue paths are relative to the mount, never absolute: the enclosing container prefixes the key.
+- **Output.** A new array / record built with `defineProperty` (a `__proto__` record key stays an own property); an `undefined` element result keeps the input element, the `compose` pass-through rule.
+- **`sideEffect`** is `elementSideEffect(target)`: `true` for a container or side-effecting descriptor, unset otherwise.
+- **`describe`** is `{ type: 'array', items }` / `{ type: 'object', additionalProperties }` with the target schema run through `hoistDefs(schema, defs, 'items_' | 'values_')`; `$defs` only when non-empty. An undescribable target gives `{}` as the element schema.
+- **Typing.** A container overload comes first so `each(container)` infers `T[]` (an `IContainer` also has a `run` member and would otherwise fall into the descriptor branch).
+
 ## Issues & Errors
 
 > **The issue model lives in [`@ebec/core`](https://github.com/tada5hi/ebec)**, a zero-dependency package with no `engines` floor — the same one `ValidupError` takes `BaseError` from. It is **not** re-exported by `packages/validup/src/index.ts`; every module here imports it directly. Everything in this section down to `ValidupError` describes types and functions defined *there* — file paths below are the `ebec` repo's `packages/core/src/issue/`, not this repo's. A change to any of it belongs in that repo. See [structure.md](../structure.md#the-issue-model-lives-in-ebeccore) for why it was extracted and what moving it broke for consumers.

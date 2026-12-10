@@ -14,7 +14,7 @@
 [![Known Vulnerabilities][snyk-src]][snyk-href]
 [![Conventional Commits][conventional-src]][conventional-href]
 
-Wrap any zod schema as a validup `Validator`, mount it on a `Container` path, and let validup orchestrate path expansion, group filtering, and error aggregation while zod does the actual schema parsing.
+Wrap any zod schema as a validup `Validator`, mount it on a `Container` path, and let validup orchestrate collections, group filtering, and error aggregation while zod does the actual schema parsing.
 
 > ℹ️ **Already on zod 3.24+ and don't need vendor-specific fields?**
 >

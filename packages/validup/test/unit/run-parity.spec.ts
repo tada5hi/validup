@@ -14,6 +14,8 @@ import {
     compose,
     composeOneOf,
     defineValidator,
+    each,
+    eachValue,
 } from '../../src';
 import type { Validator } from '../../src';
 import { expectRunFailureParity, expectRunParity } from '../helpers/parity';
@@ -553,6 +555,56 @@ describe('run/runSync parity', () => {
             const issues = await expectRunFailureParity(container, { name: 42 });
 
             expect(flattenIssueItems(issues).length).toEqual(2);
+        });
+    });
+
+    describe('collections', () => {
+        it('should agree on each / eachValue success', async () => {
+            const child = new Container();
+
+            child.mount('name', stringValidatorSync);
+
+            const container = new Container();
+
+            container.mount('tags', each(stringValidatorSync));
+            container.mount('items', each(child));
+            container.mount('hosts', eachValue(stringValidatorSync));
+
+            const output = await expectRunParity(container, {
+                tags: ['a', 'b'],
+                items: [{ name: 'x' }],
+                hosts: { a: 'b' },
+            });
+
+            expect(output).toEqual({
+                tags: ['a', 'b'],
+                items: [{ name: 'x' }],
+                hosts: { a: 'b' },
+            });
+        });
+
+        it('should agree on each / eachValue failure paths', async () => {
+            const child = new Container();
+
+            child.mount('name', stringValidatorSync);
+
+            const container = new Container();
+
+            container.mount('tags', each(stringValidatorSync));
+            container.mount('items', each(child));
+            container.mount('hosts', eachValue(stringValidatorSync));
+
+            const issues = await expectRunFailureParity(container, {
+                tags: ['a', 1],
+                items: [{ name: 2 }],
+                hosts: { a: 3 },
+            });
+
+            expect(flattenIssueItems(issues).map((item) => item.path)).toEqual([
+                ['tags', 1],
+                ['items', 0, 'name'],
+                ['hosts', 'a'],
+            ]);
         });
     });
 });

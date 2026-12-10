@@ -52,7 +52,7 @@ Use parallel mode when:
 
 ## Lazy and computed inputs
 
-Reading the input is part of running a mount: the path is expanded against `data`, then the value is read, then the optional gate sees it. If any of that throws (an ORM entity with a deferred relation, a class instance with a computed getter, a reactive proxy), the throw is folded into an issue **on that mount's path**, exactly like a validator failure:
+Reading the input is part of running a mount: the value is read from `data` at the mount path, then the optional gate sees it. If any of that throws (an ORM entity with a deferred relation, a class instance with a computed getter, a reactive proxy), the throw is folded into an issue **on that mount's path**, exactly like a validator failure:
 
 ```typescript
 const container = new Container<any>();

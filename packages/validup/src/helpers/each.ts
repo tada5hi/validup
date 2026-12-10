@@ -1,0 +1,222 @@
+/*
+ * Copyright (c) 2026.
+ * Author Peter Placzek (tada5hi)
+ * For the full copyright and license information,
+ * view the LICENSE file that was distributed with this source code.
+ */
+
+import type { Issue } from '@ebec/core';
+import { IssueCode, defineIssueItem, prefixIssuePath } from '@ebec/core';
+import type { TwinBody } from 'twinop';
+import { runTwinAsync, runTwinSync } from 'twinop';
+// Leaf modules, not the `../container` / `../describe` barrels: the
+// container barrel re-exports `container/module.ts`, which imports from
+// `../helpers`.
+import { isStructuralThrow } from '../container/structural-throw';
+import type { IContainer } from '../container/types';
+import { describeTarget, hoistDefs } from '../describe/helpers';
+import type { DescribeOptions, JSONSchema } from '../describe/types';
+import { ValidupError } from '../error';
+import { isObject } from '../utils';
+import type { ValidatorContext, ValidatorDescriptor } from '../validator/types';
+import { errorToIssues } from './error-to-issues';
+import { elementSideEffect, invokeElement } from './invoke';
+import type { EachTarget } from './types';
+
+/**
+ * How one collection kind is read, keyed and rebuilt.
+ */
+type CollectionKind = {
+    /**
+     * `undefined` when the value has the wrong shape.
+     */
+    entries: (value: unknown) => [number | string, unknown][] | undefined,
+    message: string,
+    keyword: 'items' | 'additionalProperties',
+    type: 'array' | 'object',
+    defsPrefix: string,
+    elementKey: (parent: string, key: number | string) => string,
+    create: () => unknown[] | Record<string, unknown>,
+};
+
+const ARRAY: CollectionKind = {
+    // `Array.from`, not `Iterator#toArray()` (iterator helpers are missing in
+    // older browsers) and not `map` (which keeps holes, so a sparse array
+    // would yield `undefined` entries). Holes are visited as `undefined`.
+    entries: (value) => (Array.isArray(value) ?
+        Array.from(value, (element, index): [number, unknown] => [index, element]) :
+        undefined),
+    message: 'Value must be an array.',
+    keyword: 'items',
+    type: 'array',
+    defsPrefix: 'items_',
+    elementKey: (parent, index) => `${parent}[${String(index)}]`,
+    create: () => [],
+};
+
+const RECORD: CollectionKind = {
+    entries: (value) => (isObject(value) ? Object.entries(value) : undefined),
+    message: 'Value must be an object.',
+    keyword: 'additionalProperties',
+    type: 'object',
+    defsPrefix: 'values_',
+    elementKey: (parent, key) => (parent ? `${parent}.${String(key)}` : String(key)),
+    create: () => ({}),
+};
+
+/**
+ * Validate every element of an array with one target: a bare validator,
+ * a `ValidatorDescriptor` or a container (see `compose` for how each is
+ * invoked).
+ *
+ * - A value that is not an array fails with one `VALUE_INVALID` issue at
+ *   the mount path ("Value must be an array.").
+ * - Every element runs (collect-all). Element failures are re-pathed with
+ *   the element index (`['items', 2, 'name']`) and thrown together as one
+ *   `ValidupError`. Cancellation and structural violations rethrow verbatim.
+ * - The output is a new array of the per-element outputs; an element whose
+ *   target returns `undefined` keeps its input value.
+ * - `run` follows `ctx.sync`, like `compose`.
+ * - `describe` is `{ type: 'array', items: <target schema> }` (`items: {}`
+ *   when the target cannot describe itself).
+ * - `sideEffect` is `true` for a container target or a side-effecting
+ *   descriptor.
+ *
+ * @example
+ *     container.mount('items', each(itemContainer));
+ *     container.mount('tags', compose([minItems(1), each(isTag())]));
+ */
+export function each<C = unknown, T extends Record<string, any> = Record<string, any>>(
+    target: IContainer<T, C>,
+): ValidatorDescriptor<C, T[]>;
+export function each<C = unknown, Out = unknown>(target: EachTarget<C, Out>): ValidatorDescriptor<C, Out[]>;
+export function each<C = unknown>(target: EachTarget<C>): ValidatorDescriptor<C, unknown[]> {
+    return buildDescriptor(target, ARRAY) as ValidatorDescriptor<C, unknown[]>;
+}
+
+/**
+ * Validate every value of a plain object (a record) with one target. The
+ * sibling of {@link each} for maps keyed by arbitrary strings.
+ *
+ * A value that is not a non-null, non-array object fails with one
+ * `VALUE_INVALID` issue at the mount path ("Value must be an object.").
+ * Element failures are re-pathed with the record key
+ * (`['hosts', 'a.example']`). `describe` is
+ * `{ type: 'object', additionalProperties: <target schema> }`. Everything
+ * else matches {@link each}.
+ */
+export function eachValue<C = unknown, T extends Record<string, any> = Record<string, any>>(
+    target: IContainer<T, C>,
+): ValidatorDescriptor<C, Record<string, T>>;
+export function eachValue<C = unknown, Out = unknown>(
+    target: EachTarget<C, Out>,
+): ValidatorDescriptor<C, Record<string, Out>>;
+export function eachValue<C = unknown>(target: EachTarget<C>): ValidatorDescriptor<C, Record<string, unknown>> {
+    return buildDescriptor(target, RECORD) as ValidatorDescriptor<C, Record<string, unknown>>;
+}
+
+function buildDescriptor<C>(
+    target: EachTarget<C>,
+    kind: CollectionKind,
+): ValidatorDescriptor<C> {
+    const descriptor: ValidatorDescriptor<C> = {
+        run: (ctx) => (ctx.sync ?
+            runTwinSync(eachBody(target, kind, ctx)) :
+            runTwinAsync(eachBody(target, kind, ctx))),
+        describe: (options) => describeCollection(target, kind, options),
+    };
+
+    if (elementSideEffect(target) === true) {
+        descriptor.sideEffect = true;
+    }
+
+    return descriptor;
+}
+
+function describeCollection(
+    target: EachTarget<any>,
+    kind: CollectionKind,
+    options: DescribeOptions,
+): JSONSchema {
+    const schema = describeTarget(target, options);
+
+    if (typeof schema === 'undefined') {
+        return { type: kind.type, [kind.keyword]: {} };
+    }
+
+    const defs: Record<string, JSONSchema> = {};
+    const output: JSONSchema = {
+        type: kind.type,
+        [kind.keyword]: hoistDefs(schema, defs, kind.defsPrefix),
+    };
+
+    if (Object.keys(defs).length > 0) {
+        output.$defs = defs;
+    }
+
+    return output;
+}
+
+/**
+ * The collection walk as a twin body, shared by `each` and `eachValue`.
+ */
+function* eachBody<C>(
+    target: EachTarget<C>,
+    kind: CollectionKind,
+    ctx: ValidatorContext<C>,
+): TwinBody<unknown> {
+    const entries = kind.entries(ctx.value);
+
+    if (typeof entries === 'undefined') {
+        throw new ValidupError([defineIssueItem({
+            code: IssueCode.VALUE_INVALID,
+            message: kind.message,
+            path: [],
+        })]);
+    }
+
+    const issues: Issue[] = [];
+    const output = kind.create() as Record<PropertyKey, unknown>;
+
+    for (const [key, element] of entries) {
+        ctx.signal?.throwIfAborted();
+
+        try {
+            const result = yield* invokeElement(target, {
+                ...ctx,
+                value: element,
+                key: kind.elementKey(ctx.key, key),
+                path: [...ctx.path, key],
+            });
+
+            setOwn(output, key, typeof result === 'undefined' ? element : result);
+        } catch (e) {
+            if (isStructuralThrow(e, ctx.signal)) {
+                throw e;
+            }
+
+            for (const issue of errorToIssues(e)) {
+                issues.push(prefixIssuePath(issue, [key]));
+            }
+        }
+    }
+
+    if (issues.length > 0) {
+        throw new ValidupError(issues);
+    }
+
+    return output;
+}
+
+function setOwn(target: Record<PropertyKey, unknown>, key: PropertyKey, value: unknown) {
+    // defineProperty, not assignment: a record key such as `__proto__` must
+    // land as an own property instead of replacing the prototype.
+    Object.defineProperty(target, key, {
+        value,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+    });
+}
+
+export type { EachTarget };
