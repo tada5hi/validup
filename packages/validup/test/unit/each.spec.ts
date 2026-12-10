@@ -448,6 +448,7 @@ describe('each / eachValue: a failure that carries no issues', () => {
         expect(items).toHaveLength(1);
         expect(items[0]?.code).toBe(IssueCode.VALUE_INVALID);
         expect(items[0]?.path).toEqual(['items', 0]);
+        expect(items[0]?.message).toBe('Property items[0] is invalid');
 
         const result = c.safeRunSync({ items: [1] });
 
@@ -466,6 +467,7 @@ describe('each / eachValue: a failure that carries no issues', () => {
         expect(items).toHaveLength(1);
         expect(items[0]?.code).toBe(IssueCode.VALUE_INVALID);
         expect(items[0]?.path).toEqual(['hosts', 'a']);
+        expect(items[0]?.message).toBe('Property hosts.a is invalid');
 
         const result = c.safeRunSync({ hosts: { a: 1 } });
 

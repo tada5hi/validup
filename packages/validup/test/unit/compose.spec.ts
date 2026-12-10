@@ -978,6 +978,7 @@ describe('compose: a failure that carries no issues', () => {
         expect(items).toHaveLength(1);
         expect(items[0]?.code).toBe(IssueCode.VALUE_INVALID);
         expect(items[0]?.path).toEqual([]);
+        expect(items[0]?.message).toBe('Value is invalid');
 
         const container = new Container();
 
@@ -986,8 +987,11 @@ describe('compose: a failure that carries no issues', () => {
         const result = container.safeRunSync({ name: 'x' });
 
         expect(result.success).toBe(false);
-        expect(result.success ? [] : flattenIssueItems(result.error.issues).map((item) => item.path))
-            .toEqual([['name']]);
+
+        const mounted = result.success ? [] : flattenIssueItems(result.error.issues);
+
+        expect(mounted.map((item) => item.path)).toEqual([['name']]);
+        expect(mounted[0]?.message).toBe('Property name is invalid');
     });
 
     it('composeOneOf counts a branch that throws an empty ValidupError as failed', async () => {
