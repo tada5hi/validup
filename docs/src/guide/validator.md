@@ -123,7 +123,7 @@ The result is a `ValidatorDescriptor`, not a function:
 
 To call a composed validator yourself, use its `run` method: `compose([...]).run(ctx)`.
 
-To validate every element of an array or record, see [Collections](/guide/collections): `each()` and `eachValue()` are descriptors too, so they compose with an array-level rule.
+To validate every element of an array or record, see [Collections](/guide/collections): `arrayOf()` and `recordOf()` are descriptors too, so they compose with an array-level rule.
 
 ## Lazy / context-aware validators
 

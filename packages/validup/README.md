@@ -296,7 +296,7 @@ container.mount(childContainer);                                // nested contai
 
 ### Path Patterns
 
-Paths are resolved via [pathtrace](https://www.npmjs.com/package/pathtrace) and support dot notation and bracket notation. Wildcard segments (`*`, `**`, `[*]`) throw a `SyntaxError`; validate collection elements with `each()` / `eachValue()`:
+Paths are resolved via [pathtrace](https://www.npmjs.com/package/pathtrace) and support dot notation and bracket notation. Wildcard segments (`*`, `**`, `[*]`) throw a `SyntaxError`; validate collection elements with `arrayOf()` / `recordOf()`:
 
 ```typescript
 container.mount('foo.bar', validator);     // nested key
@@ -324,26 +324,26 @@ const valid = await user.run({
 
 ### Collections
 
-Mount a collection by its key and validate the elements with `each(target)` (arrays) or `eachValue(target)` (records). The target is a bare validator, a `ValidatorDescriptor` or a container:
+Mount a collection by its key and validate the elements with `arrayOf(target)` (arrays) or `recordOf(target)` (records). The target is a bare validator, a `ValidatorDescriptor` or a container:
 
 ```typescript
-import { Container, compose, each, eachValue } from 'validup';
+import { Container, compose, arrayOf, recordOf } from 'validup';
 
 const item = new Container<{ name: string }>();
 item.mount('name', isString);
 
-container.mount('items', each(item));          // every array element
-container.mount('hosts', eachValue(isString)); // every record value
-container.mount('tags', compose([minItems(1), each(isString)])); // array-level rule + elements
+container.mount('items', arrayOf(item));          // every array element
+container.mount('hosts', recordOf(isString)); // every record value
+container.mount('tags', compose([minItems(1), arrayOf(isString)])); // array-level rule + elements
 ```
 
-- A wrong shape fails with one `VALUE_INVALID` issue at the mount path (`Value must be an array.` / `Value must be an object.`; `eachValue` accepts only plain records, whose prototype is `Object.prototype` or `null`, and rejects arrays, `null`, `Date`, `Map`, `Set` and class instances).
+- A wrong shape fails with one `VALUE_INVALID` issue at the mount path (`Value must be an array.` / `Value must be an object.`; `recordOf` accepts only plain records, whose prototype is `Object.prototype` or `null`, and rejects arrays, `null`, `Date`, `Map`, `Set` and class instances).
 - Every element runs (collect-all); element issues carry the index or record key: `['items', 2, 'name']`, `['hosts', 'a.example']`.
 - The output is a new array / record of the per-element outputs (`undefined` returns pass the element through). Under `runSync` it runs synchronously.
 - Both are always `sideEffect: true`: the result cache compares the collection by identity, which in-place mutation keeps. A container target's own mounts still use the cache.
 - `describe()`: `{ type: 'array', items: <target> }` / `{ type: 'object', additionalProperties: <target> }`.
 
-Path filters stop at the mount key: they select the whole `each` mount, never single elements.
+Path filters stop at the mount key: they select the whole `arrayOf` mount, never single elements.
 
 ### Mounting Without a Path
 
@@ -997,15 +997,15 @@ Threading notes:
 ### Collection Validators
 
 ```typescript
-import { each, eachValue, type EachTarget } from 'validup';
+import { arrayOf, recordOf, type CollectionTarget } from 'validup';
 
-type EachTarget<C = unknown, Out = unknown> = Validator<C, Out> | ValidatorDescriptor<C, Out> | IContainer<any, C>;
+type CollectionTarget<C = unknown, Out = unknown> = Validator<C, Out> | ValidatorDescriptor<C, Out> | IContainer<any, C>;
 
-function each<C, Out>(target: EachTarget<C, Out>): ValidatorDescriptor<C, EachElement<Out>[]>;
-function eachValue<C, Out>(target: EachTarget<C, Out>): ValidatorDescriptor<C, Record<string, EachElement<Out>>>;
+function arrayOf<C, Out>(target: CollectionTarget<C, Out>): ValidatorDescriptor<C, CollectionElement<Out>[]>;
+function recordOf<C, Out>(target: CollectionTarget<C, Out>): ValidatorDescriptor<C, Record<string, CollectionElement<Out>>>;
 ```
 
-For a container target, `Out` is the container's `T`. `EachElement<Out>` is `Out`, or `unknown` when `Out` can be `undefined` (or `void`): an element whose target returns `undefined` keeps its input value, whose type is not known at that point. See [Collections](#collections).
+For a container target, `Out` is the container's `T`. `CollectionElement<Out>` is `Out`, or `unknown` when `Out` can be `undefined` (or `void`): an element whose target returns `undefined` keeps its input value, whose type is not known at that point. See [Collections](#collections).
 
 ### Type Guards
 

@@ -11,10 +11,10 @@
 import { expectTypeOf } from 'vitest';
 import {
     Container,
+    arrayOf,
     defineSchema,
     defineValidator,
-    each,
-    eachValue,
+    recordOf,
 } from '../../src';
 import type { ValidatorDescriptor } from '../../src';
 
@@ -22,9 +22,9 @@ const child = new Container<{ id: string }>();
 
 const schema = defineSchema()
     .mount('name', defineValidator({ run: (c) => String(c.value) }))
-    .mount('tags', each(defineValidator({ run: (c) => String(c.value) })))
-    .mount('meta', eachValue(defineValidator({ run: (c) => Number(c.value) })))
-    .mount('kids', { optional: true }, each(child))
+    .mount('tags', arrayOf(defineValidator({ run: (c) => String(c.value) })))
+    .mount('meta', recordOf(defineValidator({ run: (c) => Number(c.value) })))
+    .mount('kids', { optional: true }, arrayOf(child))
     .build();
 
 type T = typeof schema extends Container<infer U> ? U : never;
@@ -60,29 +60,29 @@ expectTypeOf<Targets>().toEqualTypeOf<{
     optPredicate?: number,
 }>();
 
-// each / eachValue keep an element's input value when the target returns
+// arrayOf / recordOf keep an element's input value when the target returns
 // `undefined`, so a target that may return `undefined` / `void` yields
 // `unknown` elements. Definite transforms and containers stay precise.
-expectTypeOf(each<unknown, undefined>(() => undefined)).toEqualTypeOf<ValidatorDescriptor<unknown, unknown[]>>();
-expectTypeOf(eachValue<unknown, undefined>(() => undefined))
+expectTypeOf(arrayOf<unknown, undefined>(() => undefined)).toEqualTypeOf<ValidatorDescriptor<unknown, unknown[]>>();
+expectTypeOf(recordOf<unknown, undefined>(() => undefined))
     .toEqualTypeOf<ValidatorDescriptor<unknown, Record<string, unknown>>>();
 
 // An async target is awaited per element.
 declare const asyncString: ValidatorDescriptor<unknown, Promise<string>>;
 declare const asyncMaybe: ValidatorDescriptor<unknown, Promise<string | undefined>>;
-expectTypeOf(each(asyncString)).toEqualTypeOf<ValidatorDescriptor<unknown, string[]>>();
-expectTypeOf(eachValue(asyncString)).toEqualTypeOf<ValidatorDescriptor<unknown, Record<string, string>>>();
-expectTypeOf(each(asyncMaybe)).toEqualTypeOf<ValidatorDescriptor<unknown, unknown[]>>();
+expectTypeOf(arrayOf(asyncString)).toEqualTypeOf<ValidatorDescriptor<unknown, string[]>>();
+expectTypeOf(recordOf(asyncString)).toEqualTypeOf<ValidatorDescriptor<unknown, Record<string, string>>>();
+expectTypeOf(arrayOf(asyncMaybe)).toEqualTypeOf<ValidatorDescriptor<unknown, unknown[]>>();
 
 const passThrough = defineSchema()
-    .mount('voids', each((c) => {
+    .mount('voids', arrayOf((c) => {
         String(c.value);
     }))
-    .mount('maybe', each((c) => (c.value ? String(c.value) : undefined)))
-    .mount('maybeValues', eachValue((c) => (c.value ? String(c.value) : undefined)))
-    .mount('strings', each((c) => String(c.value)))
-    .mount('numbers', eachValue(defineValidator({ run: (c) => Number(c.value) })))
-    .mount('children', each(child))
+    .mount('maybe', arrayOf((c) => (c.value ? String(c.value) : undefined)))
+    .mount('maybeValues', recordOf((c) => (c.value ? String(c.value) : undefined)))
+    .mount('strings', arrayOf((c) => String(c.value)))
+    .mount('numbers', recordOf(defineValidator({ run: (c) => Number(c.value) })))
+    .mount('children', arrayOf(child))
     .build();
 
 type PassThrough = typeof passThrough extends Container<infer U> ? U : never;

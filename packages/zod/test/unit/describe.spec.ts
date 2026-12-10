@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { JSONSchema } from 'validup';
-import { Container, compose, each } from 'validup';
+import { Container, arrayOf, compose } from 'validup';
 import { createValidator } from '../../src';
 
 function collectRefs(input: unknown, refs: string[] = []): string[] {
@@ -130,7 +130,7 @@ describe('zod describe', () => {
         });
     });
 
-    it('hub pattern: compose(array schema, each(container))', () => {
+    it('hub pattern: compose(array schema, arrayOf(container))', () => {
         const child = new Container<{ name: string }>();
 
         child.mount('name', createValidator(z.string()));
@@ -139,7 +139,7 @@ describe('zod describe', () => {
 
         parent.mount('components', compose([
             createValidator(z.array(z.any()).min(1)),
-            each(child),
+            arrayOf(child),
         ]));
 
         const schema = parent.describe();

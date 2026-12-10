@@ -144,7 +144,7 @@ See the [`@validup/vue` README](./packages/vue), the [Vue docs page](https://val
 | 🌐 **Universal**         | Pure JS: runs in Node.js, browsers, Deno, Bun, and edge runtimes.                            |
 | 🎭 **Integration-ready** | First-class bridges to Standard Schema, zod, validator.js, and Vue. Trivial to add more. |
 | 🛤️ **Path-based**        | Mount via dotted paths (`a.b.c`) or brackets (`foo[0]`).                                          |
-| 📚 **Collections**       | `each()` / `eachValue()` validate every array element or record value, with indexed issue paths (`['items', 2, 'name']`). |
+| 📚 **Collections**       | `arrayOf()` / `recordOf()` validate every array element or record value, with indexed issue paths (`['items', 2, 'name']`). |
 | 🚦 **Group-aware**       | Run different validations for `create` / `update` / custom groups from the same container.   |
 | ❓ **Optional handling** | Per-mount control over `undefined` / `null` / falsy semantics.                                 |
 | 📋 **Structured errors** | Discriminated `Issue` items and groups with code, path, message, expected, received.          |

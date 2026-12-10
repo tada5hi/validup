@@ -51,7 +51,7 @@ npm install @validup/vue validup vue --save
 | `validup`       | `^3.0.0`           |
 | `vue`           | `^3.3`             |
 
-`Container.describe()` and the `each()` / `eachValue()` collection validators need validup 3.
+`Container.describe()` and the `arrayOf()` / `recordOf()` collection validators need validup 3.
 
 ## Quick Start
 

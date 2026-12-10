@@ -5,6 +5,6 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-// `./helpers` is internal plumbing shared with compose / each and is
+// `./helpers` is internal plumbing shared with compose / arrayOf / recordOf and is
 // deliberately not part of the public barrel.
 export * from './types';

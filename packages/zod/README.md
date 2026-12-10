@@ -43,7 +43,7 @@ npm install @validup/zod validup zod --save
 | `validup`       | `^3.0.0`            |
 | `zod`           | `^4.0.0`            |
 
-`Container.describe()` and the `each()` / `eachValue()` collection validators need validup 3.
+`Container.describe()` and the `arrayOf()` / `recordOf()` collection validators need validup 3.
 
 > ℹ️ **zod 3 support was dropped in `@validup/zod@1.0`.** The adapter's `ZodIssue` type alias resolves to `zod/v4/core`'s `$ZodRawIssue`, which is not available in zod 3. Stay on `@validup/zod@<1` if you cannot upgrade zod; otherwise upgrade zod to `^4.0.0` alongside this package.
 

@@ -12,9 +12,9 @@ import {
     Container,
     OptionalValue,
     ValidupError,
+    arrayOf,
     compose,
     composeOneOf,
-    each,
     isValidupError,
 } from '../../src';
 import { stringValidator, stringValidatorSync } from '../data';
@@ -922,10 +922,10 @@ describe('optional', () => {
                 expect(leafAt(issues, 'address', 'street')?.meta?.optional).toBeUndefined();
             });
 
-            it('does not stamp a required leaf inside an optional each(container) mount', async () => {
+            it('does not stamp a required leaf inside an optional arrayOf(container) mount', async () => {
                 const container = new Container();
 
-                container.mount('addresses', { optional: true }, each(buildAddress()));
+                container.mount('addresses', { optional: true }, arrayOf(buildAddress()));
 
                 const issues = await runAndCollectIssues(container, { addresses: [{ note: 1 }] });
 
@@ -964,7 +964,7 @@ describe('optional', () => {
                 expect(leaves.find((leaf) => leaf.message === 'not a string')?.meta?.optional).toBe(true);
             });
 
-            describe('through nested groups: each(composeOneOf([containerA, containerB]))', () => {
+            describe('through nested groups: arrayOf(composeOneOf([containerA, containerB]))', () => {
                 function build() {
                     const shapeA = new Container<{ a: string }>();
                     const shapeB = new Container<{ b: string }>();
@@ -974,7 +974,7 @@ describe('optional', () => {
 
                     const container = new Container();
 
-                    container.mount('items', { optional: true }, each(composeOneOf([shapeA, shapeB])));
+                    container.mount('items', { optional: true }, arrayOf(composeOneOf([shapeA, shapeB])));
 
                     return container;
                 }
@@ -1009,14 +1009,14 @@ describe('optional', () => {
                     }
                 });
 
-                it('each(composeOneOf([each(container)]))', async () => {
+                it('arrayOf(composeOneOf([arrayOf(container)]))', async () => {
                     const inner = new Container<{ a: string }>();
 
                     inner.mount('a', stringValidatorSync);
 
                     const container = new Container();
 
-                    container.mount('items', { optional: true }, each(composeOneOf([each(inner)])));
+                    container.mount('items', { optional: true }, arrayOf(composeOneOf([arrayOf(inner)])));
 
                     const issues = await runAndCollectIssues(container, { items: [[{}]] });
 
@@ -1025,20 +1025,20 @@ describe('optional', () => {
                 });
             });
 
-            it('still stamps the mount-level issues of an optional each()', async () => {
+            it('still stamps the mount-level issues of an optional arrayOf()', async () => {
                 const container = new Container();
 
-                container.mount('addresses', { optional: true }, each(buildAddress()));
+                container.mount('addresses', { optional: true }, arrayOf(buildAddress()));
 
                 const issues = await runAndCollectIssues(container, { addresses: 'nope' });
 
                 expect(leafAt(issues, 'addresses')?.meta?.optional).toBe(true);
             });
 
-            it('still stamps non-container element issues of an optional each()', async () => {
+            it('still stamps non-container element issues of an optional arrayOf()', async () => {
                 const container = new Container();
 
-                container.mount('tags', { optional: true }, each(stringValidator));
+                container.mount('tags', { optional: true }, arrayOf(stringValidator));
 
                 const issues = await runAndCollectIssues(container, { tags: [1] });
 
@@ -1050,7 +1050,7 @@ describe('optional', () => {
                 const address = new Container<{ street: string }>();
 
                 address.mount('street', stringValidatorSync);
-                container.mount('addresses', { optional: true }, each(address));
+                container.mount('addresses', { optional: true }, arrayOf(address));
 
                 expect.assertions(1);
 
@@ -1062,6 +1062,22 @@ describe('optional', () => {
                     expect(leaf?.meta?.optional).toBeUndefined();
                 }
             });
+        });
+
+        it('should keep the container-origin mark out of the issue shape', async () => {
+            const child = new Container();
+
+            child.mount('street', stringValidatorSync);
+
+            const container = new Container();
+
+            container.mount('addresses', { optional: true }, arrayOf(child));
+
+            const issues = await runAndCollectIssues(container, { addresses: [{}] });
+            const leaf = flattenIssueItems(issues)[0];
+
+            expect(Object.getOwnPropertySymbols(leaf).every((key) => !Object.getOwnPropertyDescriptor(leaf, key)?.enumerable)).toBe(true);
+            expect(JSON.parse(JSON.stringify(leaf))).toEqual({ ...leaf });
         });
 
         it('should still stamp an optional validator that throws a saved error a container element threw before', async () => {

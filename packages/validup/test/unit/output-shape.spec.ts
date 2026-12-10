@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { Container, each, eachValue } from '../../src';
+import { Container, arrayOf, recordOf } from '../../src';
 
 /**
  * `finalizeOutput` expands the flat, dotted-key output back into a nested
@@ -93,16 +93,16 @@ describe('nested output reconstruction', () => {
         expect(structuredClone(output)).toEqual(input);
     });
 
-    it('returns each() output as a real array', async () => {
+    it('returns arrayOf() output as a real array', async () => {
         const child = new Container();
 
         child.mount('name', echo);
 
         const container = new Container();
 
-        container.mount('items', each(child));
-        container.mount('tags', each(echo));
-        container.mount('hosts', eachValue(echo));
+        container.mount('items', arrayOf(child));
+        container.mount('tags', arrayOf(echo));
+        container.mount('hosts', recordOf(echo));
 
         const input = {
             items: [{ name: 'alpha' }, { name: 'beta' }],

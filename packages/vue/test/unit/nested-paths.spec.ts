@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { nextTick, reactive } from 'vue';
-import { Container, each } from 'validup';
+import { Container, arrayOf } from 'validup';
 import type { Validator } from 'validup';
 import { getSeverity, useValidup } from '../../src';
 
@@ -76,14 +76,14 @@ describe('nested paths', () => {
         expect($v.fields.at('tags[0]').$dirty.value).toBe(true);
     });
 
-    it('maps each() element issues onto per-element fields', async () => {
+    it('maps arrayOf() element issues onto per-element fields', async () => {
         const item = new Container<{ name: string }>();
 
         item.mount('name', isNonEmptyString);
 
         const container = new Container<{ items: { name: string }[] }>();
 
-        container.mount('items', each(item));
+        container.mount('items', arrayOf(item));
 
         const state = reactive({ items: [{ name: 'a' }, { name: '' }] });
         const $v = useValidup(container, state);
@@ -190,7 +190,7 @@ describe('nested paths', () => {
         expect($v.$errors.value.some((i) => String(i.path[0]) === 'user')).toBe(true);
         expect($v.$errors.value.some((i) => String(i.path[0]) === 'tags')).toBe(false);
     });
-    it('keeps a required field inside an optional each(container) visible pre-touch, like a direct container mount', async () => {
+    it('keeps a required field inside an optional arrayOf(container) visible pre-touch, like a direct container mount', async () => {
         const address = new Container<{ street: string }>();
 
         address.mount('street', isNonEmptyString);
@@ -198,7 +198,7 @@ describe('nested paths', () => {
         const container = new Container<{ address: { street: string }, addresses: { street: string }[] }>();
 
         container.mount('address', { optional: true }, address);
-        container.mount('addresses', { optional: true }, each(address));
+        container.mount('addresses', { optional: true }, arrayOf(address));
 
         const state = reactive({ address: {}, addresses: [{}] });
         const $v = useValidup(container, state as any);

@@ -18,7 +18,7 @@ import type {
 } from '../cache';
 import { GroupKey } from '../constants';
 import type { DescribeOptions, JSONSchema } from '../describe';
-import { describeContainer, describeIdentity, describeMounts } from '../describe/helpers';
+import { describeContainer, describeMounts, useDescribeContext } from '../describe/helpers';
 import { ValidupError, isError, isValidupError } from '../error';
 import type { PathFilterResolution } from '../helpers';
 import {
@@ -263,7 +263,7 @@ export class Container<
             const hasWildcard = segments.some((segment) => segment === '*' || segment === '**' || segment === '[*]');
 
             if (hasWildcard) {
-                throw new SyntaxError(`Wildcard mount paths are not supported (got "${path}"). Mount the collection key and use each() for arrays or eachValue() for records.`);
+                throw new SyntaxError(`Wildcard mount paths are not supported (got "${path}"). Mount the collection key and use arrayOf() for arrays or recordOf() for records.`);
             }
 
             // One canonical spelling per location (`foo.1` and `foo[1]` both
@@ -975,7 +975,7 @@ export class Container<
      * narrowed (`run()` forwards the filter to them), so the schema can be
      * stricter there. Synchronous; never touches input data.
      *
-     * A recursive container graph (`c.mount('children', each(c))`, or
+     * A recursive container graph (`c.mount('children', arrayOf(c))`, or
      * containers mounting each other) is described through `$defs`: a
      * container re-entered while it is being described becomes a `$ref`, and
      * its schema moves into `$defs` under a generated name.
@@ -985,7 +985,9 @@ export class Container<
         const mounts = this.items.filter((item) => this.isItemGroupIncluded(item, options.group) &&
             !resolvePathFilter(pathsToInclude, pathsToExclude, item.path ?? '', item.type === 'container').skip);
 
-        return describeContainer(describeIdentity(this, options.group), () => describeMounts(mounts, options, !!this.options.oneOf));
+        const { context, options: nested } = useDescribeContext(options);
+
+        return describeContainer(context, this, options.group, () => describeMounts(mounts, nested, !!this.options.oneOf));
     }
 
     /**
@@ -1504,7 +1506,7 @@ export class Container<
         // `meta.optional` on them. Not used for container mounts — see
         // Option B above. `source` is the un-prefixed twin of `issue`
         // (`prefixIssuePath` keeps the tree shape): a subtree a container
-        // element of `each` / `compose` raised keeps the container rule and
+        // element of `arrayOf` / `recordOf` / `compose` raised keeps the container rule and
         // is left untouched.
         const markOptionalDeep = <I extends Issue>(issue: I, source: Issue): I => {
             if (!isOptionalMount || isContainerIssue(source)) {

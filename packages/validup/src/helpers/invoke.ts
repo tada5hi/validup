@@ -31,20 +31,27 @@ import type { ComposeElement } from './types';
  */
 
 /**
- * Issues raised by a container element. A container's issue tree already
- * carries its own per-mount `meta.optional` tagging, so the mount that runs
- * `each` / `compose` must not deep-stamp it (the "no inheritance" rule of a
- * direct container mount). Tracked by identity on copies made when the
- * container throws, so nothing leaks into the public issue shape and the
- * container's own issue objects stay unmarked; copies made while re-pathing
- * carry the mark forward,
- * at every depth,
- * through {@link carryContainerOrigin}.
+ * Marks an issue raised by a container element. A container's issue tree
+ * already carries its own per-mount `meta.optional` tagging, so the mount
+ * that runs `arrayOf` / `recordOf` / `compose` must not deep-stamp it (the
+ * "no inheritance" rule of a direct container mount). The mark is a
+ * non-enumerable symbol property on copies made when the container throws,
+ * so it stays out of the serialized issue shape and the container's own
+ * issue objects stay unmarked. Copies made while re-pathing carry it
+ * forward, at every depth, through {@link carryContainerOrigin}.
  */
-const containerIssues = new WeakSet<Issue>();
+const CONTAINER_ORIGIN = Symbol('validup.containerOrigin');
+
+function markContainerOrigin(issue: Issue) {
+    Object.defineProperty(issue, CONTAINER_ORIGIN, {
+        value: true,
+        enumerable: false,
+        configurable: true,
+    });
+}
 
 export function isContainerIssue(issue: Issue): boolean {
-    return containerIssues.has(issue);
+    return (issue as { [CONTAINER_ORIGIN]?: boolean })[CONTAINER_ORIGIN] === true;
 }
 
 /**
@@ -68,8 +75,8 @@ function copyIssue<I extends Issue>(issue: I): I {
  * both preserve.
  */
 export function carryContainerOrigin<I extends Issue>(source: Issue, copy: I): I {
-    if (containerIssues.has(source)) {
-        containerIssues.add(copy);
+    if (isContainerIssue(source)) {
+        markContainerOrigin(copy);
     }
 
     if (
@@ -141,7 +148,7 @@ export function* invokeElement<C>(
                 const issues = e.issues.map((issue) => {
                     const copy = carryContainerOrigin(issue, copyIssue(issue));
 
-                    containerIssues.add(copy);
+                    markContainerOrigin(copy);
 
                     return copy;
                 });
@@ -186,7 +193,7 @@ export function elementSideEffect(element: ComposeElement<any>): boolean | undef
 /**
  * Throw a `TypeError` unless `element` is something `invokeElement` can
  * run: a function, a `ValidatorDescriptor` or an `IContainer`. Called at
- * factory time, so a misconfigured `each` / `compose` fails where it is
+ * factory time, so a misconfigured `arrayOf` / `compose` fails where it is
  * built instead of reporting a per-element issue at run time (or passing
  * vacuously on an empty collection).
  */

@@ -10,12 +10,17 @@ import Ajv2020 from 'ajv/dist/2020';
 import type { JSONSchema } from '../../src';
 import {
     Container,
+    arrayOf,
     compose,
     defineValidator,
-    each,
-    eachValue,
+    recordOf,
 } from '../../src';
-import { describeTarget, hoistDefs, stripSchemaKeyword } from '../../src/describe/helpers';
+import {
+    createHoistScope,
+    describeTarget,
+    hoistDefs,
+    stripSchemaKeyword,
+} from '../../src/describe/helpers';
 
 const DIALECT = 'https://json-schema.org/draft/2020-12/schema';
 
@@ -560,30 +565,36 @@ describe('src/describe/helpers', () => {
     });
 
     it('hoistDefs passes a dangling local $ref through unchanged', () => {
-        const defs: Record<string, JSONSchema> = {};
+        const scope = createHoistScope();
+        const { defs } = scope;
         const out = hoistDefs({
             properties: { a: { $ref: '#/$defs/A' }, b: { $ref: '#/$defs/Missing' } },
             $defs: { A: { type: 'string' } },
-        }, defs, 'p_');
+        }, scope, 'p_');
 
         expect(out).toEqual({ properties: { a: { $ref: '#/$defs/p_A' }, b: { $ref: '#/$defs/Missing' } } });
     });
 
     it('hoistDefs suffixes colliding names', () => {
-        const defs: Record<string, JSONSchema> = { x_A: { type: 'null' } };
-        const out = hoistDefs({ $ref: '#/$defs/A', $defs: { A: { type: 'string' } } }, defs, 'x_');
+        const scope = createHoistScope();
+        const { defs } = scope;
+
+        defs.x_A = { type: 'null' };
+
+        const out = hoistDefs({ $ref: '#/$defs/A', $defs: { A: { type: 'string' } } }, scope, 'x_');
 
         expect(out).toEqual({ $ref: '#/$defs/x_A_2' });
         expect(defs).toEqual({ x_A: { type: 'null' }, x_A_2: { type: 'string' } });
     });
 
     it('hoistDefs walks legacy definitions as a schema map', () => {
-        const defs: Record<string, JSONSchema> = {};
+        const scope = createHoistScope();
+        const { defs } = scope;
         const out = hoistDefs({
             $defs: { A: { type: 'string' } },
             definitions: { const: { $ref: '#/$defs/A' } },
             $ref: '#/definitions/const',
-        }, defs, 'x_');
+        }, scope, 'x_');
 
         expect(out).toEqual({ $ref: '#/$defs/x_root' });
         expect(defs).toEqual({
@@ -596,14 +607,15 @@ describe('src/describe/helpers', () => {
     });
 
     it('hoistDefs leaves $ref-like data under const / enum / default untouched', () => {
-        const defs: Record<string, JSONSchema> = {};
+        const scope = createHoistScope();
+        const { defs } = scope;
         const out = hoistDefs({
             const: { $ref: '#/$defs/A' },
             enum: [{ $ref: '#/$defs/A' }],
             default: { $ref: '#' },
             properties: { a: { $ref: '#/$defs/A' } },
             $defs: { A: { type: 'string' } },
-        }, defs, 'p_');
+        }, scope, 'p_');
 
         expect(out).toEqual({
             const: { $ref: '#/$defs/A' },
@@ -725,11 +737,11 @@ describe('describe: recursive container graphs', () => {
         return new Ajv2020({ strict: false }).compile(schema);
     }
 
-    it('describes a self-recursive tree through each() via $defs', () => {
+    it('describes a self-recursive tree through arrayOf() via $defs', () => {
         const c = new Container();
 
         c.mount('name', str);
-        c.mount('children', each(c));
+        c.mount('children', arrayOf(c));
 
         const schema = c.describe();
 
@@ -759,9 +771,9 @@ describe('describe: recursive container graphs', () => {
         const b = new Container();
 
         a.mount('name', str);
-        a.mount('children', each(b));
+        a.mount('children', arrayOf(b));
         b.mount('name', str);
-        b.mount('children', each(a));
+        b.mount('children', arrayOf(a));
 
         for (const schema of [a.describe(), b.describe()]) {
             expectResolvable(schema);
@@ -773,11 +785,11 @@ describe('describe: recursive container graphs', () => {
         }
     });
 
-    it('describes recursion through eachValue', () => {
+    it('describes recursion through recordOf', () => {
         const c = new Container();
 
         c.mount('name', str);
-        c.mount('children', eachValue(c));
+        c.mount('children', recordOf(c));
 
         const schema = c.describe();
 
@@ -830,12 +842,12 @@ describe('describe: recursive container graphs', () => {
         const c = new Container();
 
         c.mount('name', str);
-        c.mount('children', each(c));
+        c.mount('children', arrayOf(c));
 
         const parent = new Container();
 
         parent.mount('tree', c);
-        parent.mount('trees', each(c));
+        parent.mount('trees', arrayOf(c));
 
         const schema = parent.describe();
 
@@ -854,7 +866,7 @@ describe('describe: recursive container graphs', () => {
             const c = new Container();
 
             c.mount('name', str);
-            c.mount('children', each(c));
+            c.mount('children', arrayOf(c));
 
             return c;
         };
@@ -875,10 +887,10 @@ describe('describe: recursive container graphs', () => {
         const b = new Container();
 
         a.mount('name', str);
-        a.mount('children', each(b));
+        a.mount('children', arrayOf(b));
         b.mount('name', str);
-        b.mount('children', each(b));
-        b.mount('parents', each(a));
+        b.mount('children', arrayOf(b));
+        b.mount('parents', arrayOf(a));
 
         const schema = a.describe();
 
@@ -913,7 +925,7 @@ describe('describe: recursive container graphs', () => {
                 $defs: { container_1: { type: 'string' } },
             }),
         }));
-        c.mount('children', each(c));
+        c.mount('children', arrayOf(c));
 
         const schema = c.describe();
 
@@ -936,7 +948,7 @@ describe('describe: recursive container graphs', () => {
         const c = new Container();
 
         c.mount('a', child);
-        c.mount('b', each(child));
+        c.mount('b', arrayOf(child));
 
         const schema = c.describe();
 
@@ -1040,5 +1052,28 @@ describe('describe: review round 3 edge cases', () => {
         expect(schema.required).toEqual(['0']);
         expect((schema.properties as Record<string, JSONSchema>)['0']).toEqual({ allOf: [{ type: 'number' }, { type: 'string' }] });
         expect(() => compile(schema)).not.toThrow();
+    });
+});
+
+describe('describe: per-call state', () => {
+    it('leaves nothing behind when a describe throws mid-recursion', () => {
+        const broken = new Container();
+
+        broken.mount('self', arrayOf(broken));
+        broken.mount('boom', defineValidator({
+            run: (c) => c.value,
+            describe: () => {
+                throw new Error('boom');
+            },
+        }));
+
+        expect(() => broken.describe()).toThrow('boom');
+
+        const tree = new Container();
+
+        tree.mount('children', arrayOf(tree));
+
+        expect(tree.describe().$ref).toBe('#/$defs/validup_container_1');
+        expect(tree.describe()).toEqual(tree.describe());
     });
 });

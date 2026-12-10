@@ -23,7 +23,7 @@ npm install @validup/validator-js validator validup --save
 | `validup`       | `^3.0.0`           |
 | `validator`     | `^13.0.0`          |
 
-`Container.describe()` and the `each()` / `eachValue()` collection validators need validup 3.
+`Container.describe()` and the `arrayOf()` / `recordOf()` collection validators need validup 3.
 
 ## Quick Start
 

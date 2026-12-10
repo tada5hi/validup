@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Validator } from '../../src';
-import { Container, ValidupError, each } from '../../src';
+import { Container, ValidupError, arrayOf } from '../../src';
 
 describe('Container.run parallel mode', () => {
     it('should run independent async validators concurrently', async () => {
@@ -279,12 +279,12 @@ describe('Container.run parallel mode', () => {
         expect(seen).toEqual(['a']);
     });
 
-    it('should run an each() mount and collect element failures', async () => {
+    it('should run an arrayOf() mount and collect element failures', async () => {
         expect.assertions(3);
 
         const container = new Container();
 
-        container.mount('tags', each(async (ctx) => {
+        container.mount('tags', arrayOf(async (ctx) => {
             if (typeof ctx.value !== 'string') {
                 throw new Error('not a string');
             }

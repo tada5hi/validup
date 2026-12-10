@@ -110,7 +110,7 @@ describe('module/mount-key', () => {
         const container = new Container();
 
         expect(() => container.mount(path, (ctx) => ctx.value)).toThrow(SyntaxError);
-        expect(() => container.mount(path, (ctx) => ctx.value)).toThrow(/each\(\)/);
+        expect(() => container.mount(path, (ctx) => ctx.value)).toThrow(/arrayOf\(\)/);
     });
 
     it('rejects wildcard path through the builder', () => {

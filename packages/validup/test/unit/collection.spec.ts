@@ -11,11 +11,11 @@ import {
     Container,
     ResultCache,
     ValidupError,
+    arrayOf,
     compose,
     createValidupError,
     defineValidator,
-    each,
-    eachValue,
+    recordOf,
 } from '../../src';
 import type { JSONSchema, Validator } from '../../src';
 import { RunSyncViolationError } from '../../src/container/run-sync-violation';
@@ -53,11 +53,11 @@ async function catchIssues(promise: Promise<unknown>) {
     throw new Error('expected a failure');
 }
 
-describe('each / eachValue', () => {
+describe('arrayOf / recordOf', () => {
     it('validates every array element with a container and returns outputs', async () => {
         const c = new Container();
 
-        c.mount('items', each(createChild()));
+        c.mount('items', arrayOf(createChild()));
 
         expect(await c.run({ items: [{ name: 'a' }, { name: 'b' }] }))
             .toEqual({ items: [{ name: 'a' }, { name: 'b' }] });
@@ -66,7 +66,7 @@ describe('each / eachValue', () => {
     it('collects every element failure with indexed paths', async () => {
         const c = new Container();
 
-        c.mount('items', each(createChild()));
+        c.mount('items', arrayOf(createChild()));
 
         const items = await catchIssues(c.run({ items: [{ name: 1 }, { name: 'ok' }, { name: null }] }));
 
@@ -79,7 +79,7 @@ describe('each / eachValue', () => {
     it('collects element failures from a bare validator', async () => {
         const c = new Container();
 
-        c.mount('tags', each(str));
+        c.mount('tags', arrayOf(str));
 
         const items = await catchIssues(c.run({ tags: ['a', 1, 'b', false] }));
 
@@ -90,7 +90,7 @@ describe('each / eachValue', () => {
     it('rejects a non-array with one VALUE_INVALID at the mount path', async () => {
         const c = new Container();
 
-        c.mount('items', each(str));
+        c.mount('items', arrayOf(str));
 
         for (const value of [null, 'abc', { 0: 'a' }]) {
             const items = await catchIssues(c.run({ items: value }));
@@ -105,16 +105,16 @@ describe('each / eachValue', () => {
     it('accepts an empty array / empty record', async () => {
         const c = new Container();
 
-        c.mount('items', each(str));
-        c.mount('hosts', eachValue(str));
+        c.mount('items', arrayOf(str));
+        c.mount('hosts', recordOf(str));
 
         expect(await c.run({ items: [], hosts: {} })).toEqual({ items: [], hosts: {} });
     });
 
-    it('eachValue validates record values with key paths', async () => {
+    it('recordOf validates record values with key paths', async () => {
         const c = new Container();
 
-        c.mount('hosts', eachValue(str));
+        c.mount('hosts', recordOf(str));
 
         expect(await c.run({ hosts: { 'a.example': 'x', b: 'y' } }))
             .toEqual({ hosts: { 'a.example': 'x', b: 'y' } });
@@ -125,10 +125,10 @@ describe('each / eachValue', () => {
         expect(items[0].path).toEqual(['hosts', 'a.example']);
     });
 
-    it('eachValue rejects an array and null', async () => {
+    it('recordOf rejects an array and null', async () => {
         const c = new Container();
 
-        c.mount('hosts', eachValue(str));
+        c.mount('hosts', recordOf(str));
 
         for (const value of [[], null, 'abc']) {
             const items = await catchIssues(c.run({ hosts: value }));
@@ -146,14 +146,14 @@ describe('each / eachValue', () => {
             seen.push([ctx.key, ctx.path]);
         };
 
-        await each(spy).run({
+        await arrayOf(spy).run({
             key: 'items',
             path: ['items'],
             value: ['a', 'b'],
             data: {},
             context: undefined,
         });
-        await eachValue(spy).run({
+        await recordOf(spy).run({
             key: '',
             path: [],
             value: { x: 1 },
@@ -171,8 +171,8 @@ describe('each / eachValue', () => {
     it('passes through undefined returns', async () => {
         const c = new Container();
 
-        c.mount('items', each(() => undefined));
-        c.mount('hosts', eachValue((ctx) => (ctx.value === 'up' ? 'UP' : undefined)));
+        c.mount('items', arrayOf(() => undefined));
+        c.mount('hosts', recordOf((ctx) => (ctx.value === 'up' ? 'UP' : undefined)));
 
         expect(await c.run({ items: [1, 'a'], hosts: { a: 'up', b: 'down' } }))
             .toEqual({ items: [1, 'a'], hosts: { a: 'UP', b: 'down' } });
@@ -181,8 +181,8 @@ describe('each / eachValue', () => {
     it('works under runSync and raises RunSyncViolationError for an async child', () => {
         const c = new Container();
 
-        c.mount('items', each(createChild()));
-        c.mount('hosts', eachValue(str));
+        c.mount('items', arrayOf(createChild()));
+        c.mount('hosts', recordOf(str));
 
         expect(c.runSync({ items: [{ name: 'a' }], hosts: { a: 'b' } }))
             .toEqual({ items: [{ name: 'a' }], hosts: { a: 'b' } });
@@ -193,13 +193,13 @@ describe('each / eachValue', () => {
 
         const d = new Container();
 
-        d.mount('items', each(asyncChild));
+        d.mount('items', arrayOf(asyncChild));
 
         expect(() => d.runSync({ items: [{ name: 'a' }] })).toThrow(RunSyncViolationError);
 
         const e = new Container();
 
-        e.mount('items', each(async (ctx) => ctx.value));
+        e.mount('items', arrayOf(async (ctx) => ctx.value));
 
         expect(() => e.runSync({ items: ['a'] })).toThrow(RunSyncViolationError);
     });
@@ -211,7 +211,7 @@ describe('each / eachValue', () => {
 
         const c = new Container();
 
-        c.mount('items', each((ctx) => {
+        c.mount('items', arrayOf((ctx) => {
             calls.push(ctx.value as number);
 
             if (ctx.value === 1) {
@@ -231,7 +231,7 @@ describe('each / eachValue', () => {
 
         const c = new Container();
 
-        c.mount('items', each((ctx) => {
+        c.mount('items', arrayOf((ctx) => {
             controller.abort(reason);
 
             throw reason;
@@ -241,7 +241,7 @@ describe('each / eachValue', () => {
     });
 
     it('rethrows the original ValidupError when a container element aborts the run', async () => {
-        for (const wrap of [(c: Container) => each(c), (c: Container) => compose([c])]) {
+        for (const wrap of [(c: Container) => arrayOf(c), (c: Container) => compose([c])]) {
             const controller = new AbortController();
             const saved = new ValidupError([defineIssueItem({ path: ['x'], message: 'stop' })]);
             const child = new Container();
@@ -265,7 +265,7 @@ describe('each / eachValue', () => {
     it('rejects with signal.reason when the last element aborts and returns', async () => {
         const reason = new Error('stop');
 
-        for (const factory of [each, eachValue]) {
+        for (const factory of [arrayOf, recordOf]) {
             const controller = new AbortController();
             const c = new Container();
 
@@ -275,7 +275,7 @@ describe('each / eachValue', () => {
                 return ctx.value;
             }));
 
-            const items = factory === each ? [0] : { a: 0 };
+            const items = factory === arrayOf ? [0] : { a: 0 };
 
             await expect(c.run({ items }, { signal: controller.signal })).rejects.toBe(reason);
         }
@@ -317,8 +317,8 @@ describe('each / eachValue', () => {
 
         const c = new Container();
 
-        c.mount('list', each(target));
-        c.mount('map', eachValue(target));
+        c.mount('list', arrayOf(target));
+        c.mount('map', recordOf(target));
 
         const items = await catchIssues(c.run({ list: array, map: record }));
 
@@ -332,10 +332,10 @@ describe('each / eachValue', () => {
     });
 
     it('describes as array items / additionalProperties', () => {
-        expect(each(str).describe!({})).toEqual({ type: 'array', items: { type: 'string' } });
-        expect(eachValue(str).describe!({})).toEqual({ type: 'object', additionalProperties: { type: 'string' } });
-        expect(each((c) => c.value).describe!({})).toEqual({ type: 'array', items: {} });
-        expect(each(createChild()).describe!({})).toEqual({
+        expect(arrayOf(str).describe!({})).toEqual({ type: 'array', items: { type: 'string' } });
+        expect(recordOf(str).describe!({})).toEqual({ type: 'object', additionalProperties: { type: 'string' } });
+        expect(arrayOf((c) => c.value).describe!({})).toEqual({ type: 'array', items: {} });
+        expect(arrayOf(createChild()).describe!({})).toEqual({
             type: 'array',
             items: {
                 type: 'object',
@@ -360,8 +360,8 @@ describe('each / eachValue', () => {
         });
 
         for (const [schema, prefix] of [
-            [each(tree).describe!({}), 'items_'],
-            [eachValue(tree).describe!({}), 'values_'],
+            [arrayOf(tree).describe!({}), 'items_'],
+            [recordOf(tree).describe!({}), 'values_'],
         ] as [JSONSchema, string][]) {
             expect(schema.$schema).toBeUndefined();
             expect(Object.keys(schema.$defs as object).every((name) => name.startsWith(prefix))).toBe(true);
@@ -397,24 +397,24 @@ describe('each / eachValue', () => {
     });
 
     it('omits $defs when the target has none', () => {
-        expect(each(str).describe!({})).not.toHaveProperty('$defs');
+        expect(arrayOf(str).describe!({})).not.toHaveProperty('$defs');
     });
 
     it('is always sideEffect: true, whatever the target', () => {
-        expect(each(createChild()).sideEffect).toBe(true);
-        expect(eachValue(createChild()).sideEffect).toBe(true);
-        expect(each(defineValidator({ run: (ctx) => ctx.value, sideEffect: true })).sideEffect).toBe(true);
-        expect(each(str).sideEffect).toBe(true);
-        expect(eachValue(str).sideEffect).toBe(true);
-        expect(each((ctx) => ctx.value).sideEffect).toBe(true);
+        expect(arrayOf(createChild()).sideEffect).toBe(true);
+        expect(recordOf(createChild()).sideEffect).toBe(true);
+        expect(arrayOf(defineValidator({ run: (ctx) => ctx.value, sideEffect: true })).sideEffect).toBe(true);
+        expect(arrayOf(str).sideEffect).toBe(true);
+        expect(recordOf(str).sideEffect).toBe(true);
+        expect(arrayOf((ctx) => ctx.value).sideEffect).toBe(true);
     });
 
     it('re-validates a collection mutated in place under a shared ResultCache', async () => {
         const cache = new ResultCache();
         const c = new Container();
 
-        c.mount('tags', each(str));
-        c.mount('hosts', eachValue(str));
+        c.mount('tags', arrayOf(str));
+        c.mount('hosts', recordOf(str));
 
         const data = { tags: ['a', 'b'], hosts: { x: 'y' } as Record<string, unknown> };
 
@@ -433,14 +433,14 @@ describe('each / eachValue', () => {
         expect(await c.run(data, { cache })).toEqual({ tags: ['a', 'c'], hosts: { x: 'z' } });
     });
 
-    it('eachValue rejects non-plain objects', async () => {
+    it('recordOf rejects non-plain objects', async () => {
         class Point {
             x = 'a';
         }
 
         const c = new Container();
 
-        c.mount('hosts', eachValue(str));
+        c.mount('hosts', recordOf(str));
 
         for (const value of [new Date(), new Map([['a', 'b']]), new Set(['a']), new Point()]) {
             const items = await catchIssues(c.run({ hosts: value }));
@@ -452,14 +452,14 @@ describe('each / eachValue', () => {
         }
     });
 
-    it('eachValue accepts a null-prototype record', async () => {
+    it('recordOf accepts a null-prototype record', async () => {
         const hosts = Object.create(null) as Record<string, unknown>;
 
         hosts.a = 'b';
 
         const c = new Container();
 
-        c.mount('hosts', eachValue(str));
+        c.mount('hosts', recordOf(str));
 
         expect(await c.run({ hosts })).toEqual({ hosts: { a: 'b' } });
     });
@@ -470,7 +470,7 @@ describe('each / eachValue', () => {
         sparse[0] = 'a';
         sparse[2] = 'c';
 
-        const output = await each((ctx) => (ctx.value === undefined ? 'hole' : ctx.value)).run({
+        const output = await arrayOf((ctx) => (ctx.value === undefined ? 'hole' : ctx.value)).run({
             key: 'items',
             path: ['items'],
             value: sparse,
@@ -491,7 +491,7 @@ describe('each / eachValue', () => {
 
         const c = new Container();
 
-        c.mount('items', compose([minItems1, each(createChild())]));
+        c.mount('items', compose([minItems1, arrayOf(createChild())]));
 
         expect(await c.run({ items: [{ name: 'a' }] })).toEqual({ items: [{ name: 'a' }] });
 
@@ -505,7 +505,7 @@ describe('each / eachValue', () => {
     });
 });
 
-describe('each / eachValue: target validation', () => {
+describe('arrayOf / recordOf: target validation', () => {
     it.each([
         ['undefined', undefined],
         ['null', null],
@@ -513,26 +513,26 @@ describe('each / eachValue: target validation', () => {
         ['a plain object', { name: 'x' }],
         ['a number', 1],
     ])('throws a TypeError at factory time for %s', (_, target) => {
-        expect(() => each(target as any)).toThrow(TypeError);
-        expect(() => eachValue(target as any)).toThrow(TypeError);
+        expect(() => arrayOf(target as any)).toThrow(TypeError);
+        expect(() => recordOf(target as any)).toThrow(TypeError);
     });
 
     it('accepts a function, a descriptor and a container', () => {
-        expect(() => each((ctx) => ctx.value)).not.toThrow();
-        expect(() => each(str)).not.toThrow();
-        expect(() => eachValue(new Container())).not.toThrow();
+        expect(() => arrayOf((ctx) => ctx.value)).not.toThrow();
+        expect(() => arrayOf(str)).not.toThrow();
+        expect(() => recordOf(new Container())).not.toThrow();
     });
 });
 
-describe('each / eachValue: a failure that carries no issues', () => {
+describe('arrayOf / recordOf: a failure that carries no issues', () => {
     const empty: Validator = () => {
         throw new ValidupError();
     };
 
-    it('each fails under run and runSync with one VALUE_INVALID at the element path', async () => {
+    it('arrayOf fails under run and runSync with one VALUE_INVALID at the element path', async () => {
         const c = new Container();
 
-        c.mount('items', each(empty));
+        c.mount('items', arrayOf(empty));
 
         const items = await catchIssues(c.run({ items: [1] }));
 
@@ -548,10 +548,10 @@ describe('each / eachValue: a failure that carries no issues', () => {
             .toEqual([['items', 0]]);
     });
 
-    it('eachValue fails under run and runSync with one VALUE_INVALID at the record key', async () => {
+    it('recordOf fails under run and runSync with one VALUE_INVALID at the record key', async () => {
         const c = new Container();
 
-        c.mount('hosts', eachValue(empty));
+        c.mount('hosts', recordOf(empty));
 
         const items = await catchIssues(c.run({ hosts: { a: 1 } }));
 

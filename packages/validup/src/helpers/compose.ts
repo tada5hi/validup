@@ -12,7 +12,7 @@ import { runTwinAsync, runTwinSync } from 'twinop';
 // container barrel re-exports `container/module.ts`, which imports from
 // `../helpers`.
 import { isStructuralThrow } from '../container/structural-throw';
-import { describeTarget, hoistDefs } from '../describe/helpers';
+import { createHoistScope, describeTarget, hoistDefs } from '../describe/helpers';
 import type { DescribeOptions, JSONSchema } from '../describe/types';
 import { ValidupError } from '../error';
 import type { ValidatorContext, ValidatorDescriptor } from '../validator/types';
@@ -164,7 +164,7 @@ function describeElements(
         return keyword === 'anyOf' ? { not: {} } : {};
     }
 
-    const defs: Record<string, JSONSchema> = {};
+    const scope = createHoistScope();
     const schemas: JSONSchema[] = [];
 
     for (const [index, element] of elements.entries()) {
@@ -174,13 +174,13 @@ function describeElements(
             return {};
         }
 
-        schemas.push(hoistDefs(schema, defs, `${index}_`));
+        schemas.push(hoistDefs(schema, scope, `${index}_`));
     }
 
     const output: JSONSchema = { [keyword]: schemas };
 
-    if (Object.keys(defs).length > 0) {
-        output.$defs = defs;
+    if (Object.keys(scope.defs).length > 0) {
+        output.$defs = scope.defs;
     }
 
     return output;

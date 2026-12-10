@@ -73,8 +73,8 @@ Treat the schema as a contract for well-formed clients and a source for forms, n
 | `new Container({ oneOf: true })`              | `{ type: 'object', anyOf: [...] }`, one object schema per mount, each requiring its key |
 | `mount('a', compose([x, y]))`                 | `{ allOf: [x, y] }` when every element describes itself, else `{}`                  |
 | `mount('a', composeOneOf([x, y]))`            | `{ anyOf: [x, y] }` when every element describes itself, else `{}`                  |
-| `mount('a', each(x))`                         | `{ type: 'array', items: x }` (`items: {}` when `x` cannot describe itself)          |
-| `mount('a', eachValue(x))`                    | `{ type: 'object', additionalProperties: x }` (`{}` when `x` cannot describe itself) |
+| `mount('a', arrayOf(x))`                         | `{ type: 'array', items: x }` (`items: {}` when `x` cannot describe itself)          |
+| `mount('a', recordOf(x))`                    | `{ type: 'object', additionalProperties: x }` (`{}` when `x` cannot describe itself) |
 
 Limitation: when one key has both an index mount and a property mount below it (`tags[0]` and `tags.label`), the key is described as `{ type: 'array' }` only and the property mount is left out. That schema is looser than the runtime at that key; validup does not guess a shape that fits both.
 
@@ -86,13 +86,13 @@ A nested schema that declares `$id` is a schema resource of its own: its `#` ref
 
 ### Recursive containers
 
-A container may mount itself, directly or through other containers (`each`, `eachValue`, `compose`, keyed or keyless mounts):
+A container may mount itself, directly or through other containers (`arrayOf`, `recordOf`, `compose`, keyed or keyless mounts):
 
 ```typescript
 const category = new Container();
 
 category.mount('name', isString());
-category.mount('children', each(category));
+category.mount('children', arrayOf(category));
 
 category.describe();
 // {
@@ -111,7 +111,9 @@ category.describe();
 // }
 ```
 
-A container that is reached again while it is being described becomes a `$ref`, and its schema moves into `$defs` under a generated `validup_container_<n>` name. Names are numbered from 1 in the order containers are first reached again within one `describe()` call, so the same graph always produces the same document. Nested under a parent mount, that definition is re-prefixed with the mount path like any other. A container that does not recur is described exactly as before, without the extra `$ref`.
+A container that is reached again while it is being described becomes a `$ref`, and its schema moves into `$defs` under a generated `validup_container_<n>` name. Names are numbered from 1 in the order containers are first reached again within one `describe()` call, so the same graph always produces the same document. Nested under a parent mount, that definition is re-prefixed with the mount path like any other. A container that does not recur is described exactly as before, without the extra `$ref`. Recursion is tracked per container and group: the same container described for another group is a different schema, not a cycle.
+
+A custom `describe` that describes a container itself should pass its `options` on (`describe: (options) => container.describe(options)`), as `compose`, `arrayOf` and `recordOf` do. The options carry the state of the outermost call. Fresh options start a separate document, so a cycle that runs through such a descriptor is not detected and recurses until the stack overflows.
 
 ## Groups
 

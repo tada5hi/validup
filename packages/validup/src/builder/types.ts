@@ -18,7 +18,7 @@ export type Spread<T> = { [K in keyof T]: T[K] };
 
 /**
  * Anything that can be mounted under a key on a `Builder`: a leaf validator
- * (function or descriptor, e.g. an adapter's `createValidator`, `compose`, `each`),
+ * (function or descriptor, e.g. an adapter's `createValidator`, `compose`, `arrayOf`),
  * a nested builder (auto-`.build()`-ed), or an existing `Container`.
  */
 export type MountTarget<C> = Validator<C, any> |

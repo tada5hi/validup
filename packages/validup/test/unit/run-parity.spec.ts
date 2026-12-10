@@ -11,11 +11,11 @@ import {
     Container,
     OptionalValue,
     ResultCache,
+    arrayOf,
     compose,
     composeOneOf,
     defineValidator,
-    each,
-    eachValue,
+    recordOf,
 } from '../../src';
 import type { Validator } from '../../src';
 import { expectRunFailureParity, expectRunParity } from '../helpers/parity';
@@ -559,16 +559,16 @@ describe('run/runSync parity', () => {
     });
 
     describe('collections', () => {
-        it('should agree on each / eachValue success', async () => {
+        it('should agree on arrayOf / recordOf success', async () => {
             const child = new Container();
 
             child.mount('name', stringValidatorSync);
 
             const container = new Container();
 
-            container.mount('tags', each(stringValidatorSync));
-            container.mount('items', each(child));
-            container.mount('hosts', eachValue(stringValidatorSync));
+            container.mount('tags', arrayOf(stringValidatorSync));
+            container.mount('items', arrayOf(child));
+            container.mount('hosts', recordOf(stringValidatorSync));
 
             const output = await expectRunParity(container, {
                 tags: ['a', 'b'],
@@ -583,16 +583,16 @@ describe('run/runSync parity', () => {
             });
         });
 
-        it('should agree on each / eachValue failure paths', async () => {
+        it('should agree on arrayOf / recordOf failure paths', async () => {
             const child = new Container();
 
             child.mount('name', stringValidatorSync);
 
             const container = new Container();
 
-            container.mount('tags', each(stringValidatorSync));
-            container.mount('items', each(child));
-            container.mount('hosts', eachValue(stringValidatorSync));
+            container.mount('tags', arrayOf(stringValidatorSync));
+            container.mount('items', arrayOf(child));
+            container.mount('hosts', recordOf(stringValidatorSync));
 
             const issues = await expectRunFailureParity(container, {
                 tags: ['a', 1],

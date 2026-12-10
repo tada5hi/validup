@@ -35,7 +35,7 @@ All packages publish ESM-only (`dist/index.mjs` + `dist/index.d.mts`). There is 
 | `@validup/validator-js`       | `validup ^3.0.0`, `validator ^13.0.0`           |
 | `@validup/vue`                | `validup ^3.0.0`, `vue ^3.3`                    |
 
-`Container.describe()` and the `each()` / `eachValue()` collection validators need validup 3.
+`Container.describe()` and the `arrayOf()` / `recordOf()` collection validators need validup 3.
 
 ## Verifying the install
 
