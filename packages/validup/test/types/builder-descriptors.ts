@@ -16,6 +16,7 @@ import {
     each,
     eachValue,
 } from '../../src';
+import type { ValidatorDescriptor } from '../../src';
 
 const child = new Container<{ id: string }>();
 
@@ -57,4 +58,31 @@ expectTypeOf<Targets>().toEqualTypeOf<{
     fn: string,
     optDescriptor?: string,
     optPredicate?: number,
+}>();
+
+// each / eachValue keep an element's input value when the target returns
+// `undefined`, so a target that may return `undefined` / `void` yields
+// `unknown` elements. Definite transforms and containers stay precise.
+expectTypeOf(each<unknown, undefined>(() => undefined)).toEqualTypeOf<ValidatorDescriptor<unknown, unknown[]>>();
+expectTypeOf(eachValue<unknown, undefined>(() => undefined))
+    .toEqualTypeOf<ValidatorDescriptor<unknown, Record<string, unknown>>>();
+
+const passThrough = defineSchema()
+    .mount('voids', each((c) => { String(c.value); }))
+    .mount('maybe', each((c) => (c.value ? String(c.value) : undefined)))
+    .mount('maybeValues', eachValue((c) => (c.value ? String(c.value) : undefined)))
+    .mount('strings', each((c) => String(c.value)))
+    .mount('numbers', eachValue(defineValidator({ run: (c) => Number(c.value) })))
+    .mount('children', each(child))
+    .build();
+
+type PassThrough = typeof passThrough extends Container<infer U> ? U : never;
+
+expectTypeOf<PassThrough>().toEqualTypeOf<{
+    voids: unknown[],
+    maybe: unknown[],
+    maybeValues: Record<string, unknown>,
+    strings: string[],
+    numbers: Record<string, number>,
+    children: { id: string }[],
 }>();

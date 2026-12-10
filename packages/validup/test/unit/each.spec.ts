@@ -240,6 +240,71 @@ describe('each / eachValue', () => {
         await expect(c.run({ items: [0, 1] }, { signal: controller.signal })).rejects.toBe(reason);
     });
 
+    it('rejects with signal.reason when the last element aborts and returns', async () => {
+        const reason = new Error('stop');
+
+        for (const factory of [each, eachValue]) {
+            const controller = new AbortController();
+            const c = new Container();
+
+            c.mount('items', factory((ctx) => {
+                controller.abort(reason);
+
+                return ctx.value;
+            }));
+
+            const items = factory === each ? [0] : { a: 0 };
+
+            await expect(c.run({ items }, { signal: controller.signal })).rejects.toBe(reason);
+        }
+    });
+
+    it('reports a throwing element getter at the element path and runs siblings', async () => {
+        const seen: unknown[] = [];
+        const target = (ctx: { value: unknown }) => {
+            seen.push(ctx.value);
+
+            if (ctx.value === 'bad') {
+                throw new Error('bad');
+            }
+
+            return ctx.value;
+        };
+
+        const array = ['bad', 'x', 'y'];
+
+        Object.defineProperty(array, 1, {
+            get() {
+                throw new Error('getter');
+            },
+            enumerable: true,
+        });
+
+        const record = { a: 'bad', b: 'x', c: 'y' };
+
+        Object.defineProperty(record, 'b', {
+            get() {
+                throw new Error('getter');
+            },
+            enumerable: true,
+        });
+
+        const c = new Container();
+
+        c.mount('list', each(target));
+        c.mount('map', eachValue(target));
+
+        const items = await catchIssues(c.run({ list: array, map: record }));
+
+        expect(items.map((item) => item.path)).toEqual([
+            ['list', 0],
+            ['list', 1],
+            ['map', 'a'],
+            ['map', 'b'],
+        ]);
+        expect(seen).toEqual(['bad', 'y', 'bad', 'y']);
+    });
+
     it('describes as array items / additionalProperties', () => {
         expect(each(str).describe!({})).toEqual({ type: 'array', items: { type: 'string' } });
         expect(eachValue(str).describe!({})).toEqual({ type: 'object', additionalProperties: { type: 'string' } });

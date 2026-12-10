@@ -6,11 +6,14 @@ Mount paths are static, so a collection is validated by mounting its key and val
 - `eachValue(target)` validates every value of a **record** (a plain object / record keyed by arbitrary strings).
 
 ```typescript
-each<C, Out>(target: EachTarget<C, Out>): ValidatorDescriptor<C, Out[]>;
-eachValue<C, Out>(target: EachTarget<C, Out>): ValidatorDescriptor<C, Record<string, Out>>;
+each<C, Out>(target: EachTarget<C, Out>): ValidatorDescriptor<C, EachElement<Out>[]>;
+eachValue<C, Out>(target: EachTarget<C, Out>): ValidatorDescriptor<C, Record<string, EachElement<Out>>>;
 
 type EachTarget<C, Out> = Validator<C, Out> | ValidatorDescriptor<C, Out> | IContainer<any, C>;
+// EachElement<Out> = Out, or unknown when Out can be undefined / void
 ```
+
+`EachElement<Out>` is `Out`, or `unknown` when `Out` can be `undefined` (or `void`): an element whose target returns `undefined` keeps its input value, whose type is not known at that point.
 
 The target is a bare validator function, a `ValidatorDescriptor` (anything `defineValidator` or an adapter's `createValidator` returns) or a container. Anything else throws a `TypeError` when `each` / `eachValue` is called, so a misconfigured target fails where it is built rather than on the first non-empty collection.
 

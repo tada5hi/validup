@@ -1001,11 +1001,11 @@ import { each, eachValue, type EachTarget } from 'validup';
 
 type EachTarget<C = unknown, Out = unknown> = Validator<C, Out> | ValidatorDescriptor<C, Out> | IContainer<any, C>;
 
-function each<C, Out>(target: EachTarget<C, Out>): ValidatorDescriptor<C, Out[]>;
-function eachValue<C, Out>(target: EachTarget<C, Out>): ValidatorDescriptor<C, Record<string, Out>>;
+function each<C, Out>(target: EachTarget<C, Out>): ValidatorDescriptor<C, EachElement<Out>[]>;
+function eachValue<C, Out>(target: EachTarget<C, Out>): ValidatorDescriptor<C, Record<string, EachElement<Out>>>;
 ```
 
-For a container target, `Out` is the container's `T`. See [Collections](#collections).
+For a container target, `Out` is the container's `T`. `EachElement<Out>` is `Out`, or `unknown` when `Out` can be `undefined` (or `void`): an element whose target returns `undefined` keeps its input value, whose type is not known at that point. See [Collections](#collections).
 
 ### Type Guards
 

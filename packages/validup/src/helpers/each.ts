@@ -31,9 +31,10 @@ import type { EachTarget } from './types';
  */
 type CollectionKind = {
     /**
-     * `undefined` when the value has the wrong shape.
+     * Element keys, or `undefined` when the value has the wrong shape.
+     * Values are read per element, inside that element's error boundary.
      */
-    entries: (value: unknown) => [number | string, unknown][] | undefined,
+    keys: (value: unknown) => (number | string)[] | undefined,
     message: string,
     keyword: 'items' | 'additionalProperties',
     type: 'array' | 'object',
@@ -43,11 +44,11 @@ type CollectionKind = {
 };
 
 const ARRAY: CollectionKind = {
-    // `Array.from`, not `Iterator#toArray()` (iterator helpers are missing in
-    // older browsers) and not `map` (which keeps holes, so a sparse array
-    // would yield `undefined` entries). Holes are visited as `undefined`.
-    entries: (value) => (Array.isArray(value) ?
-        Array.from(value, (element, index): [number, unknown] => [index, element]) :
+    // Every index up to `length`, holes included (visited as `undefined`).
+    // `Array.from({ length })` rather than `Array.from(value)`, which would
+    // read every element up front, outside the per-element error boundary.
+    keys: (value) => (Array.isArray(value) ?
+        Array.from({ length: value.length }, (_, index) => index) :
         undefined),
     message: 'Value must be an array.',
     keyword: 'items',
@@ -73,7 +74,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 
 const RECORD: CollectionKind = {
-    entries: (value) => (isPlainRecord(value) ? Object.entries(value) : undefined),
+    keys: (value) => (isPlainRecord(value) ? Object.keys(value) : undefined),
     message: 'Value must be an object.',
     keyword: 'additionalProperties',
     type: 'object',
@@ -81,6 +82,13 @@ const RECORD: CollectionKind = {
     elementKey: (parent, key) => (parent ? `${parent}.${String(key)}` : String(key)),
     create: () => ({}),
 };
+
+/**
+ * Output type of one element. An element whose target returns `undefined`
+ * keeps its input value, whose type is unknown here, so a target that may
+ * return `undefined` (or `void`) yields `unknown`.
+ */
+type EachElement<Out> = [undefined] extends [Out] ? unknown : Out;
 
 /**
  * Validate every element of an array with one target: a bare validator,
@@ -107,7 +115,7 @@ const RECORD: CollectionKind = {
 export function each<C = unknown, T extends Record<string, any> = Record<string, any>>(
     target: IContainer<T, C>,
 ): ValidatorDescriptor<C, T[]>;
-export function each<C = unknown, Out = unknown>(target: EachTarget<C, Out>): ValidatorDescriptor<C, Out[]>;
+export function each<C = unknown, Out = unknown>(target: EachTarget<C, Out>): ValidatorDescriptor<C, EachElement<Out>[]>;
 export function each<C = unknown>(target: EachTarget<C>): ValidatorDescriptor<C, unknown[]> {
     return buildDescriptor(target, ARRAY) as ValidatorDescriptor<C, unknown[]>;
 }
@@ -129,7 +137,7 @@ export function eachValue<C = unknown, T extends Record<string, any> = Record<st
 ): ValidatorDescriptor<C, Record<string, T>>;
 export function eachValue<C = unknown, Out = unknown>(
     target: EachTarget<C, Out>,
-): ValidatorDescriptor<C, Record<string, Out>>;
+): ValidatorDescriptor<C, Record<string, EachElement<Out>>>;
 export function eachValue<C = unknown>(target: EachTarget<C>): ValidatorDescriptor<C, Record<string, unknown>> {
     return buildDescriptor(target, RECORD) as ValidatorDescriptor<C, Record<string, unknown>>;
 }
@@ -188,9 +196,9 @@ function* eachBody<C>(
     kind: CollectionKind,
     ctx: ValidatorContext<C>,
 ): TwinBody<unknown> {
-    const entries = kind.entries(ctx.value);
+    const keys = kind.keys(ctx.value);
 
-    if (typeof entries === 'undefined') {
+    if (typeof keys === 'undefined') {
         throw new ValidupError([defineIssueItem({
             code: IssueCode.VALUE_INVALID,
             message: kind.message,
@@ -200,11 +208,14 @@ function* eachBody<C>(
 
     const issues: Issue[] = [];
     const output = kind.create() as Record<PropertyKey, unknown>;
+    const collection = ctx.value as Record<PropertyKey, unknown>;
 
-    for (const [key, element] of entries) {
+    for (const key of keys) {
         ctx.signal?.throwIfAborted();
 
         try {
+            // Read here so a throwing getter fails this element only.
+            const element = collection[key];
             const result = yield* invokeElement(target, {
                 ...ctx,
                 value: element,
@@ -224,6 +235,10 @@ function* eachBody<C>(
                 issues.push(carryContainerOrigin(issue, prefixIssuePath(issue, [key])));
             }
         }
+
+        // After the element settles too: an element that aborts and returns
+        // normally must still cancel the collection, even the last one.
+        ctx.signal?.throwIfAborted();
     }
 
     if (issues.length > 0) {
