@@ -14,6 +14,7 @@ import { op } from 'twinop';
 import { isContainer } from '../container/check';
 import { RunSyncViolationError, assertSyncOutcome } from '../container/run-sync-violation';
 import type { IContainer } from '../container/types';
+import { ValidupError } from '../error/base';
 import { isValidupError } from '../error/check';
 import { isObject } from '../utils';
 import { isValidatorDescriptor } from '../validator/check';
@@ -32,8 +33,10 @@ import type { ComposeElement } from './types';
  * Issues raised by a container element. A container's issue tree already
  * carries its own per-mount `meta.optional` tagging, so the mount that runs
  * `each` / `compose` must not deep-stamp it (the "no inheritance" rule of a
- * direct container mount). Tracked by identity, so nothing leaks into the
- * public issue shape; copies made while re-pathing carry the mark forward,
+ * direct container mount). Tracked by identity on copies made when the
+ * container throws, so nothing leaks into the public issue shape and the
+ * container's own issue objects stay unmarked; copies made while re-pathing
+ * carry the mark forward,
  * at every depth,
  * through {@link carryContainerOrigin}.
  */
@@ -41,6 +44,18 @@ const containerIssues = new WeakSet<Issue>();
 
 export function isContainerIssue(issue: Issue): boolean {
     return containerIssues.has(issue);
+}
+
+/**
+ * Copy an issue tree: a group's nested issues are copied too, so marking a
+ * copy never marks an issue someone else holds.
+ */
+function copyIssue<I extends Issue>(issue: I): I {
+    if (issue.type === 'group') {
+        return { ...issue, issues: issue.issues.map((nested) => copyIssue(nested)) };
+    }
+
+    return { ...issue };
 }
 
 /**
@@ -119,9 +134,17 @@ export function* invokeElement<C>(
             );
         } catch (e) {
             if (isValidupError(e)) {
-                for (const issue of e.issues) {
-                    containerIssues.add(issue);
-                }
+                // Mark copies, not the thrown issues: the same issue objects
+                // may be thrown again by a mount that is not a container.
+                const issues = e.issues.map((issue) => {
+                    const copy = carryContainerOrigin(issue, copyIssue(issue));
+
+                    containerIssues.add(copy);
+
+                    return copy;
+                });
+
+                throw new ValidupError(issues);
             }
 
             throw e;

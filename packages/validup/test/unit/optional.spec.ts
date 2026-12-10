@@ -1064,6 +1064,36 @@ describe('optional', () => {
             });
         });
 
+        it('should still stamp an optional validator that throws a saved error a container element threw before', async () => {
+            const saved = new ValidupError([{
+                type: 'item', 
+                path: ['x'], 
+                code: 'VALUE_INVALID', 
+                message: 'saved',
+            } as IssueItem]);
+            const custom = {
+                run: async () => {
+                    throw saved; 
+                },
+                runSync: () => {
+                    throw saved; 
+                },
+                safeRun: async () => ({ success: false, error: saved }),
+            };
+            const container = new Container();
+
+            container.mount('a', compose([custom as any]));
+            container.mount('b', { optional: true }, () => {
+                throw saved; 
+            });
+
+            const issues = await runAndCollectIssues(container, { a: {}, b: 'value' });
+            const b = flattenIssueItems(issues).find((item) => item.path[0] === 'b');
+
+            expect(b?.meta?.optional).toBe(true);
+            expect(saved.issues[0].meta?.optional).toBeUndefined();
+        });
+
         describe('throwing predicate', () => {
             // The `meta.optional` stamp re-invokes the mount's `optional`
             // predicate from inside the error path — a `catch` handler with no
