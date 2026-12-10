@@ -292,6 +292,7 @@ describe('src/container/describe', () => {
         c.mount('b', num);
         expect(c.describe()).toEqual({
             $schema: DIALECT,
+            type: 'object',
             anyOf: [
                 {
                     type: 'object',

@@ -652,7 +652,7 @@ user.describe();
 // }
 ```
 
-Mounts without `optional` are `required`, dotted paths nest, nested containers recurse, a key mounted twice becomes `allOf`, and a `oneOf` container becomes `anyOf`. A bare function (or a descriptor without `describe`) is `{}`: the schema never invents a rule. It can be stricter than the runtime (for example, `optionalValue` skips do not widen the type) and, where a rule has no JSON Schema form (an undescribed mount, a zod `.refine()`), looser: it is a contract for well-formed clients, not a replacement for `run()`. `describe({ group })` selects mounts exactly like `run({ group })`. Nested `$defs` are hoisted into the root and every `$ref` is rewritten to stay resolvable.
+Mounts without `optional` are `required`, dotted paths nest, nested containers recurse, a key mounted twice becomes `allOf`, and a `oneOf` container becomes `{ type: 'object', anyOf: [...] }`. A bare function (or a descriptor without `describe`) is `{}`: the schema never invents a rule. It can be stricter than the runtime (for example, `optionalValue` skips do not widen the type) and, where a rule has no JSON Schema form (an undescribed mount, a zod `.refine()`), looser: it is a contract for well-formed clients, not a replacement for `run()`. `describe({ group })` selects mounts exactly like `run({ group })`. Nested `$defs` are hoisted into the root and every `$ref` is rewritten to stay resolvable.
 
 See [the Describe guide](https://validup.tada5hi.net/guide/describe) for the full mapping and the list of accepted gaps.
 

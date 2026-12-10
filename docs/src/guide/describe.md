@@ -70,7 +70,7 @@ Treat the schema as a contract for well-formed clients and a source for forms, n
 | No `optional` on the mount                    | The key (and every parent segment of a dotted path) is listed in `required`         |
 | `optional: true` or a predicate               | Not required                                                                        |
 | Same key mounted more than once               | `allOf` of the schemas at that key                                                  |
-| `new Container({ oneOf: true })`              | `{ anyOf: [...] }`, one object schema per mount, each requiring its key             |
+| `new Container({ oneOf: true })`              | `{ type: 'object', anyOf: [...] }`, one object schema per mount, each requiring its key |
 | `mount('a', compose([x, y]))`                 | `{ allOf: [x, y] }` when every element describes itself, else `{}`                  |
 | `mount('a', composeOneOf([x, y]))`            | `{ anyOf: [x, y] }` when every element describes itself, else `{}`                  |
 | `mount('a', each(x))`                         | `{ type: 'array', items: x }` (`items: {}` when `x` cannot describe itself)          |

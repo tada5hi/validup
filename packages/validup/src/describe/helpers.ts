@@ -489,8 +489,8 @@ function describeMount(
 
 /**
  * The body of `Container.describe()`, given the mounts already selected by
- * the group filter. Returns the root document: `$schema`, the object (or,
- * for a `oneOf` container, `anyOf`) schema, and the shared `$defs` when any
+ * the group filter. Returns the root document: `$schema`, the object schema
+ * (for a `oneOf` container, `type: 'object'` plus `anyOf`), and the shared `$defs` when any
  * nested schema contributed some.
  */
 export function describeMounts(
@@ -506,7 +506,8 @@ export function describeMounts(
     if (oneOf && branches.length > 0) {
         // `anyOf`, not `oneOf`: the runtime passes when *any* mount passes,
         // while JSON Schema `oneOf` rejects an input matching two branches.
-        body = { anyOf: branches.map((entries) => buildObjectSchema(entries)) };
+        // The root stays `type: 'object'` like every container schema.
+        body = { type: 'object', anyOf: branches.map((entries) => buildObjectSchema(entries)) };
     } else {
         body = buildObjectSchema(branches.flat());
     }
