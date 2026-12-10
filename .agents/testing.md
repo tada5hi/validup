@@ -39,13 +39,13 @@ Run with `npm run test:coverage` inside the package. CI does **not** fail on cov
 
 ### Guard-ordering specs
 
-`Container.mount` and `Builder.mount` both classify their arguments by walking a chain of duck-typed predicates, and several of those predicates overlap on the same value. The order of the branches is therefore load-bearing, and `mount-dispatch.spec.ts` pins it:
+Every mount target is classified by the internal `toUnit` / `isMountTarget` (`container/unit/module.ts`), shared by `Container.mount`, `Builder.build`, `compose`, `arrayOf` and `recordOf`. Several duck-typed predicates overlap on the same value, so the branch order is load-bearing. `mount-dispatch.spec.ts` and `mount-target.spec.ts` pin it:
 
-- `Container.mount` — `isContainer` and `isValidator` must both precede the generic `isObject` MountOptions branch. The two `run`-bearing guards are **mutually exclusive** by construction (`isValidator` requires `typeof input.safeRun !== 'function'`), so their relative order is defence-in-depth; the spec pins that negative check directly rather than pretending an object could satisfy both.
-- A `compose` / `composeOneOf` result is a plain descriptor (`run`, no `safeRun`), so it must take the descriptor branch; the spec asserts it keeps `describe` and `sideEffect` once mounted.
-- `Builder.mount` — `isBuilder` (`build` + `mount`) and `isContainer` (`run` + `safeRun`) genuinely overlap: an object exposing all four satisfies both. `isBuilder` must win, so the child is `target.build()` rather than the target itself.
+- `toUnit` order is builder (`build` + `mount`) > container (`run` + `safeRun`) > `Validator` (`run`, no `safeRun`) > bare function. Builder and container genuinely overlap (an object with all four is both); the builder must win, so the child is `target.build()`. Container and `Validator` are mutually exclusive by construction; the spec pins that negative check directly.
+- `Container.mount` checks `isMountTarget` before the generic `isObject` MountOptions branch: every target except a bare function is an object too.
+- A `compose` / `composeOneOf` result is a plain `Validator`, so it must take the validator branch and keep `describe` and `sideEffect` once mounted.
 
-When adding a predicate to either chain, add its row here — a spec that only asserts "the happy shape works" will not catch a reorder.
+When adding a predicate to the chain, add its row here: a spec that only asserts "the happy shape works" will not catch a reorder.
 
 ### Type-level checks
 
@@ -55,21 +55,25 @@ Each package has **two** TypeScript configs: `tsconfig.build.json` (`src/**/*` o
 
 When a type-level helper is load-bearing, assert what it resolves *to*, not only what it rejects.
 
-### Sync/async parity
+### Run-mode parity
 
-`run` and `runSync` are two drivers over one shared body (`Container.runBody`), so a mount-resolution rule that holds for one must hold for the other. Assert that once via the helpers in `test/helpers/parity.ts` rather than hand-duplicating each `it()` per variant:
+`run`, `runSync` and `run({ parallel: true })` drive one shared mount step (`Container.mountStep`), so a mount-resolution rule that holds for one must hold for all three. Assert that once via the helpers in `test/helpers/parity.ts` rather than hand-duplicating each `it()` per variant:
 
 ```ts
 import { expectRunFailureParity, expectRunParity } from '../helpers/parity';
 
-// success: both variants run, outputs must be deeply equal
+// success: all three run, outputs must be deeply equal
 const output = await expectRunParity(container, input, options);
 
-// failure: both variants must fail with deeply-equal issue trees
+// the sequential chain-read (a mount reading an earlier mount's output for
+// the same key) is the one documented asymmetry: opt the parallel leg out
+await expectRunParity(container, input, options, { parallel: false });
+
+// failure: all three must fail with deeply-equal issue trees
 const issues = await expectRunFailureParity(container, input, options);
 ```
 
-Parity specs need **synchronous** validators — `runSync` rejects any thenable return. Use `stringValidatorSync` from `test/data`, not the async `stringValidator`.
+Parity specs need **synchronous** validators: `runSync` rejects any thenable return. Use `stringValidatorSync` from `test/data`, not the async `stringValidator`.
 
 ## Focused testing reference
 

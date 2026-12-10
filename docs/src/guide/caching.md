@@ -40,6 +40,22 @@ Three fields make up the snapshot:
 
 `ctx.data` is **not** part of the snapshot. A `sideEffect: false` mount declares it doesn't read sibling fields, only `value`, `context`, `group`. If your validator reads `ctx.data.password` from a `passwordConfirm` mount, mark it `sideEffect: true` (see below).
 
+## Entries are per mount and location
+
+An entry is stored per mount and per **absolute path** of the value it validated. One container instance mounted at two keys, or run once per `arrayOf` element, keeps a separate entry for every location:
+
+```typescript
+const address = new Container<{ street: string }>();
+address.mount('street', isStreet);
+
+const order = new Container();
+order.mount('billing', address);    // entry at 'billing.street'
+order.mount('shipping', address);   // entry at 'shipping.street'
+order.mount('stops', arrayOf(address)); // entries at 'stops[0].street', 'stops[1].street', ...
+```
+
+Each location therefore replays its own outcome, and a repeated sub-form or list item is a cache hit on the next run.
+
 ## Opting out: `sideEffect`
 
 A validator that depends on inputs the snapshot doesn't cover (sibling fields, network state, global mutable data) must declare itself with `sideEffect: true` so the framework re-runs it every time:
@@ -73,17 +89,22 @@ container.mount('email', createValidator(
 
 The cache is **caller-owned**. `Container` never holds onto it; each `run()` consults whatever instance you pass. Typical patterns:
 
-- **Per request**: instantiate one cache, run validation, drop it. The cache is effectively a memoization across the run tree (nested containers participate automatically).
+- **Per request**: instantiate one cache, run validation, drop it. The cache is effectively a memoization across the run tree (nested containers, and containers inside `compose` / `arrayOf` / `recordOf`, participate automatically).
 - **Per session / per form**: instantiate one cache and reuse across multiple `run()` calls. `@validup/vue` does this with one cache per composable scope, cleared on `$reset()` and on container-ref swaps.
 - **Custom storage**: implement `IResultCache` directly for LRU eviction, TTL, persistence, etc.
 
 ```typescript
-import type { IResultCache } from 'validup';
+import type { IResultCache, ResultCacheEntry } from 'validup';
 
 class LruResultCache implements IResultCache {
-    // ... your eviction logic ...
+    get(mount: object, path: string): ResultCacheEntry | undefined { /* ... */ }
+    set(mount: object, path: string, entry: ResultCacheEntry): void { /* ... */ }
+    delete(mount: object, path?: string): void { /* ... */ }
+    clear(): void { /* ... */ }
 }
 ```
+
+`mount` is an opaque object identifying the mount. `path` is the canonical absolute path of the validated value (`billing.street`, `items[2].street`, `''` for a validator at the root); treat it as an opaque key. `delete(mount)` without a path drops every entry of that mount. The framework decides hits and misses itself (snapshot equality, never storing a cancelled or structural failure), so an implementation only stores and evicts.
 
 `isResultCache(input)` is duck-typed (`get` / `set` / `delete` / `clear` are functions) so custom implementations work across package boundaries.
 
@@ -94,5 +115,5 @@ The cache is opt-in for a reason: the soundness depends on `sideEffect` declarat
 ## Cross-references
 
 - [Validator](/guide/validator): `defineValidator` and the descriptor shape.
-- [Run Modes](/guide/run-modes): every variant (`run`, `runSync`, `runParallel`, `safeRun`, `safeRunSync`) accepts `cache`.
+- [Run Modes](/guide/run-modes): every variant (`run`, `runSync`, `safeRun`, `safeRunSync`, with or without `parallel: true`) accepts `cache`.
 - [Vue Integration](/integrations/vue): the composable's automatic per-scope cache.

@@ -8,7 +8,7 @@ The `Container<T, C>` class is a registry of **mounts**. A mount pairs:
 
 - An optional `path` (a string; supports dotted and bracketed syntax).
 - An optional `MountOptions` (`group`, `optional`, `optionalValue`, `optionalInclude`).
-- Either a `ValidatorFn` function or a nested `IContainer`.
+- A target (`MountTarget`): a `ValidatorFn`, a `Validator` (from `defineValidator`, `compose`, an adapter, ...), a nested `IContainer` or a `defineSchema()` builder.
 
 ```typescript
 const c = new Container<{ name: string; tags: string[] }>();
@@ -31,6 +31,9 @@ type ValidatorContext<C = unknown> = {
     context: C;             // caller-supplied context; flows into nested containers unchanged
     signal?: AbortSignal;   // run-level cancellation signal
     sync?: boolean;         // true under runSync / safeRunSync, false otherwise
+    optionalValue?: OptionalValue | OptionalValue[]; // run-level optionalValue, when set
+    optionalAs?: unknown;   // run-level optionalAs, own property only when set
+    parallel?: boolean;     // true under run({ parallel: true })
 };
 
 type ValidatorFn<C = unknown, Out = unknown> =
@@ -74,7 +77,7 @@ Always construct issues via the factories `defineIssueItem` / `defineIssueGroup`
 |-------------------|-------------------|-----------------------------------------------------------|
 | `run(data, opts)` | `Promise<T>`      | Sequential. Throws `ValidupError` on failure.             |
 | `runSync(data, opts)` | `T`           | Synchronous. Throws if any validator returns a Promise.   |
-| `runParallel(...)` (opts.parallel: true) | `Promise<T>` | Eagerly kicks off all mounts, awaits via `Promise.allSettled`. |
+| `run(data, { parallel: true })` | `Promise<T>` | Starts every mount at once, then merges the results in registration order. |
 | `safeRun(data, opts)` | `Promise<Result<T>>` | Discriminated success/failure result.                |
 | `safeRunSync(data, opts)` | `Result<T>` | Sync version of `safeRun`.                            |
 
@@ -94,3 +97,4 @@ See [Run Modes](/guide/run-modes) for the trade-offs.
 - [Describe](/guide/describe): a JSON Schema of the container's intended input.
 - [Run Modes](/guide/run-modes): sequential, parallel, sync.
 - [Cancellation](/guide/cancellation): `AbortSignal` propagation.
+- [Migrating to 3.0](/guide/migration-3): every breaking change since 2.x, with before/after snippets.

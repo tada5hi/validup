@@ -1,6 +1,6 @@
 # Container
 
-`Container<T, C>` is the central type. It holds a list of mounts and exposes the `run` / `runSync` / `runParallel` / `safeRun` / `safeRunSync` methods, plus `describe()`, which returns a JSON Schema of the input the mounts accept (see [Describe](/guide/describe)).
+`Container<T, C>` is the central type. It holds a list of mounts and exposes the `run` / `runSync` / `safeRun` / `safeRunSync` methods (with `parallel: true` as a run option), plus `describe()`, which returns a JSON Schema of the input the mounts accept (see [Describe](/guide/describe)).
 
 ::: tip Looking for compile-time-typed schemas?
 [`defineSchema()`](/guide/builder) is an opt-in, type-accumulating wrapper around `Container` that derives `T` from the registered mounts, useful when the schema is fully static. The imperative `Container` API on this page remains the right tool when mounts depend on runtime conditions.
@@ -31,12 +31,16 @@ The second generic, `C`, is the type of `ctx.context`, the caller-supplied conte
 
 `mount` is variadic. It detects each argument by type:
 
-| Arg type        | Treated as                                           |
-|-----------------|------------------------------------------------------|
-| `string`        | mount path                                           |
-| `function`      | `ValidatorFn`                                          |
-| `IContainer`    | nested container (object with `run` and `safeRun`)   |
-| plain object    | `MountOptions`                                       |
+| Arg type        | Treated as                                                        |
+|-----------------|-------------------------------------------------------------------|
+| `string`        | mount path                                                        |
+| `function`      | `ValidatorFn`                                                     |
+| `IBuilder`      | nested container, built at mount time (object with `build` and `mount`) |
+| `IContainer`    | nested container (object with `run` and `safeRun`)                |
+| `Validator`     | validator with metadata (object with `run`, no `safeRun`)         |
+| plain object    | `MountOptions`                                                    |
+
+The four target kinds together are the exported `MountTarget<C>` type (`ValidatorFn<C> | Validator<C> | IContainer | IBuilder`). Use it, together with `MountOptions`, when you type mount arguments in your own code. A call without a recognisable target throws a `SyntaxError`.
 
 ```typescript
 container.mount('foo', isString);
@@ -44,6 +48,7 @@ container.mount('foo', { group: ['create'] }, isString);
 container.mount(other);                                  // nested container at root
 container.mount({ group: ['x'] }, other);                // (options, container)
 container.mount('user.address', address);                // nested container at sub-path
+container.mount('meta', defineSchema().mount('tag', isString)); // builder, built here
 ```
 
 Only a container can be mounted **without a key**; a validator without a path is a `SyntaxError`.
@@ -60,7 +65,13 @@ Mount paths are static and parsed by [pathtrace](https://www.npmjs.com/package/p
 
 Dot and bracket spellings of an index name the same location: `tags.0` and `tags[0]` are one mount key, so a later mount sees what an earlier one returned for either spelling, and `pathsToInclude` / `pathsToExclude` and `defaults` keys match either spelling. A segment with a leading zero is not an index: `codes.01` addresses the record key `'01'`, not index 1.
 
-Wildcard segments (`*`, `**`, `[*]`) are rejected with a `SyntaxError` when the mount is registered. To validate the elements of a collection, mount the collection key and validate its elements with `arrayOf()` (arrays) or `recordOf()` (records); see [Collections](/guide/collections).
+The path is parsed and validated once, when the mount is registered. These throw a `SyntaxError` from `mount()`:
+
+- **Wildcard segments** (`*`, `**`, `[*]`). To validate the elements of a collection, mount the collection key and validate its elements with `arrayOf()` (arrays) or `recordOf()` (records); see [Collections](/guide/collections).
+- **Unsafe segments** (`__proto__`, `constructor`, `prototype`).
+- **Empty segments** (`a..b`, a leading or a trailing dot).
+
+The mount is stored under its canonical spelling (`tags.0` becomes `tags[0]`), which is also the spelling of [flat output](#output-shape) keys.
 
 ## Mount options
 
@@ -89,7 +100,8 @@ type ContainerRunOptions<T, C> = {
     defaults?: Partial<T>;         // filled in for missing/undefined keys before return
     context?: C;                   // becomes ctx.context for every validator
     signal?: AbortSignal;          // cancellation
-    parallel?: boolean;            // switch to runParallel
+    parallel?: boolean;            // start every mount at once (see Run Modes)
+    cache?: IResultCache;          // per-mount result cache (see Caching)
     optionalValue?: OptionalValue | OptionalValue[];  // run-level fallback for MountOptions.optionalValue
     optionalAs?: unknown;                              // run-level fallback for MountOptions.optionalAs
 };
@@ -99,7 +111,7 @@ Run-time `pathsToInclude` / `pathsToExclude` take precedence over the container-
 
 ## Output shape
 
-By default `run()` returns a **nested object** built from the mount keys (so `'user.name'` writes to `output.user.name`). Pass `flat: true` to keep the dotted-key map.
+By default `run()` returns a **nested object** built from the mount keys (so `'user.name'` writes to `output.user.name`). Pass `flat: true` to keep the flat map. Its keys use the canonical path spelling, including keys contributed by nested containers: a child under a numeric key yields `items[0].name`.
 
 ```typescript
 const c = new Container<{ user: { name: string } }>();
@@ -126,7 +138,9 @@ user.mount('name', isString);
 user.mount('address', address);
 ```
 
-When the parent runs, it calls `address.run(data.address, { flat: true, path: ['address'] })` and merges the dotted-output back into the parent. Issue paths from the nested run are prefixed with the parent's mount key.
+When the parent runs, it calls `address.run(data.address, { flat: true, path: ['address'], ... })` and merges the flat output back into the parent. Issue paths from the nested run are prefixed with the parent's mount key. The child is always invoked through its public `run` / `runSync`, so a subclass that overrides them is honored.
+
+A child inherits `group`, `context`, `signal`, `cache`, `parallel`, `optionalValue` and `optionalAs` from the run, plus the `pathsToInclude` / `pathsToExclude` / `defaults` entries below its key and (for a keyed child) `pathsStrict`. A container reached through `compose`, `arrayOf` or `recordOf` inherits the same run-level settings, but not the per-key filters, `defaults` or `pathsStrict`.
 
 ## Subclassing
 

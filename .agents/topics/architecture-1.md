@@ -1,6 +1,6 @@
 # Architecture
 
-Validup's model has three nouns — **Container**, **Validator**, **Issue** — and one verb: `Container.run(data)` (with `runSync` / `runParallel` / `safeRun` / `safeRunSync` siblings). Integration packages either produce a `ValidatorFn` from a foreign validation library (`@validup/standard-schema`, `@validup/zod`, `@validup/validator-js`) or wire a `Container` into a runtime / framework (`@validup/vue`).
+Validup's model has three nouns (**Container**, **Validator**, **Issue**) and one verb: `Container.run(data)` (with `runSync` / `safeRun` / `safeRunSync` siblings and a `parallel: true` option). Integration packages either produce a `Validator` from a foreign validation library (`@validup/standard-schema`, `@validup/zod`, `@validup/validator-js`) or wire a `Container` into a runtime / framework (`@validup/vue`).
 
 There are **two ways to build a container**: the imperative `new Container<T>()` + `mount(...)` API described below, and the opt-in `defineSchema()` builder that accumulates `T` from the registered mounts (see [Builder](#builder-packagesvalidupsrcbuilder)). The builder is a type-level front-end only — it calls `Container.mount` under the hood, so every runtime behavior documented here applies to both.
 
@@ -18,7 +18,10 @@ export type ValidatorContext<C = unknown> = {
     context: C,             // caller-supplied context; flows unchanged into nested containers
     signal?: AbortSignal,   // run-level cancellation signal
     cache?: IResultCache,   // run-level result cache, for orchestrating validators (compose)
-    sync?: boolean,         // true under runSync / safeRunSync, false under run / safeRun / runParallel
+    sync?: boolean,         // true under runSync / safeRunSync, false under run / safeRun / parallel
+    optionalValue?: …,      // run-level optionalValue, when set
+    optionalAs?: unknown,   // run-level optionalAs; own property only when the run set it
+    parallel?: boolean,     // true under run({ parallel: true })
 };
 
 export type ValidatorFn<C = unknown, Out = unknown> = (ctx: ValidatorContext<C>) => Out | Promise<Out>;
@@ -41,7 +44,7 @@ export function defineValidator<C, Out>(d: Validator<C, Out>): Validator<C, Out>
 export function isValidator(input: unknown): input is Validator;
 ```
 
-`mount()` accepts either a bare `ValidatorFn<C>` or a `Validator<C>` (variadic dispatch detects the shape via `isValidator` — duck-typed on `run` function + no `safeRun`, ordered AFTER `isContainer` since a container also exposes `run`). Bare functions normalize to `{ run: fn }` internally; their `sideEffect` is `undefined`, which behaves identically to `false` (cache-eligible). Mark cross-field / async / stateful validators with `defineValidator({ sideEffect: true, run: fn })` so the framework re-runs them every time.
+`mount()` accepts any `MountTarget<C>` (`ValidatorFn | Validator | IContainer | IBuilder`, exported from `container/types.ts`); each becomes a `Unit` (see [Mount units](#mount-units-containerunit)). A bare function's `sideEffect` is `undefined`, which behaves like `false` (cache-eligible). Mark cross-field / async / stateful validators with `defineValidator({ sideEffect: true, run: fn })` so the framework re-runs them every time.
 
 Adapter factories return descriptors with the right `sideEffect` baked in:
 - **`@validup/zod`, `@validup/standard-schema`** — `createValidator(schema, { sideEffect?: boolean })`. Default `false` (cached). Set `sideEffect: true` for async refines / `superRefine` reading external state.
@@ -49,47 +52,46 @@ Adapter factories return descriptors with the right `sideEffect` baked in:
 
 ### Result cache (`packages/validup/src/cache/`)
 
-`ContainerRunOptions.cache?: IResultCache` lets the caller opt into per-mount result memoization. The cache stores the *raw* outcome of each non-side-effect validator invocation, keyed by `(mount, key)`; on a hit it replays the outcome through the surrounding run loop so issues get re-built with the current `keyParts` (the same container mounted under two different parents stays correct).
+`ContainerRunOptions.cache?: IResultCache` opts into per-mount memoization. `ResultCache` is plain storage: a two-level `Map` keyed by the internal mount record, then by the mount's canonical **absolute** path.
 
 ```ts
 export interface IResultCache {
-    get(mount: object, key: string): ResultCacheEntry | undefined;
-    set(mount: object, key: string, entry: ResultCacheEntry): void;
-    delete(mount: object, key?: string): void;
+    get(mount: object, path: string): ResultCacheEntry | undefined;
+    set(mount: object, path: string, entry: ResultCacheEntry): void;
+    delete(mount: object, path?: string): void;   // no path: every entry of the mount
     clear(): void;
 }
-
-export type ResultCacheSnapshot = { value: unknown, context: unknown, group: string | undefined };
-export type ResultCacheOutcome =
-    | { ok: true, value: unknown }
-    | { ok: false, error: unknown };
-export type ResultCacheEntry = { snapshot: ResultCacheSnapshot, outcome: ResultCacheOutcome };
-
-export class ResultCache implements IResultCache { /* Map-backed default impl */ }
-export function isResultCache(input: unknown): input is IResultCache;  // duck-typed
+// ResultCacheEntry = { snapshot: { value, context, group }, outcome: { ok: true, value } | { ok: false, error } }
 ```
 
-Hit conditions (all must hold) — checked in `Container.resolveCachedOutcome`:
+`path` is `segmentsToPath(plan.pathAbsolute)` (`items[2].street`, `''` at the root), so one container instance mounted at two keys, or run once per `arrayOf` element, keeps one entry per location. `isResultCache` is duck-typed.
 
-1. `options.cache` is set.
-2. `item.type === 'validator'` (container mounts never cache at the parent level — the cache threads into the child's own `run()` call, where the child's validator mounts handle their own slots).
-3. `item.sideEffect !== true`.
-4. `cache.get(mount, key)` returns an entry.
-5. `Object.is` matches **all three** of `snapshot.value`, `snapshot.context`, `snapshot.group` against the current invocation.
+The whole policy is the barrel-excluded twin generator `memo(options, body)` (`cache/memo.ts`), which `mountStep` wraps around a validator unit's `invoke`:
 
-Write conditions (`Container.writeCachedOutcome`) — same gating PLUS `!options.signal?.aborted` (don't poison the cache with cancellation errors). `RunSyncViolationError`s are also filtered at the call site in `runSync` — they're structural, not validation outcomes.
+- **Bypass** without a cache or for an ineligible mount. Eligible means `unit.kind === 'validator' && unit.sideEffect !== true`; a container mount is never cached at the parent level, the cache threads into the child's own run instead.
+- **Hit** when the entry's `value`, `context` and `group` all match by `Object.is`. A success outcome is returned; a failure outcome is re-thrown, so `collectExecutionFailure` rebuilds the issues with the current run's path and optional context.
+- **Write** after the body settles, unless the signal is aborted. A failure is not written when `isStructuralThrow(e, signal)` holds.
 
-Storing the *raw outcome* (validator return value OR thrown error) rather than the post-processed `Issue[]` lets the run loop rebuild issues with current `keyParts` on every replay, so a cached child container reused under a different parent path emits correct absolute paths. Replay flow:
-- Cache miss → run validator → write `{ ok: true | false, value | error }` → fall through to normal output / issue path.
-- Cache hit, `ok: true` → `output[key] = outcome.value`.
-- Cache hit, `ok: false` → `throw outcome.error` so the outer `collectExecutionFailure` rebuilds issues with the current run's path / optional context.
+Storing the raw outcome rather than `Issue[]` is what keeps replays correctly attributed. Being a twin body, `memo` is the one cache site for `run`, `runSync` and parallel; `memo.spec.ts` tests it directly. `@validup/vue` creates one `ResultCache` per composable scope (cleared on `$reset()` and on container-ref swaps).
 
-The cache is threaded through nested container `.run()` calls so a single `ResultCache` instance covers an entire container tree. `@validup/vue` creates one per composable scope (cleared on `$reset()` and on container-ref swaps).
+### Mount units (`container/unit/`)
 
-### Run-variant integration
+`toUnit(target, label)` turns every mount target into a `Unit`. `Container.mount`, `compose`, `arrayOf` / `recordOf` call it (`Builder.build` reaches it through `Container.mount`), and `describe` reads `unit.describe`. Order: builder-like (`build` + `mount`; built immediately) > `isContainer` > `isValidator` > function; anything else is a `TypeError` naming `label`. `isMountTarget` is the matching predicate.
 
-- **`run` / `runSync`** — one code path (the shared twin body): synchronous cache check before the validator effect; on miss, an inner `try`/`catch` around the `yield*` writes the outcome (success or failure) before re-raising into the outer catch. `RunSyncViolationError`s are carved out of the failure write (never cached — structural).
-- **`runParallel`** — cache check happens before each per-mount promise is created. On hit the slot is materialized as `Promise.resolve(value)` / `Promise.reject(error)` so the existing `Promise.allSettled` merge loop handles cached and fresh outcomes identically. Cache writes happen inside the async wrapper that runs the validator, so the entry is persisted before the promise settles.
+```ts
+type Unit<C> = {
+    kind: 'container' | 'validator',
+    sideEffect: boolean | undefined,                     // always true for a container
+    describe(options): JSONSchema | undefined,
+    invoke(ctx, options, location): TwinBody<unknown>,   // yields one op
+};
+```
+
+- A **container** unit passes `isObject(ctx.value) ? ctx.value : {}` and `options` to the container's **public** `run` / `runSync`, so a subclass override applies; a missing `runSync` is a `RunSyncViolationError` naming `location`.
+- A **validator** unit calls the function (or the `Validator`'s `run`) with `ctx`. Its sync side goes through `assertSyncOutcome`, which owns a thenable's rejection before throwing `RunSyncViolationError`, because nothing else will await it (`run-sync.spec.ts` → "should not leak an unhandled rejection from a rejected thenable").
+- **`inheritRunOptions(source, path)`** is the single source of what any nested container inherits: `path`, `group`, `context`, `signal`, `cache`, plus `parallel`, `optionalValue` and `optionalAs` (by presence) when set. `source` is the run options or a `ValidatorContext`, which is why the context carries those three. `Container.buildChildRunOptions` adds what only a direct mount gets: `flat: true`, the stripped filters, `defaults` below the key and, for a keyed child, `pathsStrict`.
+
+The internal mount record is `Mount<C> = { unit, options, path, segments }` (`unit/types.ts`); `Container.items` is private.
 
 ## Container
 
@@ -108,41 +110,33 @@ const outSync  = container.runSync(data);            // T — throws if any vali
 const resSync  = container.safeRunSync(data);        // Result<T>
 ```
 
-**Input type — `Partial<T>`.** `run` / `safeRun` / `runSync` / `safeRunSync` all take `input?: ContainerInput<T>` where `ContainerInput<T> = Partial<T>` (exported alongside the other public types). This reflects the runtime contract — unmounted keys are pass-through, so a form narrower than the validator entity is fine — and matches what `@validup/vue`'s `StateInput<T>` already lets through. Callers handing in a full `T` still satisfy `Partial<T>` (it's the wider type), so no migration on existing code paths. Internal recursion through nested containers also targets `Partial<T>`, which composes cleanly because nested `T` is `any` at the parent-loop call site (`item.data: IContainer<any, any>`).
+**Input type: `Partial<T>`.** `run` / `safeRun` / `runSync` / `safeRunSync` all take `input?: ContainerInput<T>` where `ContainerInput<T> = Partial<T>` (exported alongside the other public types). This reflects the runtime contract: unmounted keys are pass-through, so a form narrower than the validator entity is fine, and it matches what `@validup/vue`'s `StateInput<T>` already lets through. Callers handing in a full `T` still satisfy `Partial<T>` (it's the wider type), so no migration on existing code paths. Internal recursion through nested containers also targets `Partial<T>`, which composes cleanly because nested `T` is `any` at the parent-loop call site (a container unit holds an `IContainer<any, any>`).
 
 `ContainerRunOptions.defaults` is similarly partial-by-key (`{ [Key in Path<T>]?: any }`) — supply only the paths you want to backfill instead of having to enumerate every `Path<T>`.
 
-### Mount semantics (`module.ts:62`)
+### Mount semantics
 
-`mount(...args)` is variadic. It detects each arg by type:
+`mount(...args)` takes one to three arguments: a `string` is the path, `isMountTarget(arg)` marks the target, any other object is `MountOptions`. The target check comes **before** the options branch, since every target but a function is an object. Duplicates, a missing target or more than three arguments throw a `SyntaxError`. Only a container or builder may be keyless.
 
-| Arg type                                          | Treated as                    |
-|---------------------------------------------------|-------------------------------|
-| `string`                                          | path                          |
-| `function`                                        | `ValidatorFn`                   |
-| `IContainer`                                      | nested container (via `isContainer`: object with `run` and `safeRun`) |
-| `Validator` (object with `run` fn, no `safeRun`) | validator + metadata (see [Validator descriptor](#validator-descriptor-packagesvalidupsrcvalidator)) |
-| plain object                                      | `MountOptions`                |
-
-Only a container can be mounted **without a key** — a validator without a path is a `SyntaxError`. Descriptor detection runs AFTER `isContainer` to disambiguate the two `run`-bearing object shapes.
+The path goes through `compilePath` (`helpers/path-key.ts`) once. Wildcard (`*`, `**`, `[*]`), unsafe (`__proto__`, `constructor`, `prototype`) and empty segments throw a `SyntaxError`. The stored key is the canonical `segmentsToPath` spelling: `foo.1` and `foo[1]` become `foo[1]`; `codes.01` stays dotted, since `codes[01]` re-parses as index 1. Output keys, cache paths, issue paths, filters and `describe` all use that spelling.
 
 ### `run()` flow
 
-**Strict pre-flight** — before the loop, when `pathsStrict` resolves truthy (`options.pathsStrict ?? this.options.pathsStrict`, run-level wins), `assertPathsStrict` verifies every resolved `pathsToInclude` / `pathsToExclude` entry is satisfied by *this* container (exact mount-key match, or prefix descent into a container mount — same rules as `resolvePathFilter`). Unmatched entries throw an **exported, structural** `PathsStrictViolationError` (guard `isPathsStrictViolation`) listing the absolute paths. Runs once at the top of `run` (covering the delegated `runParallel`) and `runSync`; the flag threads into **keyed** child `run()` calls beside the stripped filters so nested containers self-check their remainder. Keyless container mounts are a strict blind spot — the parent defers (can't tell a keyless-owned path from a stale one without recursing) and does NOT forward the flag into keyless children (it would false-positive on the parent's own sibling paths). Group filtering is orthogonal (a group-inactive mount still "exists"). Like `RunSyncViolationError`, it's carved out of `collectExecutionFailure` (a nested violation bubbling through the parent's per-mount catch rethrows verbatim) and re-thrown by `wrapSafeRunError` (not folded into a `Result.failure`) — both via the shared `isStructuralThrow` predicate, whose legs and known gaps are documented under [The structural carve-out](#the-structural-carve-out-isstructuralthrow).
+**Strict pre-flight.** Before the loop, when `pathsStrict` resolves truthy (`options.pathsStrict ?? this.options.pathsStrict`, run-level wins), `assertPathsStrict` verifies every resolved `pathsToInclude` / `pathsToExclude` entry is satisfied by *this* container (exact mount-key match, or prefix descent into a container mount, the same rules as `resolvePathFilter`). Unmatched entries throw an **exported, structural** `PathsStrictViolationError` (guard `isPathsStrictViolation`) listing the absolute paths. Runs once per run in `resolveRunScope`, before any mount; the flag threads into **keyed** child `run()` calls beside the stripped filters so nested containers self-check their remainder. Keyless container mounts are a strict blind spot: the parent defers (can't tell a keyless-owned path from a stale one without recursing) and does NOT forward the flag into keyless children (it would false-positive on the parent's own sibling paths). Group filtering is orthogonal (a group-inactive mount still "exists"). Like `RunSyncViolationError`, it's carved out of `collectExecutionFailure` (a nested violation bubbling through the parent's per-mount catch rethrows verbatim) and re-thrown by `wrapSafeRunError` (not folded into a `Result.failure`), both via the shared `isStructuralThrow` predicate, whose legs and known gaps are documented under [The structural carve-out](#the-structural-carve-out-isstructuralthrow).
 
 For each mounted item, in registration order:
 
 0. **Pre-mount abort check** — `options.signal?.throwIfAborted()` runs before each item so a cancelled run short-circuits without entering the per-mount try/catch.
 1. **Group filter** — `isItemGroupIncluded(item, options.group)`. `'*'` always passes; otherwise the item's `group` (string or string[]) must include the active group, or the item must declare no group.
-2. **Mount key**: the static key `[item.path ?? '']` (`''` for a keyless container, meaning "operate on the whole input"). `mount()` rejects wildcard segments (`*`, `**`, `[*]`) with a `SyntaxError`, so a mount always names exactly one key; collections are mounted at their own key and validated with `arrayOf()` / `recordOf()`. `mount()` stores the canonical spelling (`segmentsToPath` in `helpers/path-key.ts`: `foo.1` and `foo[1]` become `foo[1]`; `codes.01` stays dotted, since `codes[01]` re-parses as index 1). Filters match segment by segment (`matchPathKey`), so either spelling works.
-3. **Include/exclude filter** — `pathsToInclude` / `pathsToExclude` (run-time options take precedence over container-level options) via `helpers/path-filter.ts:resolvePathFilter`.
+2. **Mount key**: `item.path` (`''` for a keyless container: "operate on the whole input"). Filters match segment by segment (`matchPathKey`), so either spelling works.
+3. **Include/exclude filter**: `pathsToInclude` / `pathsToExclude` (run-time options take precedence over container-level options) via `helpers/path-filter.ts:resolvePathFilter`.
 
-   Steps 2–4 form the **pre-dispatch region**, and they touch the caller's input, so all of them can throw on an object that is merely lazy (an ORM entity with a deferred relation, a computed getter, a reactive proxy). Each is inside per-mount error capture: a throw there is attributed to its mount via `describeKey` and folded like a validator failure. Letting one escape discards every issue the earlier mounts collected and replaces the tree with one path-less item — a plausible-looking wrong answer, and under `parallel: true` an unhandled rejection on top. Covered in `test/unit/pre-dispatch-throw.spec.ts` across all three run modes.
+   The value read and steps 3 and 4 form the **pre-dispatch region**. It touches the caller's input, so it can throw on an object that is merely lazy (an ORM entity with a deferred relation, a computed getter, a reactive proxy). It sits inside `mountStep`'s `try`, so such a throw becomes a `fail` outcome attributed to its mount. Letting one escape would discard every issue the earlier mounts collected. Covered in `test/unit/pre-dispatch-throw.spec.ts` across all three run modes.
 4. **Optional short-circuit** — `item.options.optional` is either a boolean (paired with `optionalValue`) or a predicate `(value) => boolean`; predicate wins when present. If optional: write `optionalAs` to output when the option is present on the mount (canonical normalization, presence-not-value), else copy through when `optionalInclude` is set, else omit the key.
 5. **Dispatch**:
-   - `validator` → `await item.data(ctx)` (or `item.data(ctx)` in `runSync`, which throws if the result is thenable). Writes `output[key]`.
-   - `container` → `await item.data.run(value, { group, flat: true, path, pathsToInclude, pathsToExclude, defaults: resolveDefaults(...), context, signal, parallel })`. `runSync` calls `item.data.runSync(...)` (throws `RunSyncViolationError` if the child doesn't implement it). Nested results are merged by `mergePaths(key, childKey)` so dotted paths flatten correctly.
-6. **Error capture** (`recordMountError`) — throws that `isStructuralThrow(error, signal)` accepts rethrow verbatim, carved out of the issue-folding path (see [The structural carve-out](#the-structural-carve-out-isstructuralthrow)). Otherwise: `ValidupError` issues are re-pathed (parent key prepended); other `Error`s become a single `IssueItem`. Multiple child issues at one path get wrapped in an `IssueGroup` whose `data: { name }` lets consumers re-render the message with `formatIssue`.
+   - validator unit: `memo(...)` around `unit.invoke(ctx, {}, location)`; the outcome writes `[key, result]`.
+   - container unit: `unit.invoke(ctx, buildChildRunOptions(...), location)`; each flat child key is joined with `joinPathKey(key, childKey)`, canonically (`items` + `[0].name` is `items[0].name`).
+6. **Fold** (`foldOutcome` → `collectExecutionFailure`): throws that `isStructuralThrow(error, signal)` accepts rethrow verbatim (see [The structural carve-out](#the-structural-carve-out-isstructuralthrow)). Otherwise `ValidupError` issues are re-pathed (parent key prepended); other `Error`s become a single `IssueItem`. Multiple child issues at one path get wrapped in an `IssueGroup` whose `data: { name }` lets consumers re-render the message with `formatIssue`.
 7. **Aggregate** (`finalizeOutput`):
    - `oneOf` containers throw only when **every** branch failed (`errorCount === itemCount`), wrapping all issues in a single `IssueGroup` with `code: ONE_OF_FAILED`.
    - Non-`oneOf` containers throw a `ValidupError` with all collected issues if any failed.
@@ -151,40 +145,26 @@ For each mounted item, in registration order:
 
 ### Execution variants
 
-- **`run`** (default) — sequential `await` per mount. `runTwinAsync(this.runBody(...))`.
-- **`runSync`** — the *same* loop without `await`: `runTwinSync(this.runBody(...))`. Validator return values must not be thenable; nested containers must implement `runSync`. Violations throw `RunSyncViolationError` (duck-type guard: `isRunSyncViolation`) and are *not* folded into the issue list.
-- **`runParallel`** (selected via `ContainerRunOptions.parallel: true`) — eagerly kicks off every mount's promise, then awaits them with `Promise.allSettled`. Issues are merged in mount-registration order regardless of which validator rejects first. Trade-off: parallel mode reads `value` from the input `data` only, skipping the sequential mode's `hasOwnProperty(output, key)` chain-read for sanitize-then-validate patterns.
+- **`run`**: `runTwinAsync(this.runBody(data, options, false))`.
+- **`runSync`**: `runTwinSync(this.runBody(data, options, true))`. Validator returns must not be thenable and nested containers must implement `runSync`; violations throw `RunSyncViolationError` (guard `isRunSyncViolation`) and are never folded into issues.
+- **`run({ parallel: true })`**: the private `runParallel` starts `runTwinAsync(this.mountStep(...))` for every group-included mount, awaits them all, then folds in registration order.
 
-#### The sync/async twin body (`runBody`)
+#### The sync/async twin body (`mountStep`)
 
-`run` and `runSync` are **not two loops** — they are two drivers over one private generator, `Container.runBody`, using the twin protocol from the [`twinop`](https://github.com/tada5hi/twinop) package. `twinop`'s `TwinOp.async` is `() => T | Promise<T>`, so a `ValidatorFn` that is free to be synchronous needs no `Promise.resolve()` wrap.
+All three drivers share one private generator, `Container.mountStep(item, data, output, options, scope, sync)`, written in the twin protocol of [`twinop`](https://github.com/tada5hi/twinop): a body yields `op(asyncThunk, syncThunk)` pairs and `runTwinAsync` / `runTwinSync` execute the matching side. Effect errors re-enter through `Generator.throw`, so a `try`/`catch` around a `yield*` behaves identically in both. `TwinOp.async` is `() => T | Promise<T>`, so a synchronous `ValidatorFn` needs no wrap.
 
-A twin body yields **effect pairs** — `yield* op(asyncThunk, syncThunk)` — and `runTwinAsync` / `runTwinSync` execute the side they stand for. Effect errors are re-entered via `Generator.throw`, so a `try`/`catch` wrapping a `yield*` site behaves identically in both variants; that is what lets the cache-write and `collectExecutionFailure` blocks exist once. Bodies compose via `yield*` delegation.
+`mountStep` resolves, gates and runs one mount and **never throws**: it returns a `MountOutcome` (`filtered`, `ok` with output entries, or `fail` with the error, the value and its attribution). Its effects are the unit's `invoke` and, for a validator, the `memo` around it. `output` is the sequential accumulator, consulted first so a mount sees an earlier mount's result for the same key (the chain-read). The parallel driver passes `undefined` and reads `data` only: the one documented asymmetry between the modes.
 
-`runBody` yields exactly **two** effects — the loop's only impure edges:
+- `runBody(data, options, sync)` loops the mounts: abort probe, group filter, `yield* mountStep`, `foldOutcome`.
+- `runParallel` schedules every step first, then awaits, probes the signal and folds. `ownRejection` attaches a no-op `.catch` to each scheduled promise and returns the original: a step never rejects by design, but an unexpected rejection in the scheduling window would otherwise be unowned, and Node's default `--unhandled-rejections=throw` ends the process.
 
-| Effect | async thunk | sync thunk |
-|---|---|---|
-| nested container | `child.run(input, childOptions)` | `child.runSync(...)`, throwing `RunSyncViolationError` when the method is absent |
-| validator | `validator(ctx)` | `validator(ctx)`, throwing `RunSyncViolationError` when the return value is thenable (`isThenable`) |
+`foldOutcome(state, outcome, item, index, options)` is the single fold: write the output entries, or `collectExecutionFailure` plus `wrapBranchForOneOf`. Both drivers call it in registration order, so output keys, issue order and `oneOf` branch indices agree. `resolveRunScope` (filters, `pathsStrict`, the strict pre-flight) runs before the first mount, `finalizeOutput` after the last.
 
-`runBody(data, options, sync)` takes the driver as a third argument and stamps it on `ValidatorContext.sync`; `runParallel` passes `false`. It is deliberately **not** a run option and not part of `buildChildRunOptions`: a nested container inherits it because the sync thunk enters the child through `child.runSync`, which passes `true` again, and `compose` enters a container element through `runSync` when `ctx.sync` is set. Adapters use it to pick a library's sync entry point (`@validup/zod`: `safeParse` vs. `safeParseAsync`).
+Per-mount helpers called by `mountStep`: `prepareMountKey` (segments, relative and absolute path, filter verdict; it does not read `value`), `resolveOptionalDirective`, `buildValidatorContext`, `buildChildRunOptions`.
 
-Both structural probes therefore live *inside the sync thunk*, where they belong — the async side cannot produce them. Everything else (abort checks, group filter, path filter, optional resolution, cache gating, issue collection, `oneOf` branch wrapping, `finalizeOutput`) exists exactly once.
+`sync` reaches validators as `ValidatorContext.sync`. It is not a run option and `inheritRunOptions` does not forward it: a nested container sees it because the sync side enters it through `runSync`. Adapters use it to pick a library's sync entry point (`@validup/zod`: `safeParse` vs. `safeParseAsync`).
 
-**`runParallel` deliberately does NOT share the body.** A generator is sequential by construction; expressing "launch every mount, then settle" through it would mean yielding batches *and* giving up the chain-read that distinguishes sequential mode. Instead it shares every per-key helper:
-
-| Helper | Answers |
-|---|---|
-| `prepareMountKey(item, key, options, pathsToInclude, pathsToExclude)` | `keyParts` / `pathRelative` / `pathAbsolute` / include-exclude verdict (`MountKeyPlan`) |
-| `resolveOptionalDirective(item, value, options)` | skip or proceed, and what a skipped key writes (`OptionalDirective`) |
-| `buildChildRunOptions(options, key, plan, pathsStrict, parallel?)` | the child-container forward bag — one source of truth for what a nested container inherits |
-| `buildValidatorContext(key, plan, value, data, options, sync)` | the `ValidatorContext` handed to a validator |
-| `resolveCachedOutcome` / `writeCachedOutcome` | cache gating (see [Result cache](#result-cache-packagesvalidupsrccache)) |
-
-`prepareMountKey` deliberately does **not** read the mount's input `value` — the sequential-vs-parallel value-source asymmetry is a documented behavioural difference, so it stays in the caller and the helper stays pure.
-
-All variants additionally share `resolveContainerFilters` / `resolvePathsStrict` / `assertPathsStrict` / `collectExecutionFailure` / `wrapBranchForOneOf` / `finalizeOutput` / `wrapSafeRunError`, so issue handling and cache consultation stay consistent.
+**When adding a run or mount option**, thread it through `mountStep` or the helpers it calls, plus `inheritRunOptions` when every nested container inherits it, or `buildChildRunOptions` when only a direct child does. No driver needs its own edit; add a case to `run-parity.spec.ts`.
 
 #### The structural carve-out (`isStructuralThrow`)
 
@@ -202,9 +182,7 @@ Deliberately a plain `boolean`, **not** a type predicate — the abort leg is `t
 
 Consulted at the two sites that fold a throw into issues — `collectExecutionFailure` and `wrapSafeRunError` — where all three legs execute the identical `throw`, so leg order is documentation, not semantics.
 
-**The two cache-write sites also use it** — `runBody`'s validator cache-write catch and `runParallel`'s. They previously did not, and diverged: the twin body filtered `isRunSyncViolation` only, `runParallel` filtered nothing inline (both leant on `writeCachedOutcome`'s own `signal?.aborted` gate for the abort leg). A `PathsStrictViolationError` raised by a validator driving its own strict child container was therefore cached and replayed on a later hit, and the two run modes disagreed about it — which matters because a single `ResultCache` is routinely shared across modes (`@validup/vue` holds one per composable scope). Covered by `cache.spec.ts` → "does not cache a PathsStrictViolationError raised by a validator" and "does not cache a structural violation raised by a validator" (the `parallel: true` twin).
-
-These two differ from the fold sites in *how* they use the predicate: they **suppress a side effect** rather than decide a throw (the rethrow sits unconditionally outside the guard). That is why the predicate must stay a plain boolean rather than becoming a throw-helper.
+**`memo` also uses it**, but to suppress a side effect rather than decide a throw: a structural failure is never written to the cache, and the rethrow sits outside the guard. That is why the predicate must stay a plain boolean rather than becoming a throw-helper. Covered by `cache.spec.ts` (including a `parallel: true` case) and `memo.spec.ts`.
 
 **`helpers/compose.ts`'s two fold sites now use it too**, closing the last gap. They had diverged the same way the cache-write pair had:
 
@@ -218,14 +196,6 @@ The `bail: true` default already re-threw the first failure verbatim, so only th
 `compose.ts` reaches the predicate through the **leaf** module (`../container/structural-throw`), not the `../container` barrel — the same cycle discipline its `isContainer` import already follows.
 
 With this, every fold site in the codebase consults one predicate. There are no known under-guarded sites left.
-
-**When adding a run or mount option**, thread it through the twin body plus (if a child inherits it) `buildChildRunOptions` — two edits, not six. `runParallel` picks up anything the shared helpers resolve for free; only genuinely scheduling-specific behaviour needs a second touch there.
-
-One behaviour was unified in passing: the "don't cache a `RunSyncViolationError`" guard was previously `runSync`-only and now applies to **both twin drivers** (`run` and `runSync` — one body, one site). It is unreachable on the async side except for the pathological case of a validator letting a `RunSyncViolationError` escape — which `collectExecutionFailure` already rethrows structurally, so not caching it is the consistent reading. It has since been widened to the full `isStructuralThrow` predicate and mirrored into `runParallel` — see [The structural carve-out](#the-structural-carve-out-isstructuralthrow).
-
-**`runParallel` owns every rejection it schedules.** Mount promises are created eagerly and `Promise.allSettled` is only attached after the whole scheduling loop, so any rejection settling in that window — or any throw that escapes the loop before `allSettled` is reached at all — would be unowned, and Node's default `--unhandled-rejections=throw` (this package requires Node >= 24) terminates the process. `Container.ownRejection` attaches a no-op `.catch` at creation and returns the **original** promise, so `allSettled` still observes the real settlement. Every scheduled promise goes through it, including the `Promise.reject(e)` for materializing a pre-dispatch failure as a task. Covered in `parallel.spec.ts` → "should not leak an unhandled rejection when a pre-dispatch read throws".
-
-The twin body's sync thunk follows the same rule: when a validator returns a thenable under `runSync`, it attaches a no-op rejection handler before throwing `RunSyncViolationError`, because nothing else will ever await that promise. Without it, an async validator that rejects (or a `compose` whose element fails) would crash the process after `runSync` has already returned control to the caller. Covered in `run-sync.spec.ts` → "should not leak an unhandled rejection from a rejected thenable".
 
 ### Optional values (`helpers/optional-value.ts`)
 
@@ -250,15 +220,15 @@ Three core layers can supply the definition. **Precedence (highest → lowest):*
 3. `ContainerOptions.optionalValue` / `ContainerOptions.optionalAs` (container-wide, set on `new Container(...)`)
 4. Core default (`'undefined'` for `optionalValue`; no `optionalAs`)
 
-Resolution in `Container.run` / `runParallel` / `runSync` is `item.options.optionalValue ?? options.optionalValue ?? this.options.optionalValue` for the gate, and the same fallback chain via `hasOwnProperty` for `optionalAs` (presence — not value — activates the directive, so `{ optionalAs: undefined }` at any layer is a deliberate "emit `undefined`" directive). `optionalAs` and `optionalValue` are forwarded into nested container `run()` calls so the entire sub-tree shares the same defaults unless a child mount overrides. The forward uses `hasOwnProperty` for `optionalAs` so the child sees the layer's intent (emit-undefined vs. not-set) verbatim.
+Resolution in `resolveOptionalDirective` is `item.options.optionalValue ?? options.optionalValue ?? this.options.optionalValue` for the gate, and the same fallback chain via `hasOwnProperty` for `optionalAs` (presence, not value, activates the directive, so `{ optionalAs: undefined }` at any layer is a deliberate "emit `undefined`" directive). `optionalAs` and `optionalValue` are forwarded into every nested container's run through `inheritRunOptions` (direct children and containers inside `compose` / `arrayOf` / `recordOf` alike), so the entire sub-tree shares the same defaults unless a child mount overrides. Required mounts stay required: `optionalValue` only defines what is empty for `optional: true` mounts. The forward uses `hasOwnProperty` for `optionalAs` so the child sees the layer's intent (emit-undefined vs. not-set) verbatim.
 
 `@validup/vue` adds two additional layers ABOVE the core run-level: `ComposableOptions` (per `useValidup`) and install options (`app.use(createValidup({ optionalValue, optionalAs }))`). The composable resolves `composable ?? install` for both fields and threads the result into `ContainerRunOptions` on every `safeRun` / `$validate()`. No hard-coded form-friendly default — apps that want the empty-string-skip idiom opt in explicitly via install. Per-mount `optionalValue` / `optionalAs` still wins. Use `optional: (value) => boolean` for cases the atom vocabulary can't express.
 
-The matcher lives in `isOptionalValue(value, input)` (`helpers/optional-value.ts`) — single helper, switch over atom kind, array form delegates to a loop over the same matcher. The three `Container` run-loops (`run` / `runParallel` / `runSync`) all consult it the same way; nothing else in the code knows about individual atoms.
+The matcher lives in `isOptionalValue(value, input)` (`helpers/optional-value.ts`): a single helper, switch over atom kind, array form delegates to a loop over the same matcher. `resolveOptionalDirective`, called from `mountStep`, is its only consumer in `Container`; nothing else in the code knows about individual atoms.
 
 ### Validator composition (`helpers/compose.ts`)
 
-`compose(elements, options?)` returns a `Validator<C>` built from many elements (`ComposeElement<C> = ValidatorFn<C> | Validator<C> | IContainer<any, any>`). Each strategy body is a twin generator dispatching elements through `invokeElement`; see [Architecture topic 2 → compose](architecture-2.md#compose-as-a-twin-descriptor) for dispatch, `ctx.sync`, `describe` and `sideEffect`.
+`compose(elements, options?)` returns a `Validator<C>` built from many elements (`ComposeElement<C> = MountTarget<C>`, normalised by `toUnit`). Each strategy body is a twin generator dispatching elements through `invokeElement`; see [Architecture topic 2 → compose](architecture-2.md#compose-as-a-twin-descriptor) for dispatch, `ctx.sync`, `describe` and `sideEffect`.
 
 The strategy is picked via `options.oneOf`, discriminated at the type level so the (`bail` × `oneOf`) combinations that don't make sense are rejected by the compiler:
 
@@ -275,7 +245,7 @@ type ComposeOptions =
 
 Symmetric with `Container.options.oneOf`, just at the validator level — both share the `IssueCode.ONE_OF_FAILED` group shape so consumers / i18n catalogs only need one branch. Allowing `IContainer` as a compose element completes the symmetry: mount-level oneOf works at the container boundary; compose-level oneOf works wherever a `ValidatorFn` is expected, including with nested containers as branches.
 
-**Cycle note.** `helpers/compose.ts` and `helpers/invoke.ts` import `container/check`, `container/types`, `container/structural-throw` and `container/run-sync-violation` directly, not through the `../container` barrel, because the barrel re-exports `container/module.ts` which itself imports from `../helpers`. Hitting the leaf modules avoids the barrel-level cycle.
+**Cycle note.** `helpers/compose.ts`, `helpers/invoke.ts` and `helpers/collection/body.ts` import `container/unit`, `container/structural-throw` and `container/types` directly, not through the `../container` barrel, because the barrel re-exports `container/module.ts` which itself imports from `../helpers`. Hitting the leaf modules avoids the barrel-level cycle.
 
 **Shared primitives.** Two small helpers carved out of the overlap between compose's catch sites and `Container.finalizeOutput`:
 
@@ -303,9 +273,9 @@ These branches are **not** defensive-only, but the set of throws reaching them i
 
 What still reaches `wrapSafeRunError` is a throw with no mount to attribute it to: `finalizeOutput`'s defaults fill / nested-output expansion. The strict pre-flight compares static keys without reading input, and its `PathsStrictViolationError` is structural, so it is rethrown, not folded. The resulting issue is **path-less**, so `@validup/vue` and friends cannot attribute it to a field: diagnosable, not attributable. That is inherent here — at these sites there is no mount to attribute to — rather than a preserved status quo.
 
-Until `test/unit/safe-run-error.spec.ts` landed, the whole suite stayed green with both branches replaced by a bare re-throw; it now drives them through a stubbed pre-flight probe. See [Testing → Reaching `wrapSafeRunError`](testing-reference.md#reaching-wrapsaferunerror-throw-from-outside-every-per-mount-try).
+Until `test/unit/safe-run-error.spec.ts` landed, the whole suite stayed green with both branches replaced by a bare re-throw; it drives them through an instance override of `run` / `runSync` that reads the input before delegating. See [Testing → Reaching `wrapSafeRunError`](testing-reference.md#reaching-wrapsaferunerror-throw-from-outside-every-per-mount-try).
 
-**`collectExecutionFailure` stays inline.** It handles a throw from one *mounted unit*, and each of its three branches carries a different transform: `prefixIssuePath` (imported from `@ebec/core`; it was a private `Container` method until the extraction) on the spread `ValidupError` issues only, `markOptionalDeep` on the spread branch gated on `item.type === 'validator'`, `markOptional` (shallow) on both synthetic branches with *no* mount-kind gate. Read against `errorToIssues` the *branching* is the same three-way cascade with the same predicates in the same order, and the two synthetic branches build the same message (including the verbatim-non-empty-string case) — they differ only in passing `path: keyParts` instead of `[]`, and in leaving `code` to the factory (see the key-order note above). So the duplication is real but shallow: what is genuinely non-portable is the per-branch transform, not the branching.
+**`collectExecutionFailure` stays inline.** It handles a throw from one *mounted unit*, and each of its three branches carries a different transform: `prefixIssuePath` (imported from `@ebec/core`; it was a private `Container` method until the extraction) on the spread `ValidupError` issues only, `markOptionalDeep` on the spread branch gated on `item.unit.kind === 'validator'`, `markOptional` (shallow) on both synthetic branches with *no* mount-kind gate. Read against `errorToIssues` the *branching* is the same three-way cascade with the same predicates in the same order, and the two synthetic branches build the same message (including the verbatim-non-empty-string case); they differ only in passing `path: keyParts` instead of `[]`, and in leaving `code` to the factory (see the key-order note above). So the duplication is real but shallow: what is genuinely non-portable is the per-branch transform, not the branching.
 
 It could therefore be routed through `errorToIssues` behind an `isValidupError` short-circuit at the call site. It deliberately is **not**, for two reasons:
 
@@ -314,5 +284,5 @@ It could therefore be routed through `errorToIssues` behind an `isValidupError` 
 
 The earlier idea of giving `errorToIssues` a provenance-carrying return (`{ issues, origin }`) so the call site could branch on origin is **rejected**: `errorToIssues` is a public, semver-protected export, and the call site already has `isValidupError` in scope, which answers the same question for free.
 
-One undocumented asymmetry, recorded here so a refactor changes it deliberately rather than by accident: `markOptional` is applied to the two synthetic branches with **no** `item.type` gate, so a *container* mount with `optional: true` whose child throws a plain `Error` stamps `meta.optional: true` on the leaf, while the same mount throwing a `ValidupError` does not (the "no inheritance" gate lives only on the spread branch).
+One undocumented asymmetry, recorded here so a refactor changes it deliberately rather than by accident: `markOptional` is applied to the two synthetic branches with **no** mount-kind gate, so a *container* mount with `optional: true` whose child throws a plain `Error` stamps `meta.optional: true` on the leaf, while the same mount throwing a `ValidupError` does not (the "no inheritance" gate lives only on the spread branch).
 

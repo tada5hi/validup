@@ -60,6 +60,8 @@ npm install @validup/validator-js validator --save    # validator.js string vali
 npm install @validup/vue --save                       # Vue 3 forms
 ```
 
+Upgrading from validup 2? See [Migrating to 3.0](https://validup.tada5hi.net/guide/migration-3).
+
 ## At a Glance
 
 ```typescript

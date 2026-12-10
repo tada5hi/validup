@@ -14,7 +14,7 @@ You bring the validators (or wrap an existing library through an integration pac
 | `ValidatorFn` | A function `(ctx) => value | Promise<value>`. Throws on failure; the runtime converts the throw into an `Issue`. |
 | `Issue`     | A discriminated record (`item` or `group`) with `path`, `message`, `code`, optional `expected`/`received`. |
 
-The verb is `container.run(data)` (with `runSync`, `runParallel`, `safeRun`, `safeRunSync` siblings). On failure it throws a `ValidupError` carrying the collected `Issue[]`.
+The verb is `container.run(data)` (with `runSync`, `safeRun`, `safeRunSync` siblings and a `parallel: true` option). On failure it throws a `ValidupError` carrying the collected `Issue[]`.
 
 ## When to use validup
 

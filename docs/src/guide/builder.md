@@ -26,7 +26,7 @@ const out = await schema.run(input);
 // out: { foo: string; age?: number } (inferred, not declared)
 ```
 
-`schema` is a regular `Container<{ foo: string; age?: number }, unknown>`. `.build()` materializes the container; everything `Container` exposes (`run`, `safeRun`, `runSync`, `runParallel`, `safeRunSync`) is available.
+`schema` is a regular `Container<{ foo: string; age?: number }, unknown>`. `.build()` materializes the container; everything `Container` exposes (`run`, `safeRun`, `runSync`, `safeRunSync`, `describe`) is available.
 
 ## `mount(...)`
 
@@ -39,6 +39,8 @@ The builder mirrors `Container.mount`'s keyed forms, `(key, target)` and `(key, 
 | `Validator<C, Out>`               | adds `{ [K]: Awaited<Out> }` (`defineValidator`, adapter `createValidator`, `compose`, `arrayOf`, `recordOf`) |
 | `IBuilder<U, C>`                            | adds `{ [K]: U }` and auto-`.build()`s the child                                    |
 | `IContainer<U, C>` (e.g. `Container<U, C>`) | adds `{ [K]: U }`                                                                   |
+
+Every row is a member of the exported `MountTarget<C>` type, the same union `Container.mount` accepts, so a builder can also be mounted on an imperative container (`container.mount('address', defineSchema().mount('city', isString))`).
 
 Descriptors, including the results of `arrayOf(...)` and `recordOf(...)`, mount directly: `.mount('tags', arrayOf(isString))` adds `{ tags: string[] }`. The `arrayOf` target itself must be a validator, descriptor or `Container`; a builder passed to `arrayOf` still needs `.build()` first.
 
@@ -54,7 +56,7 @@ The same builder also exposes container-level switches that don't add fields:
 
 ```typescript
 interface IBuilder<T extends Record<string, any>, C = unknown> {
-    mount<K extends string, V extends ValidatorFn<C, any> | IBuilder<any, C> | IContainer<any, C>>(
+    mount<K extends string, V extends MountTarget<C>>(
         key: K,
         target: V,
     ): IBuilder<T & Mounted<K, V, undefined>, C>;
@@ -62,7 +64,7 @@ interface IBuilder<T extends Record<string, any>, C = unknown> {
     mount<
         K extends string,
         const O extends MountOptions,
-        V extends ValidatorFn<C, any> | IBuilder<any, C> | IContainer<any, C>,
+        V extends MountTarget<C>,
     >(
         key: K,
         options: O,
