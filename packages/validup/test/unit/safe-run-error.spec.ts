@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { IssueCode, defineIssueItem, isIssueItem } from '@ebec/core';
+import type { ContainerInput, ContainerRunOptions } from '../../src';
 import {
     Container,
     ValidupError,
@@ -27,18 +28,15 @@ import { stringValidatorSync } from '../data';
  * `collectExecutionFailure` **with the mount path attached** — letting it
  * escape would discard every issue the earlier mounts had already collected.
  *
- * What remains outside is the strict **pre-flight** (`assertPathsStrict`),
- * which runs before the loop with no issue accumulator to protect and nothing
- * to attribute a failure to. Mount paths are static, so the shipped pre-flight
- * no longer reads the input; the container below swaps it for a probe that
- * reads `data.foo` (standing in for any throwing read at that site) and an
- * input object with a throwing accessor drives every branch here.
+ * What remains outside is code a subclass runs around the loop: an override
+ * of `run` / `runSync` (authup's and chamvi's validators do this) that reads
+ * the input before delegating to `super`. The container below does exactly
+ * that, and an input object with a throwing accessor drives every branch
+ * here through the public interface alone.
  *
- * If a future change contains a pre-flight throw too, these cases go red
- * rather than silently stopping to test anything — which is the point. These
- * branches were previously covered by nothing: the whole suite stayed green
- * with them replaced by a bare re-throw. That is why each case below carries a
- * mutation that kills it.
+ * If a future change contains such a throw too, these cases go red rather
+ * than silently stopping to test anything, which is the point. Each case
+ * below carries a mutation that kills it.
  */
 
 /** Input whose `foo` read throws `thrown`, escaping the run loop. */
@@ -51,19 +49,28 @@ function inputWithThrowingRead(thrown: unknown): { foo: string } {
 }
 
 /**
- * `assertPathsStrict` is replaced by a probe that reads `foo` during the
- * pre-flight, so the getter above throws before the run loop is entered.
+ * A container whose `run` / `runSync` read `foo` before delegating, as a
+ * subclass override would, so the getter above throws outside the run loop.
+ * Overridden on the instance: `safeRun` / `safeRunSync` call `this.run` /
+ * `this.runSync`, so the override applies exactly as a subclass's would.
  */
 function buildContainer() {
-    const container = new Container<{ foo: string }>({
-        pathsStrict: true,
-        pathsToInclude: ['foo'],
-    });
+    const container = new Container<{ foo: string }>();
 
     container.mount('foo', stringValidatorSync);
 
-    (container as any).assertPathsStrict = (_strict: boolean, data: { foo: string }) => {
-        void data.foo;
+    const run = container.run.bind(container);
+    const runSync = container.runSync.bind(container);
+
+    container.run = async (input?: ContainerInput<{ foo: string }>, options?: ContainerRunOptions<{ foo: string }>) => {
+        void input?.foo;
+
+        return run(input, options);
+    };
+    container.runSync = (input?: ContainerInput<{ foo: string }>, options?: ContainerRunOptions<{ foo: string }>) => {
+        void input?.foo;
+
+        return runSync(input, options);
     };
 
     return container;

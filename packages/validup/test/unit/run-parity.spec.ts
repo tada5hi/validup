@@ -50,7 +50,7 @@ describe('run/runSync parity', () => {
         container.mount('name', (ctx) => String(ctx.value).trim());
         container.mount('name', (ctx) => `${ctx.value}!`);
 
-        const output = await expectRunParity(container, { name: '  Peter  ' });
+        const output = await expectRunParity(container, { name: '  Peter  ' }, {}, { parallel: false });
 
         expect(output).toEqual({ name: 'Peter!' });
     });
