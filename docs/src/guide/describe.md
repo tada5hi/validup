@@ -111,7 +111,7 @@ category.describe();
 // }
 ```
 
-A container that is reached again while it is being described becomes a `$ref`, and its schema moves into `$defs` under a generated `validup_container_<n>` name (stable per container instance, numbered in the order containers are first reached again). Nested under a parent mount, that definition is re-prefixed with the mount path like any other. A container that does not recur is described exactly as before, without the extra `$ref`.
+A container that is reached again while it is being described becomes a `$ref`, and its schema moves into `$defs` under a generated `validup_container_<n>` name. Names are numbered from 1 in the order containers are first reached again within one `describe()` call, so the same graph always produces the same document. Nested under a parent mount, that definition is re-prefixed with the mount path like any other. A container that does not recur is described exactly as before, without the extra `$ref`.
 
 ## Groups
 

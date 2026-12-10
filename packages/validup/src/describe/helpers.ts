@@ -255,14 +255,23 @@ export function hoistDefs(
  */
 const describing = new Map<object, { referenced: boolean }>();
 
-const defNames = new WeakMap<object, string>();
-let defCounter = 0;
+/**
+ * Definition names of the outermost `describe()` call in progress, numbered
+ * from 1 in first-referenced order. Created with the first active container
+ * and discarded when the last one finishes, so the same graph always yields
+ * the same document, whatever was described before.
+ */
+let defNames: Map<object, string> | undefined;
 
 function containerDefName(container: object): string {
+    if (typeof defNames === 'undefined') {
+        defNames = new Map();
+    }
+
     let name = defNames.get(container);
 
     if (typeof name === 'undefined') {
-        name = `validup_container_${++defCounter}`;
+        name = `validup_container_${defNames.size + 1}`;
         defNames.set(container, name);
     }
 
@@ -328,6 +337,10 @@ export function describeContainer(container: object, body: () => JSONSchema): JS
         };
     } finally {
         describing.delete(container);
+
+        if (describing.size === 0) {
+            defNames = undefined;
+        }
     }
 }
 

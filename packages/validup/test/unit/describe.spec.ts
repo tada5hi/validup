@@ -800,6 +800,44 @@ describe('describe: recursive container graphs', () => {
         expect(validate({ tree: VALID_TREE, trees: [INVALID_TREE] })).toBe(false);
     });
 
+    it('names definitions per describe() call, independent of earlier calls', () => {
+        const build = () => {
+            const c = new Container();
+
+            c.mount('name', str);
+            c.mount('children', each(c));
+
+            return c;
+        };
+
+        const c = build();
+        const first = c.describe();
+
+        expect(first.$ref).toBe('#/$defs/validup_container_1');
+
+        build().describe();
+
+        expect(c.describe()).toEqual(first);
+        expect(build().describe()).toEqual(first);
+    });
+
+    it('numbers definitions in first-referenced order', () => {
+        const a = new Container();
+        const b = new Container();
+
+        a.mount('name', str);
+        a.mount('children', each(b));
+        b.mount('name', str);
+        b.mount('children', each(b));
+        b.mount('parents', each(a));
+
+        const schema = a.describe();
+
+        expect(schema.$ref).toBe('#/$defs/validup_container_2');
+        expect(Object.keys(schema.$defs as object).sort())
+            .toEqual(['children_items_validup_container_1', 'validup_container_2']);
+    });
+
     it('keeps the output of an unreferenced container unchanged', () => {
         const child = new Container();
 
