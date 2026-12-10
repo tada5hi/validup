@@ -87,6 +87,10 @@ container.mount('components', compose([
 
 `compose` runs the stages in order and stops at the first failing stage by default, so element validation only runs on an array that passed the array-level rule.
 
+::: warning The array-level stage's output feeds `each`
+`compose` threads each stage's **output** into the next stage. A zod array schema with `z.object({...})` elements strips unknown keys, so an element field the array schema does not declare is gone before `each` validates it, and `each`'s output (the mount's output) loses it too. Keep the array-level stage shape-neutral: `z.array(z.unknown())` as above, or `z.looseObject({...})` for the elements when you need element constraints there.
+:::
+
 ## Path filters
 
 [Path filters](/guide/path-filtering) stop at the mount key. `pathsToInclude: ['items']` runs the whole `each` mount; a filter such as `items[1].name` matches no mount, because only `items` is mounted.
@@ -102,5 +106,10 @@ As of validup 3.0.0, wildcard mount paths (`*`, `**`, `[*]`) are rejected at `mo
 | `mount('items.*.name', v)`            | `mount('items', each(item))` with `item.mount('name', v)`      |
 | `mount('hosts.*', v)` over a record   | `mount('hosts', eachValue(v))`                                 |
 | `mount('**', v)` or `mount('a.**', v)` | No replacement: validate the structure explicitly             |
+
+Two behaviors change with the move:
+
+- **A missing or wrong-shaped collection now fails.** A wildcard mount over a missing key or a non-array value matched nothing and passed vacuously. `each` fails with `Value must be an array.` (`eachValue` with `Value must be an object.`) unless the mount is `optional`, so mount it as `mount('items', { optional: true }, each(v))` to keep accepting an absent collection.
+- **Array-level schemas can strip element fields.** A mechanical port of `items.*` mounts into `compose([createValidator(z.array(z.object({...}))), each(item)])` changes behavior: the zod stage strips undeclared element keys before `each` sees them (see [Array-level rules](#array-level-rules)). Use `z.array(z.unknown())` or `z.looseObject` for that stage.
 
 `item` is a container (`const item = new Container(); item.mount('name', v);`); with the [builder](/guide/builder), pass `defineSchema().mount('name', v).build()` as the `each` target (a builder itself is not a valid target). The resulting `each(...)` descriptor mounts on a builder directly, with its element type inferred.
