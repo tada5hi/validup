@@ -27,10 +27,10 @@ validup/
 | Package                        | Path                          | Public name                  | Depends on (runtime)                | Peer deps                                       |
 |--------------------------------|-------------------------------|------------------------------|-------------------------------------|-------------------------------------------------|
 | Core                           | `packages/validup`            | `validup`                    | `@ebec/core`, `pathtrace`, `smob`, `twinop` | —                                            |
-| Standard Schema integration    | `packages/standard-schema`    | `@validup/standard-schema`   | `@ebec/core`, `@standard-schema/spec` | `validup ^1.0.0`                              |
-| Zod integration                | `packages/zod`                | `@validup/zod`               | `@ebec/core`, `pathtrace`           | `validup ^1.0.0`, `zod ^4.0.0`                  |
-| validator.js integration       | `packages/validator-js`       | `@validup/validator-js`      | `@ebec/core`, `pathtrace`           | `validup ^1.0.0`, `validator ^13.0.0`           |
-| Vue integration                | `packages/vue`                | `@validup/vue`               | `@ebec/core`, `pathtrace`           | `validup ^1.0.0`, `vue ^3.3`                    |
+| Standard Schema integration    | `packages/standard-schema`    | `@validup/standard-schema`   | `@ebec/core`, `@standard-schema/spec` | `validup ^2.0.2`                              |
+| Zod integration                | `packages/zod`                | `@validup/zod`               | `@ebec/core`, `pathtrace`           | `validup ^2.0.2`, `zod ^4.0.0`                  |
+| validator.js integration       | `packages/validator-js`       | `@validup/validator-js`      | `@ebec/core`, `pathtrace`           | `validup ^2.0.2`, `validator ^13.0.0`           |
+| Vue integration                | `packages/vue`                | `@validup/vue`               | `@ebec/core`, `pathtrace`           | `validup ^2.0.2`, `vue ^3.3`                    |
 
 `@validup/zod`, `@validup/validator-js` and `@validup/vue` each declare `pathtrace` as a **direct runtime dependency** — `zod/src/error.ts` uses `getPathValue` for the `invalid_type` → `REQUIRED` probe, `validator-js/src/factories/comparison.ts` for `equals`' sibling-field read, and `vue/src/helpers/projection.ts` uses `getPathValue` / `setPathValue` for form-state traversal. It must stay declared even though the core also depends on it: reaching it transitively through the `validup` peer happens to resolve under npm's hoisting in this workspace, but breaks for consumers on pnpm's strict node-linker or Yarn PnP. **Any integration package that imports something the core happens to depend on must declare it directly.**
 

@@ -93,7 +93,7 @@ container.mount('components', compose([
 
 ## Migrating from wildcard mount paths
 
-Wildcard mount paths (`*`, `**`, `[*]`) are rejected at `mount()` with a `SyntaxError`. Replace them as follows:
+As of validup 3.0.0, wildcard mount paths (`*`, `**`, `[*]`) are rejected at `mount()` with a `SyntaxError`. Replace them as follows:
 
 | Before                                | After                                                          |
 |---------------------------------------|----------------------------------------------------------------|
