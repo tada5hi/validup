@@ -37,7 +37,7 @@ This monorepo publishes one core library and four integration packages:
 
 | Package                                                      | Version                                       | Description                                                              |
 |--------------------------------------------------------------|-----------------------------------------------|--------------------------------------------------------------------------|
-| [`validup`](./packages/validup)                              | [![npm][validup-npm-src]][validup-npm-href]   | Core: `Container`, `Validator`, `Issue`, `ValidupError`                  |
+| [`validup`](./packages/validup)                              | [![npm][validup-npm-src]][validup-npm-href]   | Core: `Container`, `ValidatorFn`, `Issue`, `ValidupError`                  |
 | [`@validup/standard-schema`](./packages/standard-schema)     | [![npm][ss-npm-src]][ss-npm-href]             | Bridge to any [Standard Schema](https://standardschema.dev) library (zod, valibot, arktype, …) |
 | [`@validup/zod`](./packages/zod)                             | [![npm][zod-npm-src]][zod-npm-href]           | Bridge to [zod](https://zod.dev) schemas (vendor-specific issue mapping) |
 | [`@validup/validator-js`](./packages/validator-js)           | [![npm][vjs-npm-src]][vjs-npm-href]           | Pre-baked factories for [validator.js](https://github.com/validatorjs/validator.js) (`isEmail()`, `isLength()`, …) + a generic wrap |

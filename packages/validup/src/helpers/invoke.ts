@@ -18,8 +18,8 @@ import type { IContainer } from '../container/types';
 import { ValidupError } from '../error/base';
 import { isValidupError } from '../error/check';
 import { isObject } from '../utils';
-import { isValidatorDescriptor } from '../validator/check';
-import type { Validator, ValidatorContext } from '../validator/types';
+import { isValidator } from '../validator/check';
+import type { ValidatorContext, ValidatorFn } from '../validator/types';
 import { buildErrorMessageForAttribute } from './error';
 import { errorToIssues } from './error-to-issues';
 import type { ComposeElement } from './types';
@@ -160,9 +160,9 @@ export function* invokeElement<C>(
         }
     }
 
-    const call = isValidatorDescriptor<C>(element) ?
+    const call = isValidator<C>(element) ?
         (input: ValidatorContext<C>) => element.run(input) :
-        (element as Validator<C>);
+        (element as ValidatorFn<C>);
 
     return yield* op<unknown>(
         () => call(ctx),
@@ -183,7 +183,7 @@ export function elementSideEffect(element: ComposeElement<any>): boolean | undef
         return true;
     }
 
-    if (isValidatorDescriptor(element) && element.sideEffect === true) {
+    if (isValidator(element) && element.sideEffect === true) {
         return true;
     }
 
@@ -192,7 +192,7 @@ export function elementSideEffect(element: ComposeElement<any>): boolean | undef
 
 /**
  * Throw a `TypeError` unless `element` is something `invokeElement` can
- * run: a function, a `ValidatorDescriptor` or an `IContainer`. Called at
+ * run: a function, a `Validator` or an `IContainer`. Called at
  * factory time, so a misconfigured `arrayOf` / `compose` fails where it is
  * built instead of reporting a per-element issue at run time (or passing
  * vacuously on an empty collection).
@@ -201,14 +201,14 @@ export function assertElement(element: unknown, label: string): void {
     if (
         typeof element === 'function' ||
         isContainer(element) ||
-        isValidatorDescriptor(element)
+        isValidator(element)
     ) {
         return;
     }
 
     const kind = element === null ? 'null' : typeof element;
 
-    throw new TypeError(`${label} must be a validator function, a ValidatorDescriptor or a container, got ${kind}.`);
+    throw new TypeError(`${label} must be a validator function, a Validator or a container, got ${kind}.`);
 }
 
 /**

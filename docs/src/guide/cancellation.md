@@ -25,7 +25,7 @@ try {
 ## Validators that respect cancellation
 
 ```typescript
-const fetchProfile: Validator = async ({ value, signal }) => {
+const fetchProfile: ValidatorFn = async ({ value, signal }) => {
     const r = await fetch(`/profile/${value}`, { signal });
     return r.json();
 };

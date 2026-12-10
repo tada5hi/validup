@@ -6,7 +6,7 @@
  */
 
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec';
-import type { JSONSchema, ValidatorDescriptor } from 'validup';
+import type { JSONSchema, Validator } from 'validup';
 import { ValidupError, defineValidator } from 'validup';
 import { buildIssuesForStandardSchemaIssues } from './error';
 
@@ -27,7 +27,7 @@ function supportsJsonSchema(
 
 /**
  * Wrap any Standard Schema validator (zod 3.24+, valibot, arktype,
- * effect-schema, …) as a validup `ValidatorDescriptor`. The schema's
+ * effect-schema, …) as a validup `Validator`. The schema's
  * `~standard.validate` method is invoked with the mounted value; on
  * failure, its issues are translated into validup `IssueItem`s.
  *
@@ -39,7 +39,7 @@ function supportsJsonSchema(
  * `StandardSchemaV1.InferOutput<S>`, so the builder API
  * (`defineSchema`) picks up real per-field types from any
  * Standard-Schema-compatible library. Returned as a
- * {@link ValidatorDescriptor} so it carries the `sideEffect` flag the
+ * {@link Validator} so it carries the `sideEffect` flag the
  * validup runtime consults for its result cache.
  */
 export function createValidator<
@@ -48,7 +48,7 @@ export function createValidator<
 >(
     input: S | StandardSchemaCreateFn<C, S>,
     options: StandardSchemaCreateValidatorOptions = {},
-): ValidatorDescriptor<C, StandardSchemaV1.InferOutput<S>> {
+): Validator<C, StandardSchemaV1.InferOutput<S>> {
     return defineValidator<C, StandardSchemaV1.InferOutput<S>>({
         sideEffect: options.sideEffect,
         // A factory input depends on the run context and a schema without

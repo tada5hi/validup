@@ -15,11 +15,11 @@ import {
 } from 'vue';
 import type { IssueItem } from '@ebec/core';
 import { Container } from 'validup';
-import type { Validator } from 'validup';
+import type { ValidatorFn } from 'validup';
 import { getSeverity, useValidup } from '../../src';
 import type { Composable, FieldState } from '../../src';
 
-const isString: Validator = (ctx) => {
+const isString: ValidatorFn = (ctx) => {
     if (typeof ctx.value !== 'string') {
         throw new Error('Value is not a string');
     }

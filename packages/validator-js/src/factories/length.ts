@@ -8,7 +8,7 @@
 import validator from 'validator';
 import { IssueCode } from '@ebec/core';
 import { createValidupError, defineValidator } from 'validup';
-import type { JSONSchema, ValidatorDescriptor } from 'validup';
+import type { JSONSchema, Validator } from 'validup';
 import type { BaseFactoryOptions } from '../module';
 import { toValidatorString } from '../module';
 
@@ -30,7 +30,7 @@ function isLengthBound(input: unknown): input is number {
  */
 export function isLength<C = unknown>(
     options: BaseFactoryOptions & validator.IsLengthOptions = {},
-): ValidatorDescriptor<C> {
+): Validator<C> {
     const { min, max } = options;
 
     return defineValidator<C>({

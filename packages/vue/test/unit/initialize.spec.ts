@@ -8,10 +8,10 @@
 import { describe, expect, it } from 'vitest';
 import { nextTick, reactive, ref } from 'vue';
 import { Container, OptionalValue } from 'validup';
-import type { Validator } from 'validup';
+import type { ValidatorFn } from 'validup';
 import { useValidup } from '../../src';
 
-const isNonEmptyString: Validator = (ctx) => {
+const isNonEmptyString: ValidatorFn = (ctx) => {
     if (typeof ctx.value !== 'string' || ctx.value.length === 0) {
         throw new Error('Value must be a non-empty string');
     }

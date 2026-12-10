@@ -69,7 +69,7 @@ export default defineConfig({
                         { text: 'Container', link: '/guide/container' },
                         { text: 'Collections', link: '/guide/collections' },
                         { text: 'Builder API', link: '/guide/builder' },
-                        { text: 'Validator', link: '/guide/validator' },
+                        { text: 'ValidatorFn', link: '/guide/validator' },
                         { text: 'Issues & Errors', link: '/guide/issues' },
                     ],
                 },

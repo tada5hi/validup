@@ -23,11 +23,11 @@ import {
 } from 'vue';
 import { defineIssueItem } from '@ebec/core';
 import { Container, ValidupError } from 'validup';
-import type { Validator } from 'validup';
+import type { ValidatorFn } from 'validup';
 import { useValidup } from '../../src';
 import type { Composable } from '../../src';
 
-const isNonEmptyString: Validator = (ctx) => {
+const isNonEmptyString: ValidatorFn = (ctx) => {
     if (typeof ctx.value !== 'string' || ctx.value.length === 0) {
         throw new Error('Value must be a non-empty string');
     }
@@ -140,7 +140,7 @@ describe('$model write triggers validation + autoDirty (T3)', () => {
 describe('$pending lifecycle through slow async validator (T4)', () => {
     it('flips true during the run and false on resolution', async () => {
         let release: (() => void) | undefined;
-        const slow: Validator = () => new Promise<string>((resolve) => {
+        const slow: ValidatorFn = () => new Promise<string>((resolve) => {
             release = () => resolve('ok');
         });
 
@@ -339,7 +339,7 @@ describe('$crossCuttingErrors surfaces internal path-less issues (F4)', () => {
 });
 
 describe('Object.keys(fields) is reactive to state-shape changes', () => {
-    const noop: Validator = (ctx) => ctx.value;
+    const noop: ValidatorFn = (ctx) => ctx.value;
 
     it('re-runs a computed when a top-level state key is added or removed', async () => {
         // Regression: the Proxy's `ownKeys`/`has`/`getOwnPropertyDescriptor`

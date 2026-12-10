@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { nextTick, reactive } from 'vue';
 import { Container } from 'validup';
-import type { ObjectLiteral, Validator } from 'validup';
+import type { ObjectLiteral, ValidatorFn } from 'validup';
 import { useValidup } from '../../src';
 import type {
     Composable,
@@ -16,7 +16,7 @@ import type {
     FieldsAccessor,
 } from '../../src';
 
-const isString: Validator = (ctx) => {
+const isString: ValidatorFn = (ctx) => {
     if (typeof ctx.value !== 'string') {
         throw new Error('Value must be a string');
     }

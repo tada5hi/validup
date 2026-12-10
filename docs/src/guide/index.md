@@ -8,7 +8,7 @@ The `Container<T, C>` class is a registry of **mounts**. A mount pairs:
 
 - An optional `path` (a string; supports dotted and bracketed syntax).
 - An optional `MountOptions` (`group`, `optional`, `optionalValue`, `optionalInclude`).
-- Either a `Validator` function or a nested `IContainer`.
+- Either a `ValidatorFn` function or a nested `IContainer`.
 
 ```typescript
 const c = new Container<{ name: string; tags: string[] }>();
@@ -33,11 +33,11 @@ type ValidatorContext<C = unknown> = {
     sync?: boolean;         // true under runSync / safeRunSync, false otherwise
 };
 
-type Validator<C = unknown, Out = unknown> =
+type ValidatorFn<C = unknown, Out = unknown> =
     (ctx: ValidatorContext<C>) => Out | Promise<Out>;
 ```
 
-A `Validator` either returns the (optionally transformed) value or throws. Any thrown `Error` becomes an `IssueItem`; a thrown `ValidupError` contributes its `.issues` re-pathed under the parent. Both generics default to `unknown`, so call sites that don't care about typed context or typed output compile unchanged. The optional second generic `Out` lets the [Builder API](/guide/builder) accumulate per-field types from validators that declare their return type.
+A `ValidatorFn` either returns the (optionally transformed) value or throws. Any thrown `Error` becomes an `IssueItem`; a thrown `ValidupError` contributes its `.issues` re-pathed under the parent. Both generics default to `unknown`, so call sites that don't care about typed context or typed output compile unchanged. The optional second generic `Out` lets the [Builder API](/guide/builder) accumulate per-field types from validators that declare their return type.
 
 ## Issue
 

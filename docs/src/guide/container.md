@@ -34,7 +34,7 @@ The second generic, `C`, is the type of `ctx.context`, the caller-supplied conte
 | Arg type        | Treated as                                           |
 |-----------------|------------------------------------------------------|
 | `string`        | mount path                                           |
-| `function`      | `Validator`                                          |
+| `function`      | `ValidatorFn`                                          |
 | `IContainer`    | nested container (object with `run` and `safeRun`)   |
 | plain object    | `MountOptions`                                       |
 

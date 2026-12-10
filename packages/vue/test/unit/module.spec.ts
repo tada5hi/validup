@@ -9,10 +9,10 @@ import { describe, expect, it } from 'vitest';
 import { nextTick, reactive, ref } from 'vue';
 import { defineIssueItem } from '@ebec/core';
 import { Container } from 'validup';
-import type { Validator } from 'validup';
+import type { ValidatorFn } from 'validup';
 import { useValidup } from '../../src';
 
-const isString: Validator = (ctx) => {
+const isString: ValidatorFn = (ctx) => {
     if (typeof ctx.value !== 'string') {
         throw new Error('Value is not a string');
     }
@@ -20,7 +20,7 @@ const isString: Validator = (ctx) => {
     return ctx.value;
 };
 
-const isNonEmptyString: Validator = (ctx) => {
+const isNonEmptyString: ValidatorFn = (ctx) => {
     if (typeof ctx.value !== 'string' || ctx.value.length === 0) {
         throw new Error('Value must be a non-empty string');
     }

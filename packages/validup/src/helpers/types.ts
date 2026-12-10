@@ -4,7 +4,7 @@ import type { IssueCode, IssueGroup } from '@ebec/core';
 
 
 
-import type { Validator, ValidatorDescriptor } from '../validator';
+import type { Validator, ValidatorFn } from '../validator';
 import type { compose } from './compose';
 
 
@@ -14,10 +14,10 @@ import type { OptionalValue } from '../constants';
 
 /**
  * One element of `compose` / `composeOneOf`: a bare validator function, a
- * `ValidatorDescriptor` (what every adapter's `createValidator` returns), or
+ * `Validator` (what every adapter's `createValidator` returns), or
  * a container. `IContainer<any, any>` keeps the array heterogeneous.
  */
-export type ComposeElement<C = unknown> = Validator<C> | ValidatorDescriptor<C> | IContainer<any, any>;
+export type ComposeElement<C = unknown> = ValidatorFn<C> | Validator<C> | IContainer<any, any>;
 
 export type ComposeOptions = {
     /**

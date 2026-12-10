@@ -13,7 +13,7 @@ import type { ValidupError } from '../error';
 import type {
     ObjectLiteral,
 } from '../types';
-import type { Validator } from '../validator';
+import type { ValidatorFn } from '../validator';
 
 export type ContainerOptions<T> = {
     /**
@@ -413,9 +413,9 @@ export type ContainerMount = BaseMount & {
 
 export type ValidatorMount<C = unknown> = BaseMount & {
     type: 'validator',
-    data: Validator<C>,
+    data: ValidatorFn<C>,
     /**
-     * Resolved at mount time from a `ValidatorDescriptor.sideEffect`
+     * Resolved at mount time from a `Validator.sideEffect`
      * declaration. `true` means the framework will never cache this
      * mount's result; `false` / `undefined` means the result is
      * cache-eligible when the caller supplies
@@ -431,7 +431,7 @@ export type ValidatorMount<C = unknown> = BaseMount & {
     sideEffect?: boolean,
 
     /**
-     * Copied at mount time from `ValidatorDescriptor.describe`. Unset for
+     * Copied at mount time from `Validator.describe`. Unset for
      * bare-function mounts, which `Container.describe()` reports as `{}`.
      */
     describe?: (options: DescribeOptions) => JSONSchema,

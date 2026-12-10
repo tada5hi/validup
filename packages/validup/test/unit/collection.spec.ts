@@ -17,7 +17,7 @@ import {
     defineValidator,
     recordOf,
 } from '../../src';
-import type { JSONSchema, Validator } from '../../src';
+import type { JSONSchema, ValidatorFn } from '../../src';
 import { RunSyncViolationError } from '../../src/container/run-sync-violation';
 
 const str = defineValidator({
@@ -142,7 +142,7 @@ describe('arrayOf / recordOf', () => {
 
     it('extends ctx.key and ctx.path per element', async () => {
         const seen: [string, PropertyKey[]][] = [];
-        const spy: Validator = (ctx) => {
+        const spy: ValidatorFn = (ctx) => {
             seen.push([ctx.key, ctx.path]);
         };
 
@@ -483,7 +483,7 @@ describe('arrayOf / recordOf', () => {
     });
 
     it('composes with an array-level schema (hub pattern)', async () => {
-        const minItems1: Validator = (ctx) => {
+        const minItems1: ValidatorFn = (ctx) => {
             if (!Array.isArray(ctx.value) || ctx.value.length < 1) {
                 throw createValidupError(ctx.value, IssueCode.VALUE_INVALID, 'at least one item');
             }
@@ -525,7 +525,7 @@ describe('arrayOf / recordOf: target validation', () => {
 });
 
 describe('arrayOf / recordOf: a failure that carries no issues', () => {
-    const empty: Validator = () => {
+    const empty: ValidatorFn = () => {
         throw new ValidupError();
     };
 

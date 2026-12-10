@@ -1,20 +1,20 @@
 # Quick Start
 
-A `Container` holds a list of **mounts**. Each mount pairs a path (e.g. `'email'`, `'user.address.city'`, `'tags[*]'`) with a `Validator` function. Calling `container.run(data)` walks the mounts in order, expands paths, runs every validator, and either returns the typed output or throws a `ValidupError`.
+A `Container` holds a list of **mounts**. Each mount pairs a path (e.g. `'email'`, `'user.address.city'`, `'tags[*]'`) with a `ValidatorFn` function. Calling `container.run(data)` walks the mounts in order, expands paths, runs every validator, and either returns the typed output or throws a `ValidupError`.
 
 ## A minimal container
 
 ```typescript
-import { Container, type Validator } from 'validup';
+import { Container, type ValidatorFn } from 'validup';
 
-const isString: Validator = ({ value, key }) => {
+const isString: ValidatorFn = ({ value, key }) => {
     if (typeof value !== 'string' || value.length === 0) {
         throw new Error(`${key} must be a non-empty string.`);
     }
     return value;
 };
 
-const isEmail: Validator = ({ value, key }) => {
+const isEmail: ValidatorFn = ({ value, key }) => {
     if (typeof value !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
         throw new Error(`${key} must look like an email address.`);
     }

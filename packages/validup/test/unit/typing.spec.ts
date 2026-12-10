@@ -7,9 +7,9 @@
 
 import { describe, expect, it } from 'vitest';
 import { Container } from '../../src';
-import type { Validator } from '../../src';
+import type { ValidatorFn } from '../../src';
 
-const isString: Validator = (ctx) => {
+const isString: ValidatorFn = (ctx) => {
     if (typeof ctx.value !== 'string') {
         throw new Error('Value must be a string');
     }

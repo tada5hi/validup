@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { Validator } from '../../src';
+import type { ValidatorFn } from '../../src';
 import {
     Container,
     PathsStrictViolationError,
@@ -14,7 +14,7 @@ import {
 } from '../../src';
 import { stringValidator } from '../data';
 
-const syncStringValidator: Validator = (ctx): unknown => {
+const syncStringValidator: ValidatorFn = (ctx): unknown => {
     if (typeof ctx.value !== 'string') {
         throw new Error('Value is not a string');
     }

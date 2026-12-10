@@ -15,12 +15,12 @@ import {
 } from '@ebec/core';
 import {
     Container,
-    type Validator,
+    type ValidatorFn,
 } from 'validup';
 
 const { isDark } = useData();
 
-const isString: Validator = ({ value }) => {
+const isString: ValidatorFn = ({ value }) => {
     if (typeof value !== 'string' || value.length === 0) {
         throw new Error('Must be a non-empty string');
     }
@@ -28,7 +28,7 @@ const isString: Validator = ({ value }) => {
     return value;
 };
 
-const isEmail: Validator = ({ value }) => {
+const isEmail: ValidatorFn = ({ value }) => {
     if (typeof value !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
         throw new Error('Must look like an email address');
     }
@@ -36,7 +36,7 @@ const isEmail: Validator = ({ value }) => {
     return value;
 };
 
-const isStrongPassword: Validator = ({ value }) => {
+const isStrongPassword: ValidatorFn = ({ value }) => {
     if (typeof value !== 'string' || value.length < 8) {
         throw new Error('Must be at least 8 characters');
     }

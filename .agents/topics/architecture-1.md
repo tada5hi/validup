@@ -1,6 +1,6 @@
 # Architecture
 
-Validup's model has three nouns — **Container**, **Validator**, **Issue** — and one verb: `Container.run(data)` (with `runSync` / `runParallel` / `safeRun` / `safeRunSync` siblings). Integration packages either produce a `Validator` from a foreign validation library (`@validup/standard-schema`, `@validup/zod`, `@validup/validator-js`) or wire a `Container` into a runtime / framework (`@validup/vue`).
+Validup's model has three nouns — **Container**, **Validator**, **Issue** — and one verb: `Container.run(data)` (with `runSync` / `runParallel` / `safeRun` / `safeRunSync` siblings). Integration packages either produce a `ValidatorFn` from a foreign validation library (`@validup/standard-schema`, `@validup/zod`, `@validup/validator-js`) or wire a `Container` into a runtime / framework (`@validup/vue`).
 
 There are **two ways to build a container**: the imperative `new Container<T>()` + `mount(...)` API described below, and the opt-in `defineSchema()` builder that accumulates `T` from the registered mounts (see [Builder](#builder-packagesvalidupsrcbuilder)). The builder is a type-level front-end only — it calls `Container.mount` under the hood, so every runtime behavior documented here applies to both.
 
@@ -21,27 +21,27 @@ export type ValidatorContext<C = unknown> = {
     sync?: boolean,         // true under runSync / safeRunSync, false under run / safeRun / runParallel
 };
 
-export type Validator<C = unknown, Out = unknown> = (ctx: ValidatorContext<C>) => Out | Promise<Out>;
+export type ValidatorFn<C = unknown, Out = unknown> = (ctx: ValidatorContext<C>) => Out | Promise<Out>;
 ```
 
-A `Validator` either returns the (optionally transformed) value or throws — typically a `ValidupValidatorError`/`ValidupError`, but any `Error` is accepted and gets wrapped into an `IssueItem`. Both generics default to `unknown`, so call sites that don't care about typed context compile unchanged.
+A `ValidatorFn` either returns the (optionally transformed) value or throws — typically a `ValidupValidatorError`/`ValidupError`, but any `Error` is accepted and gets wrapped into an `IssueItem`. Both generics default to `unknown`, so call sites that don't care about typed context compile unchanged.
 
 ### Validator descriptor (`packages/validup/src/validator/`)
 
-A `ValidatorDescriptor<C, Out>` wraps a `Validator` with metadata: `sideEffect` (result-cache switch) and `describe`, read by `Container.describe()` (see [Describe](architecture-2.md#describe-packagesvalidupsrcdescribe)). Authors return a descriptor instead of a bare function so the runtime can read the declared contract without inspecting closures or mutating function objects.
+A `Validator<C, Out>` wraps a `ValidatorFn` with metadata: `sideEffect` (result-cache switch) and `describe`, read by `Container.describe()` (see [Describe](architecture-2.md#describe-packagesvalidupsrcdescribe)). Authors return a descriptor instead of a bare function so the runtime can read the declared contract without inspecting closures or mutating function objects.
 
 ```ts
-export type ValidatorDescriptor<C = unknown, Out = unknown> = {
+export type Validator<C = unknown, Out = unknown> = {
     sideEffect?: boolean,  // `true` → never cached; default = cached
-    run: Validator<C, Out>,
+    run: ValidatorFn<C, Out>,
     describe?: (options: DescribeOptions) => JSONSchema,
 };
 
-export function defineValidator<C, Out>(d: ValidatorDescriptor<C, Out>): ValidatorDescriptor<C, Out>;
-export function isValidatorDescriptor(input: unknown): input is ValidatorDescriptor;
+export function defineValidator<C, Out>(d: Validator<C, Out>): Validator<C, Out>;
+export function isValidator(input: unknown): input is Validator;
 ```
 
-`mount()` accepts either a bare `Validator<C>` or a `ValidatorDescriptor<C>` (variadic dispatch detects the shape via `isValidatorDescriptor` — duck-typed on `run` function + no `safeRun`, ordered AFTER `isContainer` since a container also exposes `run`). Bare functions normalize to `{ run: fn }` internally; their `sideEffect` is `undefined`, which behaves identically to `false` (cache-eligible). Mark cross-field / async / stateful validators with `defineValidator({ sideEffect: true, run: fn })` so the framework re-runs them every time.
+`mount()` accepts either a bare `ValidatorFn<C>` or a `Validator<C>` (variadic dispatch detects the shape via `isValidator` — duck-typed on `run` function + no `safeRun`, ordered AFTER `isContainer` since a container also exposes `run`). Bare functions normalize to `{ run: fn }` internally; their `sideEffect` is `undefined`, which behaves identically to `false` (cache-eligible). Mark cross-field / async / stateful validators with `defineValidator({ sideEffect: true, run: fn })` so the framework re-runs them every time.
 
 Adapter factories return descriptors with the right `sideEffect` baked in:
 - **`@validup/zod`, `@validup/standard-schema`** — `createValidator(schema, { sideEffect?: boolean })`. Default `false` (cached). Set `sideEffect: true` for async refines / `superRefine` reading external state.
@@ -119,9 +119,9 @@ const resSync  = container.safeRunSync(data);        // Result<T>
 | Arg type                                          | Treated as                    |
 |---------------------------------------------------|-------------------------------|
 | `string`                                          | path                          |
-| `function`                                        | `Validator`                   |
+| `function`                                        | `ValidatorFn`                   |
 | `IContainer`                                      | nested container (via `isContainer`: object with `run` and `safeRun`) |
-| `ValidatorDescriptor` (object with `run` fn, no `safeRun`) | validator + metadata (see [Validator descriptor](#validator-descriptor-packagesvalidupsrcvalidator)) |
+| `Validator` (object with `run` fn, no `safeRun`) | validator + metadata (see [Validator descriptor](#validator-descriptor-packagesvalidupsrcvalidator)) |
 | plain object                                      | `MountOptions`                |
 
 Only a container can be mounted **without a key** — a validator without a path is a `SyntaxError`. Descriptor detection runs AFTER `isContainer` to disambiguate the two `run`-bearing object shapes.
@@ -157,7 +157,7 @@ For each mounted item, in registration order:
 
 #### The sync/async twin body (`runBody`)
 
-`run` and `runSync` are **not two loops** — they are two drivers over one private generator, `Container.runBody`, using the twin protocol from the [`twinop`](https://github.com/tada5hi/twinop) package. `twinop`'s `TwinOp.async` is `() => T | Promise<T>`, so a `Validator` that is free to be synchronous needs no `Promise.resolve()` wrap.
+`run` and `runSync` are **not two loops** — they are two drivers over one private generator, `Container.runBody`, using the twin protocol from the [`twinop`](https://github.com/tada5hi/twinop) package. `twinop`'s `TwinOp.async` is `() => T | Promise<T>`, so a `ValidatorFn` that is free to be synchronous needs no `Promise.resolve()` wrap.
 
 A twin body yields **effect pairs** — `yield* op(asyncThunk, syncThunk)` — and `runTwinAsync` / `runTwinSync` execute the side they stand for. Effect errors are re-entered via `Generator.throw`, so a `try`/`catch` wrapping a `yield*` site behaves identically in both variants; that is what lets the cache-write and `collectExecutionFailure` blocks exist once. Bodies compose via `yield*` delegation.
 
@@ -258,7 +258,7 @@ The matcher lives in `isOptionalValue(value, input)` (`helpers/optional-value.ts
 
 ### Validator composition (`helpers/compose.ts`)
 
-`compose(elements, options?)` returns a `ValidatorDescriptor<C>` built from many elements (`ComposeElement<C> = Validator<C> | ValidatorDescriptor<C> | IContainer<any, any>`). Each strategy body is a twin generator dispatching elements through `invokeElement`; see [Architecture topic 2 → compose](architecture-2.md#compose-as-a-twin-descriptor) for dispatch, `ctx.sync`, `describe` and `sideEffect`.
+`compose(elements, options?)` returns a `Validator<C>` built from many elements (`ComposeElement<C> = ValidatorFn<C> | Validator<C> | IContainer<any, any>`). Each strategy body is a twin generator dispatching elements through `invokeElement`; see [Architecture topic 2 → compose](architecture-2.md#compose-as-a-twin-descriptor) for dispatch, `ctx.sync`, `describe` and `sideEffect`.
 
 The strategy is picked via `options.oneOf`, discriminated at the type level so the (`bail` × `oneOf`) combinations that don't make sense are rejected by the compiler:
 
@@ -273,7 +273,7 @@ type ComposeOptions =
 
 `composeOneOf([...])` is sugar for `compose([...], { oneOf: true })`; the bodies are the private generators `composeAllBody` / `composeAnyOfBody`.
 
-Symmetric with `Container.options.oneOf`, just at the validator level — both share the `IssueCode.ONE_OF_FAILED` group shape so consumers / i18n catalogs only need one branch. Allowing `IContainer` as a compose element completes the symmetry: mount-level oneOf works at the container boundary; compose-level oneOf works wherever a `Validator` is expected, including with nested containers as branches.
+Symmetric with `Container.options.oneOf`, just at the validator level — both share the `IssueCode.ONE_OF_FAILED` group shape so consumers / i18n catalogs only need one branch. Allowing `IContainer` as a compose element completes the symmetry: mount-level oneOf works at the container boundary; compose-level oneOf works wherever a `ValidatorFn` is expected, including with nested containers as branches.
 
 **Cycle note.** `helpers/compose.ts` and `helpers/invoke.ts` import `container/check`, `container/types`, `container/structural-throw` and `container/run-sync-violation` directly, not through the `../container` barrel, because the barrel re-exports `container/module.ts` which itself imports from `../helpers`. Hitting the leaf modules avoids the barrel-level cycle.
 

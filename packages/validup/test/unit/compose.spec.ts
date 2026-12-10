@@ -17,9 +17,9 @@ import {
     defineValidator,
     isPathsStrictViolation,
 } from '../../src';
-import type { Validator, ValidatorDescriptor } from '../../src';
+import type { Validator, ValidatorFn } from '../../src';
 
-function isString(): Validator {
+function isString(): ValidatorFn {
     return (ctx) => {
         if (typeof ctx.value !== 'string') {
             throw createValidupError(ctx.value, IssueCode.VALUE_INVALID, 'must be a string');
@@ -29,7 +29,7 @@ function isString(): Validator {
     };
 }
 
-function minLength(min: number): Validator {
+function minLength(min: number): ValidatorFn {
     return (ctx) => {
         const s = String(ctx.value);
 
@@ -46,7 +46,7 @@ function minLength(min: number): Validator {
     };
 }
 
-function matchesPattern(pattern: RegExp): Validator {
+function matchesPattern(pattern: RegExp): ValidatorFn {
     return (ctx) => {
         if (!pattern.test(String(ctx.value))) {
             throw createValidupError(
@@ -61,13 +61,13 @@ function matchesPattern(pattern: RegExp): Validator {
     };
 }
 
-function trim(): Validator {
+function trim(): ValidatorFn {
     // A sanitizer — transforms ctx.value (only relevant for compose's
     // threading semantic, not composeAll).
     return (ctx) => String(ctx.value).trim();
 }
 
-async function run(validator: ValidatorDescriptor, value: unknown): Promise<unknown> {
+async function run(validator: Validator, value: unknown): Promise<unknown> {
     return validator.run({
         key: '',
         path: [],
@@ -77,7 +77,7 @@ async function run(validator: ValidatorDescriptor, value: unknown): Promise<unkn
     });
 }
 
-async function captureFail(validator: ValidatorDescriptor, value: unknown): Promise<ValidupError> {
+async function captureFail(validator: Validator, value: unknown): Promise<ValidupError> {
     try {
         await run(validator, value);
     } catch (e) {
@@ -126,7 +126,7 @@ describe('compose (default — bail: true, fail-fast + threaded)', () => {
         // `'undefined'` (the string), passing length 9. With the rule,
         // the trimmed value from the prior stage flows through and the
         // chain returns it cleanly.
-        const voidCheck: Validator = (ctx) => {
+        const voidCheck: ValidatorFn = (ctx) => {
             if (typeof ctx.value !== 'string') {
                 throw new Error('not a string');
             }
@@ -204,7 +204,7 @@ describe('compose with { bail: false } — collect-all', () => {
     });
 
     it('synthesizes an IssueItem for non-Error throws', async () => {
-        const bad: Validator = () => {
+        const bad: ValidatorFn = () => {
             // eslint-disable-next-line no-throw-literal
             throw 'plain string failure';
         };
@@ -219,7 +219,7 @@ describe('compose with { bail: false } — collect-all', () => {
     });
 
     it('synthesizes an IssueItem for plain Error throws (not ValidupError)', async () => {
-        const bad: Validator = () => {
+        const bad: ValidatorFn = () => {
             throw new Error('plain error failure');
         };
         const err = await captureFail(compose([bad], { bail: false }), 'x');
@@ -262,7 +262,7 @@ describe('compose with { bail: false } — collect-all', () => {
 describe('compose with { oneOf: true } — any-of', () => {
     it('returns the first successful branch\'s value and skips the rest', async () => {
         let secondCalls = 0;
-        const second: Validator = (ctx) => {
+        const second: ValidatorFn = (ctx) => {
             secondCalls += 1;
 
             return ctx.value;
@@ -309,7 +309,7 @@ describe('compose with { oneOf: true } — any-of', () => {
     it('falls back to ctx.value when the winning branch returns undefined', async () => {
         // Pass-through rule: a branch that doesn\'t bother re-emitting
         // ctx.value is still a successful branch — the input flows through.
-        const voidCheck: Validator = () => undefined;
+        const voidCheck: ValidatorFn = () => undefined;
         const out = await run(
             compose([
                 minLength(10),  // fails on 'hi'
@@ -376,11 +376,11 @@ describe('compose with { oneOf: true } — any-of', () => {
     });
 
     it('synthesizes a VALUE_INVALID IssueItem for non-Error throws from a branch', async () => {
-        const branchA: Validator = () => {
+        const branchA: ValidatorFn = () => {
             // eslint-disable-next-line no-throw-literal
             throw 'plain string failure';
         };
-        const branchB: Validator = () => {
+        const branchB: ValidatorFn = () => {
             throw new Error('plain error failure');
         };
         const err = await captureFail(
@@ -405,12 +405,12 @@ describe('compose with { oneOf: true } — any-of', () => {
 
     it('re-raises an AbortError verbatim instead of folding it into a branch failure', async () => {
         const controller = new AbortController();
-        const branchA: Validator = () => {
+        const branchA: ValidatorFn = () => {
             controller.abort(new Error('cancelled mid-branch'));
 
             throw new Error('cancelled mid-branch');
         };
-        const branchB: Validator = (ctx) => ctx.value;
+        const branchB: ValidatorFn = (ctx) => ctx.value;
 
         await expect(
             compose([branchA, branchB], { oneOf: true }).run({
@@ -462,7 +462,7 @@ describe('compose with IContainer elements', () => {
     it('runs a container element in an all-strategy chain and threads its output', async () => {
         // Sanitiser produces a normalised object, the container validates it,
         // and the chain returns the container's parsed result.
-        const normalise: Validator = (ctx) => {
+        const normalise: ValidatorFn = (ctx) => {
             const v = ctx.value as Record<string, unknown>;
 
             return { street: String(v.street).trim(), city: String(v.city).trim() };
@@ -988,7 +988,7 @@ describe('compose: element validation', () => {
 });
 
 describe('compose: a failure that carries no issues', () => {
-    const empty: Validator = () => {
+    const empty: ValidatorFn = () => {
         throw new ValidupError();
     };
 

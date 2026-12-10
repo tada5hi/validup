@@ -5,10 +5,10 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { ValidatorDescriptor } from './types';
+import type { Validator } from './types';
 
 /**
- * Factory for a {@link ValidatorDescriptor}. Mirrors the
+ * Factory for a {@link Validator}. Mirrors the
  * `defineIssueItem` / `defineIssueGroup` shape used elsewhere in the
  * library so authored validators get a stable, typed construction site.
  *
@@ -23,7 +23,7 @@ import type { ValidatorDescriptor } from './types';
  * });
  */
 export function defineValidator<C = unknown, Out = unknown>(
-    descriptor: ValidatorDescriptor<C, Out>,
-): ValidatorDescriptor<C, Out> {
+    descriptor: Validator<C, Out>,
+): Validator<C, Out> {
     return descriptor;
 }

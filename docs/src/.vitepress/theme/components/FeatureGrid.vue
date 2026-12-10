@@ -52,7 +52,7 @@ const features: IFeature[] = [
                 One model. Six superpowers.
             </h2>
             <p class="vu-features-sub">
-                A small core (Container · Validator · Issue), and everything else falls out from how you compose it.
+                A small core (Container · ValidatorFn · Issue), and everything else falls out from how you compose it.
             </p>
             <div class="vu-features-grid">
                 <article

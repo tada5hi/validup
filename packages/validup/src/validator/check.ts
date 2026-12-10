@@ -5,12 +5,12 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { ValidatorDescriptor } from './types';
+import type { Validator } from './types';
 import { isObject } from '../utils';
 
 /**
- * Duck-typed guard for {@link ValidatorDescriptor}. Used by `mount()` to
- * distinguish a descriptor from a bare `Validator` function and from a
+ * Duck-typed guard for {@link Validator}. Used by `mount()` to
+ * distinguish a descriptor from a bare `ValidatorFn` function and from a
  * nested `IContainer` (which is also an object but carries `run` /
  * `safeRun` methods — the descriptor has a `run` function but no
  * `safeRun`).
@@ -19,9 +19,9 @@ import { isObject } from '../utils';
  * copy of the package — adapters bundling their own `validup` dependency,
  * pnpm workspaces with multiple installs — still round-trip cleanly.
  */
-export function isValidatorDescriptor<C = unknown, Out = unknown>(
+export function isValidator<C = unknown, Out = unknown>(
     input: unknown,
-): input is ValidatorDescriptor<C, Out> {
+): input is Validator<C, Out> {
     if (!isObject(input)) {
         return false;
     }

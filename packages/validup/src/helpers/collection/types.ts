@@ -6,14 +6,14 @@
  */
 
 import type { IContainer } from '../../container/types';
-import type { Validator, ValidatorDescriptor } from '../../validator/types';
+import type { Validator, ValidatorFn } from '../../validator/types';
 
 /**
  * The per-element target of `arrayOf` / `recordOf`: a bare validator, a
- * `ValidatorDescriptor` or a container. For a container target the element
+ * `Validator` or a container. For a container target the element
  * output is the container's `T`.
  */
-export type CollectionTarget<C = unknown, Out = unknown> = Validator<C, Out> | ValidatorDescriptor<C, Out> | IContainer<any, C>;
+export type CollectionTarget<C = unknown, Out = unknown> = ValidatorFn<C, Out> | Validator<C, Out> | IContainer<any, C>;
 
 /**
  * Output type of one element. An element whose target returns `undefined`

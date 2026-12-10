@@ -1,6 +1,6 @@
 # @validup/standard-schema
 
-A vendor-neutral validator adapter built on the [Standard Schema](https://standardschema.dev) protocol. Wrap **any** Standard-Schema-conformant library (zod 3.24+, valibot, arktype, effect-schema) as a validup `Validator`.
+A vendor-neutral validator adapter built on the [Standard Schema](https://standardschema.dev) protocol. Wrap **any** Standard-Schema-conformant library (zod 3.24+, valibot, arktype, effect-schema) as a validup `ValidatorFn`.
 
 ```bash
 npm install @validup/standard-schema validup --save
@@ -20,7 +20,7 @@ user.mount('age',   createValidator(z.number().int().positive()));
 const data = await user.run({ email: 'peter@example.com', age: 28 });
 ```
 
-The adapter calls `schema['~standard'].validate(ctx.value)` and returns a validup `ValidatorDescriptor` (interchangeable with a bare `Validator` at the mount site). On failure each `StandardSchemaV1.Issue` becomes a validup `IssueItem`, with the path normalized so `{ key }`-shape `PathSegment` entries flatten into a `PropertyKey[]`.
+The adapter calls `schema['~standard'].validate(ctx.value)` and returns a validup `Validator` (interchangeable with a bare `ValidatorFn` at the mount site). On failure each `StandardSchemaV1.Issue` becomes a validup `IssueItem`, with the path normalized so `{ key }`-shape `PathSegment` entries flatten into a `PropertyKey[]`.
 
 ## Result caching (`sideEffect`)
 
@@ -63,5 +63,5 @@ Pick `@validup/standard-schema` when you want **library portability** or are hap
 
 | Export                       | Description                                                                  |
 |------------------------------|------------------------------------------------------------------------------|
-| `createValidator(schema, options?)` | Wrap a Standard Schema (or `(ctx) => schema`) as a validup `ValidatorDescriptor`. `options.sideEffect: true` bypasses the result cache. |
+| `createValidator(schema, options?)` | Wrap a Standard Schema (or `(ctx) => schema`) as a validup `Validator`. `options.sideEffect: true` bypasses the result cache. |
 | `buildIssuesForStandardSchemaIssues(issues)` | Convert `StandardSchemaV1.Issue[]` into validup `Issue[]`.   |

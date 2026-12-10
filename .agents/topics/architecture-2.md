@@ -25,7 +25,7 @@ const out = await container.run(data); // statically typed from the mounts
 
 The interface lives in `builder/types.ts`. Three type-level pieces do the work:
 
-- **`MountTarget<C>`** = `Validator<C, any> | ValidatorDescriptor<C, any> | IBuilder<any, C> | IContainer<any, C>`: the things mountable under a key.
+- **`MountTarget<C>`** = `ValidatorFn<C, any> | Validator<C, any> | IBuilder<any, C> | IContainer<any, C>`: the things mountable under a key.
 - **`Mounted<K, V, O>`** resolves the field shape per target kind: a builder or container contributes its own accumulated `U`; a descriptor (matched before the plain validator) or validator contributes `Awaited<Out>` from its output type.
 - **`IsOptional<O>`** widens the accumulated key to `{ K?: … }` when `options.optional` is the literal `true` or a predicate — mirroring the runtime fact that an optional mount may be skipped, leaving the key absent. This relies on the `const` modifier on `mount`'s options generic to preserve the literal `true` from inline option objects; a variable typed as plain `boolean` stays required.
 - **`Spread<T>`** is cosmetic only — flattens the intersection so editors render `{ foo: string, bar: number }` rather than a chain of `&`.
@@ -52,7 +52,7 @@ Note the builder deliberately exposes only the **keyed** `mount` forms — `(key
 
 ## Compose as a twin descriptor
 
-`compose` / `composeOneOf` (`helpers/compose.ts`) return a **plain** `ValidatorDescriptor<C>`, not a function. A callable hybrid would lose `describe` / `sideEffect`, because `Container.mount` classifies functions before descriptors. Having `run` and no `safeRun`, the result takes the descriptor branch of `mount()` (pinned in `mount-dispatch.spec.ts`).
+`compose` / `composeOneOf` (`helpers/compose.ts`) return a **plain** `Validator<C>`, not a function. A callable hybrid would lose `describe` / `sideEffect`, because `Container.mount` classifies functions before descriptors. Having `run` and no `safeRun`, the result takes the descriptor branch of `mount()` (pinned in `mount-dispatch.spec.ts`).
 
 - **Twin bodies.** `composeAllBody` / `composeAnyOfBody` are generators; `run` is `ctx.sync ? runTwinSync(body) : runTwinAsync(body)`. Do not add a second loop for one mode.
 - **Element dispatch** lives in the barrel-excluded `helpers/invoke.ts`. `invokeElement(element, ctx)` yields one `op`. A container gets `isObject(ctx.value) ? ctx.value : {}` and `{ path, group, context, signal, cache }` from `ctx`: `run` on the async side, `runSync` on the sync side (`RunSyncViolationError` when missing). A descriptor's `run` or a bare function gets `ctx`; its sync side goes through `assertSyncOutcome` (`container/run-sync-violation.ts`, shared with `runBody`), which owns a thenable's rejection and throws `RunSyncViolationError` naming `ctx.path` (already absolute, key included). Other run options (`pathsToInclude`, `defaults`, …) are not forwarded: the parent narrows them per mount key, which an element lacks. `elementSideEffect(element)` is `true` for a container or a `sideEffect: true` descriptor. `assertElement` throws a `TypeError` at factory time for anything else (`compose`, `arrayOf`, `recordOf`). All are shared with the collection combinators.
@@ -125,13 +125,13 @@ interface IssueGroup extends IssueBase {
 
 Integration packages come in two shapes:
 
-1. **Validator adapters** (`@validup/standard-schema`, `@validup/zod`, `@validup/validator-js`) — expose factories or a `createValidator()` function that returns a `ValidatorDescriptor<C, Out>`. The schema-style pattern from `@validup/zod`:
+1. **Validator adapters** (`@validup/standard-schema`, `@validup/zod`, `@validup/validator-js`) — expose factories or a `createValidator()` function that returns a `Validator<C, Out>`. The schema-style pattern from `@validup/zod`:
 
 ```ts
 export function createValidator<C, Z extends ZodType>(
     input: Z | ZodCreateFn<C, Z>,
     options: { sideEffect?: boolean } = {},
-): ValidatorDescriptor<C, ZodOutput<Z>> {
+): Validator<C, ZodOutput<Z>> {
     return defineValidator<C, ZodOutput<Z>>({
         sideEffect: options.sideEffect,
         run: (ctx) => {
@@ -158,7 +158,7 @@ export function createValidator<C, Z extends ZodType>(
 
    - **Accept `T | (ctx: ValidatorContext<C>) => T`** — letting users build per-context validators (e.g. depending on `ctx.data`, `ctx.group`, or `ctx.context`).
    - **Make `createValidator<C>` generic over the validup context type** so the parent `Container<T, C>` keeps `ctx.context` typed end-to-end.
-   - **Return a `ValidatorDescriptor<C, Out>`, not a bare `Validator<C, Out>`** — wrap the closure via `defineValidator({ sideEffect, run })`. Accept a `sideEffect?: boolean` option on the public factory so callers can flip it for known-impure schemas (async refines, `superRefine` reading external state); default to undefined (cached). `@validup/validator-js` is a special case — its shipped factories know their own contract (`equals` flips `sideEffect: true` when no `expectedValue` is provided because the comparison target is read from `ctx.data`) and don't surface the option.
+   - **Return a `Validator<C, Out>`, not a bare `ValidatorFn<C, Out>`** — wrap the closure via `defineValidator({ sideEffect, run })`. Accept a `sideEffect?: boolean` option on the public factory so callers can flip it for known-impure schemas (async refines, `superRefine` reading external state); default to undefined (cached). `@validup/validator-js` is a special case — its shipped factories know their own contract (`equals` flips `sideEffect: true` when no `expectedValue` is provided because the comparison target is read from `ctx.data`) and don't surface the option.
    - **Follow `ctx.sync`.** When the foreign library has separate sync and async entry points, use the sync one when `ctx.sync` is `true` and the async one otherwise. An always-`async` `run` makes the adapter unusable under `runSync` / `safeRunSync`; a sync-first-then-async fallback invokes async refines twice and can leak an unhandled rejection. When the schema cannot run synchronously, return a thenable (with its rejection owned) so `runSync` raises `RunSyncViolationError` rather than an issue.
    - **Translate foreign errors into `Issue[]`** in a separate `error.ts` module, then throw `new ValidupError(issues)`. Use `defineIssueItem`/`defineIssueGroup` — never construct issue objects literally. (`@validup/standard-schema` is a special case: the spec only exposes `message + path`, so the resulting issues carry only the portable subset.) When the foreign library strips structural information the validup vocabulary needs (e.g. zod 4 drops `received` / `input` from the formatted `ZodError`, hiding the missing-key signal needed to emit `REQUIRED`), accept the original input as a second arg on the error-builder and probe it via `getPathValue(input, issue.path)` to recover the signal — `@validup/zod`'s `buildIssuesForZodError(error, input?)` does exactly this. Preserve the single-arg overload (gate the probe on `arguments.length > 1`) so ad-hoc callers without the input keep their existing behavior.
 

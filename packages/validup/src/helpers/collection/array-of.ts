@@ -6,7 +6,7 @@
  */
 
 import type { IContainer } from '../../container/types';
-import type { ValidatorDescriptor } from '../../validator/types';
+import type { Validator } from '../../validator/types';
 import { buildCollectionValidator } from './body';
 import type { CollectionElement, CollectionKind, CollectionTarget } from './types';
 
@@ -28,7 +28,7 @@ const ARRAY: CollectionKind = {
 
 /**
  * Validate every element of an array with one target: a bare validator,
- * a `ValidatorDescriptor` or a container (see `compose` for how each is
+ * a `Validator` or a container (see `compose` for how each is
  * invoked).
  *
  * - A value that is not an array fails with one `VALUE_INVALID` issue at
@@ -50,8 +50,8 @@ const ARRAY: CollectionKind = {
  */
 export function arrayOf<C = unknown, T extends Record<string, any> = Record<string, any>>(
     target: IContainer<T, C>,
-): ValidatorDescriptor<C, T[]>;
-export function arrayOf<C = unknown, Out = unknown>(target: CollectionTarget<C, Out>): ValidatorDescriptor<C, CollectionElement<Out>[]>;
-export function arrayOf<C = unknown>(target: CollectionTarget<C>): ValidatorDescriptor<C, unknown[]> {
-    return buildCollectionValidator(target, ARRAY) as ValidatorDescriptor<C, unknown[]>;
+): Validator<C, T[]>;
+export function arrayOf<C = unknown, Out = unknown>(target: CollectionTarget<C, Out>): Validator<C, CollectionElement<Out>[]>;
+export function arrayOf<C = unknown>(target: CollectionTarget<C>): Validator<C, unknown[]> {
+    return buildCollectionValidator(target, ARRAY) as Validator<C, unknown[]>;
 }

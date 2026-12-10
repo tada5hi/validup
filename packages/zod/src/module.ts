@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { JSONSchema, ValidatorDescriptor } from 'validup';
+import type { JSONSchema, Validator } from 'validup';
 import { ValidupError, defineValidator } from 'validup';
 import type { output as ZodOutput, ZodType } from 'zod';
 import { $ZodAsyncError, toJSONSchema } from 'zod/v4/core';
@@ -18,9 +18,9 @@ import type { ZodCreateFn, ZodCreateValidatorOptions } from './types';
  */
 
 /**
- * Wrap a zod schema as a validup `ValidatorDescriptor`. The returned
+ * Wrap a zod schema as a validup `Validator`. The returned
  * descriptor infers its `Out` type from the schema, so the builder API
- * (`defineSchema`) and any caller using the second `Validator<C, Out>`
+ * (`defineSchema`) and any caller using the second `ValidatorFn<C, Out>`
  * generic see the parsed shape (`z.output<Z>`) rather than `unknown`.
  *
  * Pass a factory `(ctx) => schema` to build per-context schemas.
@@ -33,7 +33,7 @@ import type { ZodCreateFn, ZodCreateValidatorOptions } from './types';
  * yields an already-rejected promise, which the container reports as a
  * structural `RunSyncViolationError` instead of a validation issue.
  *
- * Returned as a {@link ValidatorDescriptor} (not a bare function) so it
+ * Returned as a {@link Validator} (not a bare function) so it
  * can carry the `sideEffect` flag the validup runtime consults for its
  * result cache. Mounts unchanged via the same `container.mount(...)`
  * signatures — bare-function and descriptor inputs are interchangeable
@@ -45,7 +45,7 @@ export function createValidator<
 >(
     input: Z | ZodCreateFn<C, Z>,
     options: ZodCreateValidatorOptions = {},
-): ValidatorDescriptor<C, ZodOutput<Z>> {
+): Validator<C, ZodOutput<Z>> {
     return defineValidator<C, ZodOutput<Z>>({
         sideEffect: options.sideEffect,
         // A factory input depends on the run context, so it cannot be

@@ -92,4 +92,4 @@ When Vuelidate ships a new line, review for:
 
 - Plan: [`.agents/plans/vue.md`](../plans/vue.md) — full design and migration plan for `@validup/vue`.
 - Plan: [`.agents/plans/ilingo.md`](../plans/ilingo.md) — sibling translation package to replace `@ilingo/vuelidate`.
-- Architecture: [`.agents/architecture.md`](../architecture.md) — `Container` / `Validator` / `Issue` model that the Vue integration consumes.
+- Architecture: [`.agents/architecture.md`](../architecture.md) — `Container` / `ValidatorFn` / `Issue` model that the Vue integration consumes.

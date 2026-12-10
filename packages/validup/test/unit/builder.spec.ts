@@ -14,13 +14,13 @@ import {
 } from 'vitest';
 import {
     Container,
-    type Validator,
+    type ValidatorFn,
     ValidupError,
     defineSchema,
     isPathsStrictViolation,
 } from '../../src';
 
-const stringValidator: Validator<unknown, string> = (ctx) => {
+const stringValidator: ValidatorFn<unknown, string> = (ctx) => {
     if (typeof ctx.value !== 'string') {
         throw new Error('Value is not a string');
     }
@@ -28,7 +28,7 @@ const stringValidator: Validator<unknown, string> = (ctx) => {
     return ctx.value;
 };
 
-const numberValidator: Validator<unknown, number> = (ctx) => {
+const numberValidator: ValidatorFn<unknown, number> = (ctx) => {
     if (typeof ctx.value !== 'number') {
         throw new Error('Value is not a number');
     }
@@ -242,7 +242,7 @@ describe('src/builder', () => {
     it('threads context through validators and nested builders', async () => {
         type AppCtx = { user: string };
 
-        const validator: Validator<AppCtx, string> = (ctx) => {
+        const validator: ValidatorFn<AppCtx, string> = (ctx) => {
             assertType<AppCtx>(ctx.context);
 
             return ctx.context.user;
@@ -306,8 +306,8 @@ describe('src/builder', () => {
 
     it('overrides previous mount type when remounting the same key (last write wins)', async () => {
         // sanitize-then-validate: both mounts succeed; the second's Out becomes T[K]
-        const passthrough: Validator<unknown, string> = (ctx) => String(ctx.value);
-        const toNumber: Validator<unknown, number> = (ctx) => Number(ctx.value);
+        const passthrough: ValidatorFn<unknown, string> = (ctx) => String(ctx.value);
+        const toNumber: ValidatorFn<unknown, number> = (ctx) => Number(ctx.value);
 
         const schema = defineSchema()
             .mount('foo', passthrough)  // would type foo as string

@@ -1,6 +1,10 @@
 # Validator
 
-A `Validator<C>` is the smallest unit of work in validup:
+::: tip Renamed in validup 3
+The function type was called `Validator` in validup 2, and the descriptor type `ValidatorDescriptor` (with its guard `isValidatorDescriptor`). In validup 3 the function is `ValidatorFn`, the descriptor is `Validator` and the guard is `isValidator`.
+:::
+
+A `ValidatorFn<C>` is the smallest unit of work in validup:
 
 ```typescript
 type ValidatorContext<C = unknown> = {
@@ -14,7 +18,7 @@ type ValidatorContext<C = unknown> = {
     sync?: boolean;
 };
 
-type Validator<C = unknown> =
+type ValidatorFn<C = unknown> =
     (ctx: ValidatorContext<C>) => Promise<unknown> | unknown;
 ```
 
@@ -26,9 +30,9 @@ It receives the field's current value (plus the surrounding context), and either
 ## Writing a validator
 
 ```typescript
-import type { Validator } from 'validup';
+import type { ValidatorFn } from 'validup';
 
-const isPositiveInt: Validator = ({ value, key }) => {
+const isPositiveInt: ValidatorFn = ({ value, key }) => {
     if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
         throw new Error(`${key} must be a positive integer.`);
     }
@@ -45,7 +49,7 @@ container.mount('count', { optional: true }, isPositiveInt);
 
 ## Descriptor form: `defineValidator`
 
-A bare function works, but for richer contracts use `defineValidator({ run, ... })`: it returns a `ValidatorDescriptor<C, Out>` that `mount()` accepts interchangeably with a bare function. The wrapper attaches per-mount metadata the framework reads. Two optional fields exist: `describe`, which returns a JSON Schema of the input the validator accepts (consumed by [`container.describe()`](/guide/describe)), and `sideEffect`, the switch that opts a validator OUT of the [result cache](/guide/caching):
+A bare function works, but for richer contracts use `defineValidator({ run, ... })`: it returns a `Validator<C, Out>` that `mount()` accepts interchangeably with a bare function. The wrapper attaches per-mount metadata the framework reads. Two optional fields exist: `describe`, which returns a JSON Schema of the input the validator accepts (consumed by [`container.describe()`](/guide/describe)), and `sideEffect`, the switch that opts a validator OUT of the [result cache](/guide/caching):
 
 ```typescript
 import { defineValidator } from 'validup';
@@ -79,7 +83,7 @@ Why a descriptor instead of attaching properties on the function? Object-based m
 A validator can return a parsed value (different from `value`):
 
 ```typescript
-const toDate: Validator = ({ value, key }) => {
+const toDate: ValidatorFn = ({ value, key }) => {
     const d = new Date(value as string);
     if (Number.isNaN(d.getTime())) {
         throw new Error(`${key} must be a valid ISO date.`);
@@ -99,7 +103,7 @@ container.mount('name', isString);     // sees the trimmed value
 
 ## Composing validators: `compose`
 
-`compose(elements, options?)` folds several elements into one mountable validator. An element is a bare function, a `ValidatorDescriptor` (anything `defineValidator` or an adapter's `createValidator` returns) or a container:
+`compose(elements, options?)` folds several elements into one mountable validator. An element is a bare function, a `Validator` (anything `defineValidator` or an adapter's `createValidator` returns) or a container:
 
 ```typescript
 import { compose, composeOneOf } from 'validup';
@@ -114,7 +118,7 @@ container.mount('password', compose([isLength({ min: 8 }), matches(/[0-9]/)], { 
 container.mount('contact', composeOneOf([isEmail(), isMobilePhone(), addressContainer]));
 ```
 
-The result is a `ValidatorDescriptor`, not a function:
+The result is a `Validator`, not a function:
 
 - It follows the run mode. Under `runSync()` every element runs synchronously, and an element that returns a promise (or a container without `runSync`) throws a `RunSyncViolationError`; under `run()` it awaits each element.
 - It describes itself for [`container.describe()`](/guide/describe): `{ allOf: [...] }` for `compose`, `{ anyOf: [...] }` for `composeOneOf`, when every element can describe itself. Otherwise it is `{}`.
@@ -129,7 +133,7 @@ To validate every element of an array or record, see [Collections](/guide/collec
 
 The integration adapters (`@validup/zod`, `@validup/standard-schema`) accept either a schema or a function `(ctx) => schema`. The function form lets you build a per-call schema from `ctx.group`, `ctx.context`, or `ctx.data`. `@validup/validator-js` factories aren't lazy by default: they bind their options at factory-build time; wrap them in a closure if you need per-context configuration.
 
-Every adapter returns a `ValidatorDescriptor` (interchangeable with a bare `Validator` at the mount site), so the cache integration is end-to-end. The schema adapters (`@validup/zod`, `@validup/standard-schema`) accept a `{ sideEffect: true }` option on their `createValidator(schema, options?)` factory for opting out of caching per call:
+Every adapter returns a `Validator` (interchangeable with a bare `ValidatorFn` at the mount site), so the cache integration is end-to-end. The schema adapters (`@validup/zod`, `@validup/standard-schema`) accept a `{ sideEffect: true }` option on their `createValidator(schema, options?)` factory for opting out of caching per call:
 
 ```typescript
 import { createValidator } from '@validup/zod';
@@ -143,7 +147,7 @@ container.mount('email', createValidator(zSchema, { sideEffect: true }));       
 For your own validators, the same pattern is just a closure:
 
 ```typescript
-const isUniqueEmail = (db: Db): Validator => async ({ value }) => {
+const isUniqueEmail = (db: Db): ValidatorFn => async ({ value }) => {
     if (await db.users.findOne({ email: value })) {
         throw new Error('Email already in use.');
     }
@@ -156,7 +160,7 @@ container.mount('email', isUniqueEmail(db));
 If you'd rather thread context through the run rather than capture it in a closure, use the `Container<T, C>` second generic and read `ctx.context`:
 
 ```typescript
-const isUniqueEmail: Validator<{ db: Db }> = async ({ value, context }) => {
+const isUniqueEmail: ValidatorFn<{ db: Db }> = async ({ value, context }) => {
     if (await context.db.users.findOne({ email: value })) {
         throw new Error('Email already in use.');
     }
@@ -176,7 +180,7 @@ Validators may be sync or async. `run()` always awaits; `runSync()` throws if th
 `ctx.sync` tells a validator which mode invoked it: `true` under `runSync()` / `safeRunSync()`, `false` under `run()` / `safeRun()` / `parallel: true`. Nested containers and `compose` elements see the same value as the mount that reached them. A validator wrapping a library with separate sync and async entry points can branch on it:
 
 ```typescript
-const parseUser: Validator = (ctx) => (ctx.sync ?
+const parseUser: ValidatorFn = (ctx) => (ctx.sync ?
     schema.parse(ctx.value) :
     schema.parseAsync(ctx.value));
 ```
@@ -188,7 +192,7 @@ The flag selects how a result is computed, never what it is. The [result cache](
 If the run was started with `{ signal }`, the validator receives the same `signal` in `ctx.signal`. Forward it to async work that supports cancellation:
 
 ```typescript
-const fetchProfile: Validator = async ({ value, signal }) => {
+const fetchProfile: ValidatorFn = async ({ value, signal }) => {
     const r = await fetch(`/profile/${value}`, { signal });
     return r.json();
 };
