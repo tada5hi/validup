@@ -78,6 +78,10 @@ type ZodCreateFn<C = unknown> = (ctx: ValidatorContext<C>) => ZodType;
 
 `createValidator<C>(...)` is generic over the validup context, so factories can read typed `ctx.context` when the parent declares one (`Container<T, C>`).
 
+## Describe
+
+`createValidator(schema)` describes itself via `z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' })`, so [`container.describe()`](/guide/describe) reports the input shape (a transform describes what it accepts). A factory input `(ctx) => schema` depends on the run context and is described as `{}`, as is a schema zod cannot convert.
+
 ## Zod → Validup
 
 The parse entry point follows the run mode the validator sees on `ctx.sync`: under `run` / `safeRun` the adapter calls `safeParseAsync`, under `runSync` / `safeRunSync` it calls `safeParse` and returns synchronously, so a container mixing zod mounts with other synchronous validators can be driven by [`runSync`](/guide/run-modes). A schema that needs async parsing (an async `refine` or `transform`) cannot run synchronously; under `runSync` it raises a `RunSyncViolationError`, which is structural and not folded into the issue list. Avoid driving such a schema with `runSync`: zod starts the async refinement before it gives up on the synchronous parse and drops its promise, so a refinement that rejects surfaces as an unhandled rejection the adapter cannot catch ([colinhacks/zod#6774](https://github.com/colinhacks/zod/issues/6774)).

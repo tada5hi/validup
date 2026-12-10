@@ -10,31 +10,19 @@ It is synchronous and never touches input data.
 
 ## Example
 
-Each validator describes itself through the optional `describe` member of [`defineValidator`](/guide/validator). The container composes those parts:
+Each validator describes itself (see [Writing a describable validator](#writing-a-describable-validator)); zod validators do so automatically. The container composes those parts:
 
 ```typescript
-import { Container, defineValidator } from 'validup';
-
-const cidrList = defineValidator({
-    run: (ctx) => { /* ... */ return ctx.value; },
-    describe: () => ({
-        type: 'array',
-        items: { type: 'string', format: 'cidrv4' },
-        minItems: 1,
-    }),
-});
-
-const flag = defineValidator({
-    run: (ctx) => { /* ... */ return ctx.value; },
-    describe: () => ({ type: 'boolean' }),
-});
+import { Container } from 'validup';
+import { createValidator } from '@validup/zod';
+import { z } from 'zod';
 
 class IpRangePolicyValidator extends Container<{ cidrs: string[]; invert?: boolean }> {
     protected initialize() {
         super.initialize();
 
-        this.mount('cidrs', cidrList);
-        this.mount('invert', { optional: true }, flag);
+        this.mount('cidrs', createValidator(z.array(z.cidrv4()).min(1)));
+        this.mount('invert', { optional: true }, createValidator(z.boolean()));
     }
 }
 
@@ -43,7 +31,7 @@ new IpRangePolicyValidator().describe();
 //   $schema: 'https://json-schema.org/draft/2020-12/schema',
 //   type: 'object',
 //   properties: {
-//     cidrs: { type: 'array', items: { type: 'string', format: 'cidrv4' }, minItems: 1 },
+//     cidrs: { type: 'array', items: { type: 'string', format: 'cidrv4', pattern: '...' }, minItems: 1 },
 //     invert: { type: 'boolean' },
 //   },
 //   required: ['cidrs'],
@@ -128,7 +116,11 @@ A third-party `IContainer` may implement the optional `describe()` method too; a
 
 ## Adapters
 
-Self-describing validators for `@validup/zod`, `@validup/standard-schema` and `@validup/validator-js` land with those packages. Until then, their validators are described as `{}`.
+| Package | Description |
+|---------|-------------|
+| `@validup/zod` | `createValidator(schema)` describes itself with `z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' })`: the input shape, so a transform describes what it accepts, not what it returns. Recursive `z.lazy` schemas stay resolvable when nested. A factory input `(ctx) => schema` depends on the run context and is described as `{}`, as is a schema zod cannot convert. |
+
+`@validup/standard-schema` and `@validup/validator-js` land with their own packages. Until then, their validators are described as `{}`.
 
 ::: tip Related
 - [Validator](/guide/validator): `defineValidator` and the descriptor shape.

@@ -116,6 +116,16 @@ container.mount('email', createValidator(asyncZodSchema, { sideEffect: true }));
 
 Pass `{ sideEffect: true }` for schemas with async refines or `superRefine` calls reading external state; the framework will then re-run them on every invocation, ignoring any cached entry.
 
+## Describe
+
+`createValidator(schema)` describes itself, so `container.describe()` returns a JSON Schema (draft 2020-12) of the input. The schema comes from `z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' })`, so a transform describes what it accepts. A factory input `(ctx) => schema` and a schema zod cannot convert are described as `{}`.
+
+```typescript
+container.mount('cidrs', createValidator(z.array(z.cidrv4()).min(1)));
+container.describe();
+// properties.cidrs: { type: 'array', items: { type: 'string', format: 'cidrv4', ... }, minItems: 1 }
+```
+
 ## Error Mapping
 
 ### Zod → Validup

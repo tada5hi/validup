@@ -5,10 +5,10 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { ValidatorDescriptor } from 'validup';
+import type { JSONSchema, ValidatorDescriptor } from 'validup';
 import { ValidupError, defineValidator } from 'validup';
 import type { output as ZodOutput, ZodType } from 'zod';
-import { $ZodAsyncError } from 'zod/v4/core';
+import { $ZodAsyncError, toJSONSchema } from 'zod/v4/core';
 import { buildIssuesForZodError } from './error';
 
 import type { ZodCreateFn, ZodCreateValidatorOptions } from './types';
@@ -48,6 +48,17 @@ export function createValidator<
 ): ValidatorDescriptor<C, ZodOutput<Z>> {
     return defineValidator<C, ZodOutput<Z>>({
         sideEffect: options.sideEffect,
+        // A factory input depends on the run context, so it cannot be
+        // described statically and stays `{}` (describe left unset).
+        describe: typeof input === 'function' ?
+            undefined :
+            () => {
+                try {
+                    return toJSONSchema(input, { io: 'input', unrepresentable: 'any' }) as JSONSchema;
+                } catch {
+                    return {};
+                }
+            },
         run: (ctx) => {
             const zod = typeof input === 'function' ? input(ctx) : input;
 

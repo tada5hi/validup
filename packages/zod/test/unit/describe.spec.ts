@@ -1,0 +1,144 @@
+/*
+ * Copyright (c) 2026.
+ * Author Peter Placzek (tada5hi)
+ * For the full copyright and license information,
+ * view the LICENSE file that was distributed with this source code.
+ */
+
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import type { JSONSchema } from 'validup';
+import { Container, compose, each } from 'validup';
+import { createValidator } from '../../src';
+
+function collectRefs(input: unknown, refs: string[] = []): string[] {
+    if (Array.isArray(input)) {
+        input.forEach((el) => collectRefs(el, refs));
+
+        return refs;
+    }
+
+    if (input && typeof input === 'object') {
+        for (const [key, value] of Object.entries(input)) {
+            if (key === '$ref' && typeof value === 'string') {
+                refs.push(value);
+            } else {
+                collectRefs(value, refs);
+            }
+        }
+    }
+
+    return refs;
+}
+
+function resolvePointer(root: JSONSchema, ref: string): unknown {
+    expect(ref.startsWith('#')).toBe(true);
+
+    const parts = ref.slice(1).split('/').filter((part) => part.length > 0);
+    let current: unknown = root;
+
+    for (const part of parts) {
+        current = (current as Record<string, unknown>)[part.replace(/~1/g, '/').replace(/~0/g, '~')];
+    }
+
+    return current;
+}
+
+describe('zod describe', () => {
+    it('describes the issue example (IpRangePolicyValidator)', () => {
+        class V extends Container<{ cidrs: string[]; invert?: boolean }> {
+            protected override initialize() {
+                super.initialize();
+                this.mount('cidrs', createValidator(z.array(z.cidrv4()).min(1)));
+                this.mount('invert', { optional: true }, createValidator(z.boolean()));
+            }
+        }
+
+        // zod 4 also emits a `pattern` for `cidrv4`, so match structurally.
+        expect(new V().describe()).toMatchObject({
+            $schema: 'https://json-schema.org/draft/2020-12/schema',
+            type: 'object',
+            properties: {
+                cidrs: {
+                    type: 'array', 
+                    items: { type: 'string', format: 'cidrv4' }, 
+                    minItems: 1, 
+                },
+                invert: { type: 'boolean' },
+            },
+            required: ['cidrs'],
+        });
+    });
+
+    it('leaves describe unset for a function input', () => {
+        const descriptor = createValidator(() => z.string());
+
+        expect(descriptor.describe).toBeUndefined();
+
+        const container = new Container<{ a: string }>();
+
+        container.mount('a', descriptor);
+        expect(container.describe().properties).toEqual({ a: {} });
+    });
+
+    it('describes input, not output, for transforms', () => {
+        const schema = createValidator(z.string().transform(Number)).describe!({});
+
+        expect(schema).toMatchObject({ type: 'string' });
+    });
+
+    it('returns {} instead of throwing when zod cannot convert the schema', () => {
+        const bad = createValidator({} as any);
+
+        expect(() => bad.describe!({})).not.toThrow();
+        expect(bad.describe!({})).toEqual({});
+    });
+
+    it('keeps recursive z.lazy refs resolvable when nested', () => {
+        type Node = { name: string; children: Node[] };
+        const node: z.ZodType<Node> = z.lazy(() => z.object({
+            name: z.string(),
+            children: z.array(node),
+        }));
+
+        const container = new Container<{ tree: Node }>();
+
+        container.mount('tree', createValidator(node));
+
+        const schema = container.describe();
+        const refs = collectRefs(schema);
+
+        expect(refs.length).toBeGreaterThan(0);
+        refs.forEach((ref) => {
+            const target = resolvePointer(schema, ref);
+
+            expect(target).toBeTypeOf('object');
+            expect(target).not.toBeNull();
+        });
+    });
+
+    it('hub pattern: compose(array schema, each(container))', () => {
+        const child = new Container<{ name: string }>();
+
+        child.mount('name', createValidator(z.string()));
+
+        const parent = new Container<{ components: { name: string }[] }>();
+
+        parent.mount('components', compose([
+            createValidator(z.array(z.any()).min(1)),
+            each(child),
+        ]));
+
+        const schema = parent.describe();
+        const { components } = (schema.properties as any);
+
+        expect(components.allOf).toHaveLength(2);
+        expect(components.allOf[0]).toMatchObject({ type: 'array', minItems: 1 });
+        expect(components.allOf[1]).toMatchObject({
+            type: 'array',
+            items: { type: 'object', properties: { name: { type: 'string' } } },
+        });
+        expect(components.allOf[0].$schema).toBeUndefined();
+        expect(components.allOf[1].items.$schema).toBeUndefined();
+    });
+});
