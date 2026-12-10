@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { IssueCode, flattenIssueItems } from '@ebec/core';
+import { IssueCode, defineIssueItem, flattenIssueItems } from '@ebec/core';
 import {
     Container,
     ResultCache,
@@ -238,6 +238,28 @@ describe('each / eachValue', () => {
         }));
 
         await expect(c.run({ items: [0, 1] }, { signal: controller.signal })).rejects.toBe(reason);
+    });
+
+    it('rethrows the original ValidupError when a container element aborts the run', async () => {
+        for (const wrap of [(c: Container) => each(c), (c: Container) => compose([c])]) {
+            const controller = new AbortController();
+            const saved = new ValidupError([defineIssueItem({ path: ['x'], message: 'stop' })]);
+            const child = new Container();
+
+            child.mount('x', () => {
+                controller.abort(saved);
+
+                throw saved;
+            });
+
+            const c = new Container();
+
+            c.mount('items', wrap(child));
+
+            const input = { items: [{ x: 1 }] };
+
+            await expect(c.run(input, { signal: controller.signal })).rejects.toBe(saved);
+        }
     });
 
     it('rejects with signal.reason when the last element aborts and returns', async () => {

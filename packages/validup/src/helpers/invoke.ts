@@ -13,6 +13,7 @@ import { op } from 'twinop';
 // `container/module.ts`, which imports from `../helpers`.
 import { isContainer } from '../container/check';
 import { RunSyncViolationError, assertSyncOutcome } from '../container/run-sync-violation';
+import { isStructuralThrow } from '../container/structural-throw';
 import type { IContainer } from '../container/types';
 import { ValidupError } from '../error/base';
 import { isValidupError } from '../error/check';
@@ -133,7 +134,8 @@ export function* invokeElement<C>(
                 },
             );
         } catch (e) {
-            if (isValidupError(e)) {
+            // Cancellation and structural throws keep their identity.
+            if (!isStructuralThrow(e, ctx.signal) && isValidupError(e)) {
                 // Mark copies, not the thrown issues: the same issue objects
                 // may be thrown again by a mount that is not a container.
                 const issues = e.issues.map((issue) => {
