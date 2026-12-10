@@ -30,8 +30,9 @@ export interface CreateValidatorOptions extends BaseFactoryOptions {
      */
     data?: Record<string, unknown>;
     /**
-     * JSON Schema returned by `describe()`. Defaults to
-     * `{ type: 'string' }` (validator.js predicates take strings).
+     * JSON Schema the descriptor's `describe()` returns (a copy per call).
+     * Defaults to `{ type: 'string' }` (validator.js predicates take
+     * strings).
      */
-    describe?: JSONSchema;
+    schema?: JSONSchema;
 }

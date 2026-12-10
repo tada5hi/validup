@@ -131,20 +131,20 @@ container.mount('phone', createValidator(
 ));
 ```
 
-`createValidator(fn, { code, message, data?, sideEffect?, describe? })`:
+`createValidator(fn, { code, message, data?, sideEffect?, schema? })`:
 
 - `fn`: any function with the signature `(value: string, ...args: any[]) => boolean`. validator.js's predicates all fit.
 - `code`: the validup `IssueCode` (or any project-specific string) attached to the resulting `IssueItem`. `IssueItem.code` widens to `IssueCode | (string & {})`, so ad-hoc strings are accepted.
 - `message`: fallback English message on `IssueItem.message`. Always set this; i18n catalogs key off `code`, but consumers without an i18n setup see the message directly.
 - `data`: structured payload surfaced on `IssueItem.data`. Optional; templates that reference placeholders (`{locale}`, `{min}`, …) resolve against this.
 - `sideEffect`: optional flag for the rare case where the wrapped predicate captures external state. Default is cache-eligible.
-- `describe`: optional JSON Schema returned by `describe()`. Defaults to `{ type: 'string' }`.
+- `schema`: optional JSON Schema the descriptor's `describe()` returns (a fresh copy per call). Defaults to `{ type: 'string' }`.
 
 The wrap stringifies `ctx.value` via `toValidatorString` before calling `fn` (same as the factories) so consumers can mount on `number`-shaped fields without manual coercion.
 
 ## Describing the input
 
-Factories describe themselves for `Container.describe()` as `type: 'string'` plus only the constraints they enforce: `isEmail` (`format: 'email'`), `isUUID` (`format: 'uuid'`), `isIP({ version })` (`ipv4` / `ipv6`), `isLength` (`minLength` / `maxLength`), `matches` (`pattern`, flagless regexes only) and `isAlpha` / `isAlphanumeric` (default locale, no `ignore`). `isURL`, `isInt`, `isFloat`, `isNumeric`, `isDecimal`, `isDate` and `isISO8601` stay plain strings because validator.js accepts shapes the matching JSON Schema keywords would reject. `createValidator(fn, { describe })` takes an explicit schema; the default is `{ type: 'string' }`. See the [describe guide](https://validup.tada5hi.net/guide/describe).
+Factories describe themselves for `Container.describe()` as `type: 'string'` plus only the constraints they enforce: `isEmail` (`format: 'email'`), `isUUID` (`format: 'uuid'`), `isIP({ version })` (`ipv4` / `ipv6`), `isLength` (`minLength` / `maxLength`), `matches` (`pattern`, flagless regexes only) and `isAlpha` / `isAlphanumeric` (default locale, no `ignore`). `isURL`, `isInt`, `isFloat`, `isNumeric`, `isDecimal`, `isDate` and `isISO8601` stay plain strings because validator.js accepts shapes the matching JSON Schema keywords would reject. `createValidator(fn, { schema })` takes an explicit schema; the default is `{ type: 'string' }`. See the [describe guide](https://validup.tada5hi.net/guide/describe).
 
 ## Per-call message override
 

@@ -84,7 +84,9 @@ export function createValidator<C = unknown>(
 
     return defineValidator<C>({
         sideEffect: options.sideEffect,
-        describe: () => options.describe ?? { type: 'string' },
+        // A copy per call, so a caller mutating the result cannot change
+        // what the next `describe()` returns.
+        describe: () => (options.schema ? structuredClone(options.schema) : { type: 'string' }),
         run: (ctx) => {
             const stringified = toValidatorString(ctx.value);
 

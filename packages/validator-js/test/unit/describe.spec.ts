@@ -120,8 +120,28 @@ describe('describe()', () => {
         expect(schemaOf(createValidator(fn, {
             code: 'x',
             message: 'm',
-            describe: { type: 'string', format: 'x' },
+            schema: { type: 'string', format: 'x' },
         }))).toStrictEqual({ type: 'string', format: 'x' });
+    });
+
+    it('createValidator returns a fresh schema per describe() call', () => {
+        const schema = { type: 'string', format: 'x' };
+        const descriptor = createValidator(validator.isCreditCard, {
+            code: 'x', 
+            message: 'm', 
+            schema, 
+        });
+
+        const first = descriptor.describe!({});
+
+        expect(first).not.toBe(schema);
+        first.format = 'mutated';
+        expect(descriptor.describe!({})).toStrictEqual({ type: 'string', format: 'x' });
+        expect(schema.format).toBe('x');
+
+        const fallback = createValidator(validator.isCreditCard, { code: 'x', message: 'm' });
+
+        expect(fallback.describe!({})).not.toBe(fallback.describe!({}));
     });
 
     it('Container.describe nests the schema', () => {
