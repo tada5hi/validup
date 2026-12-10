@@ -1,0 +1,129 @@
+# Describe
+
+`container.describe()` returns a [JSON Schema](https://json-schema.org/draft/2020-12) (draft 2020-12, as a plain object) of the input the container accepts. Use it to render a form for an arbitrary container, or to publish an API contract, without restating the shape by hand.
+
+```typescript
+describe(options?: { group?: string }): JSONSchema;
+```
+
+It is synchronous and never touches input data.
+
+## Example
+
+Each validator describes itself through the optional `describe` member of [`defineValidator`](/guide/validator). The container composes those parts:
+
+```typescript
+import { Container, defineValidator } from 'validup';
+
+const cidrList = defineValidator({
+    run: (ctx) => { /* ... */ return ctx.value; },
+    describe: () => ({
+        type: 'array',
+        items: { type: 'string', format: 'cidrv4' },
+        minItems: 1,
+    }),
+});
+
+const flag = defineValidator({
+    run: (ctx) => { /* ... */ return ctx.value; },
+    describe: () => ({ type: 'boolean' }),
+});
+
+class IpRangePolicyValidator extends Container<{ cidrs: string[]; invert?: boolean }> {
+    protected initialize() {
+        super.initialize();
+
+        this.mount('cidrs', cidrList);
+        this.mount('invert', { optional: true }, flag);
+    }
+}
+
+new IpRangePolicyValidator().describe();
+// {
+//   $schema: 'https://json-schema.org/draft/2020-12/schema',
+//   type: 'object',
+//   properties: {
+//     cidrs: { type: 'array', items: { type: 'string', format: 'cidrv4' }, minItems: 1 },
+//     invert: { type: 'boolean' },
+//   },
+//   required: ['cidrs'],
+// }
+```
+
+## What the schema promises
+
+`describe()` returns the **intended input**: what a well-formed client should send. The schema may be **stricter** than the runtime (input valid against the schema passes `run()`, but `run()` may accept more), and it never invents a rule. Anything that cannot describe itself is `{}`, which accepts any value.
+
+Known, accepted gaps between the schema and the runtime:
+
+- A mount without `optional` is listed in `required`, even if its validator happens to accept a missing key.
+- `optionalValue` skips (for example `null` or `''`) do not widen the type.
+- validator.js coerces numbers and booleans to strings, but its schemas stay `type: 'string'`.
+- A key mounted twice becomes `allOf`, although the second mount runs against the first one's output.
+
+A client validating with the schema (for example with ajv) may therefore reject edge input the server would have accepted or coerced.
+
+## How mounts map to the schema
+
+| Mount                                         | Schema                                                                              |
+|-----------------------------------------------|-------------------------------------------------------------------------------------|
+| `mount('name', validator)`                    | `properties.name` from the validator's `describe()`                                 |
+| Bare function or descriptor without `describe` | `{}`                                                                               |
+| `mount('address', childContainer)`            | `properties.address` from `childContainer.describe()` (its `$schema` is dropped)    |
+| `mount(childContainer)` (keyless)             | The child's properties and `required` merge into the parent                         |
+| `mount('a.b', validator)`                     | Nested: `properties.a` is `{ type: 'object', properties: { b } }`; shared prefixes merge |
+| `mount('tags[0]', validator)`                 | `properties.tags` is `{ type: 'array' }` with no `items` constraint                 |
+| No `optional` on the mount                    | The key (and every parent segment of a dotted path) is listed in `required`         |
+| `optional: true` or a predicate               | Not required                                                                        |
+| Same key mounted more than once               | `allOf` of the schemas at that key                                                  |
+| `new Container({ oneOf: true })`              | `{ anyOf: [...] }`, one object schema per mount, each requiring its key             |
+
+`required` is omitted when empty. `oneOf` containers use `anyOf` rather than JSON Schema `oneOf`: the runtime passes when **any** mount passes, while `oneOf` would reject an input that matches two branches.
+
+Only the root carries `$schema`. When a nested schema brings its own `$defs` (recursive schemas do), they are hoisted into the root `$defs` under a name prefixed with the mount path (`tree_Node` for a `Node` definition mounted at `tree`), and every `$ref` is rewritten so it still resolves. A nested schema that references its own root (`$ref: '#'`) is moved into the root `$defs` as a whole.
+
+## Groups
+
+Pass `group` to describe only the mounts active for that group. Selection follows exactly the same rule as [`run()`](/guide/groups): ungrouped mounts always appear, `'*'` selects every mount, and without a group only ungrouped and `'*'`-grouped mounts appear. The group is forwarded to nested containers and to each validator's `describe()`.
+
+```typescript
+const user = new Container<{ id: string; name: string }>();
+user.mount('id', { group: 'update' }, uuid);
+user.mount('name', str);
+
+user.describe({ group: 'create' }); // properties: { name }
+user.describe({ group: 'update' }); // properties: { id, name }
+```
+
+So a create form and an update form can be rendered from the same container.
+
+## Writing a describable validator
+
+Add `describe` next to `run` in `defineValidator`. It receives the `DescribeOptions` (currently `{ group?: string }`) and returns a `JSONSchema`:
+
+```typescript
+const slug = defineValidator({
+    run: (ctx) => {
+        if (typeof ctx.value !== 'string' || !/^[a-z0-9-]+$/.test(ctx.value)) {
+            throw new Error('Value must be a slug.');
+        }
+
+        return ctx.value;
+    },
+    describe: () => ({ type: 'string', pattern: '^[a-z0-9-]+$' }),
+});
+```
+
+Describe the rule `run` enforces, never a looser or unrelated one. When a rule has no JSON Schema equivalent, describe what you can (for example `{ type: 'string' }`) or omit `describe` and let the container report `{}`.
+
+A third-party `IContainer` may implement the optional `describe()` method too; a parent reports a child container without one as `{}`.
+
+## Adapters
+
+Self-describing validators for `@validup/zod`, `@validup/standard-schema` and `@validup/validator-js` land with those packages. Until then, their validators are described as `{}`.
+
+::: tip Related
+- [Validator](/guide/validator): `defineValidator` and the descriptor shape.
+- [Groups](/guide/groups): the selection rule `describe()` shares with `run()`.
+- [One-Of](/guide/one-of): branch containers, described as `anyOf`.
+:::

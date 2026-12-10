@@ -37,6 +37,7 @@ Mount any validator function (or nested container) onto any path of your input, 
 - [Defaults](#defaults)
 - [Context](#context)
 - [Cancellation](#cancellation)
+- [Describe (JSON Schema)](#describe-json-schema)
 - [Run Modes](#run-modes)
   - [Parallel Execution](#parallel-execution)
   - [Safe Run](#safe-run)
@@ -125,7 +126,7 @@ A validator's **return value** becomes the output for that path, so validators d
 
 #### Descriptor form
 
-`mount()` also accepts a `ValidatorDescriptor<C, Out>`: a small wrapper that attaches per-mount metadata the framework consults. Today the metadata is just `sideEffect`, the switch that opts a validator out of the [result cache](#result-caching).
+`mount()` also accepts a `ValidatorDescriptor<C, Out>`: a small wrapper that attaches per-mount metadata the framework consults: `sideEffect`, the switch that opts a validator out of the [result cache](#result-caching), and `describe`, which returns a JSON Schema of the accepted input (see [Describe](#describe-json-schema)).
 
 ```typescript
 import { defineValidator } from 'validup';
@@ -607,6 +608,30 @@ await container.run(data, { cache });
 
 See [the Caching guide](https://validup.tada5hi.net/guide/caching) for the full snapshot semantics and lifecycle patterns.
 
+## Describe (JSON Schema)
+
+`container.describe(options?)` returns a JSON Schema (draft 2020-12, as a plain object) of the container's **intended input**. Each validator describes itself through the optional `describe` member of `defineValidator`; the container composes the parts:
+
+```typescript
+const str = defineValidator({ run: (ctx) => ctx.value, describe: () => ({ type: 'string' }) });
+
+const user = new Container<{ name: string; nickname?: string }>();
+user.mount('name', str);
+user.mount('nickname', { optional: true }, str);
+
+user.describe();
+// {
+//   $schema: 'https://json-schema.org/draft/2020-12/schema',
+//   type: 'object',
+//   properties: { name: { type: 'string' }, nickname: { type: 'string' } },
+//   required: ['name'],
+// }
+```
+
+Mounts without `optional` are `required`, dotted paths nest, nested containers recurse, a key mounted twice becomes `allOf`, and a `oneOf` container becomes `anyOf`. A bare function (or a descriptor without `describe`) is `{}`: the schema never invents a rule. It may be stricter than the runtime (for example, `optionalValue` skips do not widen the type). `describe({ group })` selects mounts exactly like `run({ group })`. Nested `$defs` are hoisted into the root and every `$ref` is rewritten to stay resolvable.
+
+See [the Describe guide](https://validup.tada5hi.net/guide/describe) for the full mapping and the list of accepted gaps.
+
 ## Run Modes
 
 Four methods (`container.run` / `container.runSync` / `container.safeRun` / `container.safeRunSync`) plus a `parallel` flag on the async ones cover three orthogonal axes: **sync vs async**, **throw vs no-throw `Result`**, and **sequential vs parallel** (async only):
@@ -841,6 +866,9 @@ class Container<
     // Sync variants: throw if any validator returns a Promise.
     runSync(input?: Partial<T>, options?: ContainerRunOptions<T, C>): T;
     safeRunSync(input?: Partial<T>, options?: ContainerRunOptions<T, C>): Result<T>;
+
+    // JSON Schema (draft 2020-12) of the intended input; same group selection as run().
+    describe(options?: { group?: string }): JSONSchema;
 }
 ```
 

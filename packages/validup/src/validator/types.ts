@@ -6,6 +6,7 @@
  */
 
 import type { IResultCache } from '../cache';
+import type { DescribeOptions, JSONSchema } from '../describe';
 
 export type ValidatorContext<C = unknown> = {
     /**
@@ -129,4 +130,16 @@ export type ValidatorDescriptor<C = unknown, Out = unknown> = {
      * The validator function. Same shape as a bare-function mount.
      */
     run: Validator<C, Out>,
+
+    /**
+     * Describe the input this validator accepts as a JSON Schema (draft
+     * 2020-12). Consulted by `Container.describe()`; a validator without
+     * it is described as `{}` (any value).
+     *
+     * Return the intended input: the schema may be stricter than what
+     * `run` accepts, but must never claim a rule `run` does not enforce.
+     * A `$schema` keyword is allowed and stripped when the schema is nested;
+     * `$defs` are hoisted into the root document.
+     */
+    describe?: (options: DescribeOptions) => JSONSchema,
 };

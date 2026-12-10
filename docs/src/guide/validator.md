@@ -45,7 +45,7 @@ container.mount('count', { optional: true }, isPositiveInt);
 
 ## Descriptor form: `defineValidator`
 
-A bare function works, but for richer contracts use `defineValidator({ run, ... })`: it returns a `ValidatorDescriptor<C, Out>` that `mount()` accepts interchangeably with a bare function. The wrapper attaches per-mount metadata the framework reads at run time. Today the only metadata field is `sideEffect`, the switch that opts a validator OUT of the [result cache](/guide/caching):
+A bare function works, but for richer contracts use `defineValidator({ run, ... })`: it returns a `ValidatorDescriptor<C, Out>` that `mount()` accepts interchangeably with a bare function. The wrapper attaches per-mount metadata the framework reads. Two optional fields exist: `describe`, which returns a JSON Schema of the input the validator accepts (consumed by [`container.describe()`](/guide/describe)), and `sideEffect`, the switch that opts a validator OUT of the [result cache](/guide/caching):
 
 ```typescript
 import { defineValidator } from 'validup';

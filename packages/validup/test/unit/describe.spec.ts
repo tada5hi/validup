@@ -1,0 +1,439 @@
+/*
+ * Copyright (c) 2026.
+ * Author Peter Placzek (tada5hi)
+ * For the full copyright and license information,
+ * view the LICENSE file that was distributed with this source code.
+ */
+
+import { describe, expect, it } from 'vitest';
+import type { JSONSchema } from '../../src';
+import { Container, defineValidator } from '../../src';
+import { describeTarget, hoistDefs, stripSchemaKeyword } from '../../src/describe/helpers';
+
+const DIALECT = 'https://json-schema.org/draft/2020-12/schema';
+
+const str = defineValidator({ run: (c) => c.value, describe: () => ({ type: 'string' }) });
+const num = defineValidator({ run: (c) => c.value, describe: () => ({ type: 'number' }) });
+
+function collectRefs(input: unknown, refs: string[] = []): string[] {
+    if (Array.isArray(input)) {
+        input.forEach((el) => collectRefs(el, refs));
+
+        return refs;
+    }
+
+    if (input && typeof input === 'object') {
+        for (const [key, value] of Object.entries(input)) {
+            if (key === '$ref' && typeof value === 'string') {
+                refs.push(value);
+            } else {
+                collectRefs(value, refs);
+            }
+        }
+    }
+
+    return refs;
+}
+
+function resolvePointer(root: JSONSchema, ref: string): unknown {
+    expect(ref.startsWith('#')).toBe(true);
+
+    const parts = ref.slice(1).split('/').filter((part) => part.length > 0);
+    let current: unknown = root;
+
+    for (const part of parts) {
+        current = (current as Record<string, unknown>)[part.replace(/~1/g, '/').replace(/~0/g, '~')];
+    }
+
+    return current;
+}
+
+describe('src/container/describe', () => {
+    it('builds an object schema with required from non-optional mounts', () => {
+        const c = new Container();
+
+        c.mount('name', str);
+        c.mount('age', { optional: true }, num);
+        expect(c.describe()).toEqual({
+            $schema: DIALECT,
+            type: 'object',
+            properties: { name: { type: 'string' }, age: { type: 'number' } },
+            required: ['name'],
+        });
+    });
+
+    it('treats a predicate optional as not required and optional: false as required', () => {
+        const c = new Container();
+
+        c.mount('a', { optional: (v) => v === '' }, str);
+        c.mount('b', { optional: false }, str);
+        expect(c.describe().required).toEqual(['b']);
+    });
+
+    it('describes a bare function or describe-less descriptor as {}', () => {
+        const c = new Container();
+
+        c.mount('x', (ctx) => ctx.value);
+        c.mount('y', defineValidator({ run: (ctx) => ctx.value }));
+
+        const schema = c.describe();
+
+        expect(schema.properties).toEqual({ x: {}, y: {} });
+        expect(schema.required).toEqual(['x', 'y']);
+    });
+
+    it('nests dotted paths and merges shared prefixes', () => {
+        const c = new Container();
+
+        c.mount('a.b', str);
+        c.mount('a.c', num);
+        expect(c.describe()).toEqual({
+            $schema: DIALECT,
+            type: 'object',
+            properties: {
+                a: {
+                    type: 'object',
+                    properties: { b: { type: 'string' }, c: { type: 'number' } },
+                    required: ['b', 'c'],
+                },
+            },
+            required: ['a'],
+        });
+    });
+
+    it('does not require a parent whose nested mounts are all optional', () => {
+        const c = new Container();
+
+        c.mount('a.b', { optional: true }, str);
+        expect(c.describe()).toEqual({
+            $schema: DIALECT,
+            type: 'object',
+            properties: { a: { type: 'object', properties: { b: { type: 'string' } } } },
+        });
+    });
+
+    it('describes a numeric path segment as an array without items', () => {
+        const c = new Container();
+
+        c.mount('tags[0]', str);
+        expect(c.describe().properties).toEqual({ tags: { type: 'array' } });
+    });
+
+    it('recurses into a keyed container mount without repeating $schema', () => {
+        const child = new Container();
+
+        child.mount('street', str);
+
+        const c = new Container();
+
+        c.mount('address', child);
+        expect(c.describe()).toEqual({
+            $schema: DIALECT,
+            type: 'object',
+            properties: {
+                address: {
+                    type: 'object',
+                    properties: { street: { type: 'string' } },
+                    required: ['street'],
+                },
+            },
+            required: ['address'],
+        });
+    });
+
+    it('merges a keyless container mount into the parent', () => {
+        const child = new Container();
+
+        child.mount('a', str);
+        child.mount('shared', { optional: true }, num);
+
+        const c = new Container();
+
+        c.mount('shared', str);
+        c.mount(child);
+        expect(c.describe()).toEqual({
+            $schema: DIALECT,
+            type: 'object',
+            properties: {
+                shared: { allOf: [{ type: 'string' }, { type: 'number' }] },
+                a: { type: 'string' },
+            },
+            required: ['shared', 'a'],
+        });
+    });
+
+    it('describes a container without describe() as {}', () => {
+        const foreign = {
+            run: async () => ({}),
+            safeRun: async () => ({ success: true as const, data: {} }),
+        };
+
+        const c = new Container();
+
+        c.mount('x', foreign);
+        expect(c.describe().properties).toEqual({ x: {} });
+    });
+
+    it('selects mounts like run() for a group', () => {
+        const c = new Container();
+
+        c.mount('x', { group: 'create' }, str);
+        c.mount('y', str);
+        c.mount('z', { group: ['update', 'create'] }, num);
+        c.mount('w', { group: '*' }, num);
+
+        expect(Object.keys(c.describe({ group: 'update' }).properties as object)).toEqual(['y', 'z', 'w']);
+        expect(Object.keys(c.describe({ group: 'create' }).properties as object)).toEqual(['x', 'y', 'z', 'w']);
+        expect(Object.keys(c.describe().properties as object)).toEqual(['y', 'w']);
+        expect(Object.keys(c.describe({ group: '*' }).properties as object)).toEqual(['x', 'y', 'z', 'w']);
+    });
+
+    it('forwards the group to nested containers and validator describe()', () => {
+        const seen: (string | undefined)[] = [];
+        const probe = defineValidator({
+            run: (ctx) => ctx.value,
+            describe: (options) => {
+                seen.push(options.group);
+
+                return {};
+            },
+        });
+
+        const child = new Container();
+
+        child.mount('a', { group: 'create' }, probe);
+
+        const c = new Container();
+
+        c.mount('child', child);
+        c.mount('b', probe);
+
+        c.describe({ group: 'create' });
+        expect(seen).toEqual(['create', 'create']);
+        expect(c.describe({ group: 'update' }).properties).toEqual({
+            child: { type: 'object', properties: {} },
+            b: {},
+        });
+    });
+
+    it('uses allOf when a key is mounted twice', () => {
+        const c = new Container();
+
+        c.mount('x', str);
+        c.mount('x', num);
+        expect(c.describe().properties).toEqual({ x: { allOf: [{ type: 'string' }, { type: 'number' }] } });
+    });
+
+    it('describes a oneOf container as anyOf of single-key objects', () => {
+        const c = new Container({ oneOf: true });
+
+        c.mount('a', str);
+        c.mount('b', num);
+        expect(c.describe()).toEqual({
+            $schema: DIALECT,
+            anyOf: [
+                {
+                    type: 'object', 
+                    properties: { a: { type: 'string' } }, 
+                    required: ['a'], 
+                },
+                {
+                    type: 'object', 
+                    properties: { b: { type: 'number' } }, 
+                    required: ['b'], 
+                },
+            ],
+        });
+    });
+
+    it('strips $schema from a validator describe() result', () => {
+        const withDialect = defineValidator({
+            run: (ctx) => ctx.value,
+            describe: () => ({ $schema: DIALECT, type: 'string' }),
+        });
+
+        const c = new Container();
+
+        c.mount('x', withDialect);
+        expect(c.describe().properties).toEqual({ x: { type: 'string' } });
+    });
+
+    it('hoists $defs from nested schemas and rewrites $ref', () => {
+        const tree = defineValidator({
+            run: (ctx) => ctx.value,
+            describe: () => ({
+                $schema: DIALECT,
+                $ref: '#/$defs/Node',
+                $defs: {
+                    Node: {
+                        type: 'object',
+                        properties: { children: { type: 'array', items: { $ref: '#/$defs/Node' } } },
+                    },
+                },
+            }),
+        });
+
+        const c = new Container();
+
+        c.mount('tree', tree);
+
+        const schema = c.describe();
+
+        expect(schema.properties).toEqual({ tree: { $ref: '#/$defs/tree_Node' } });
+        expect(schema.$defs).toEqual({
+            tree_Node: {
+                type: 'object',
+                properties: { children: { type: 'array', items: { $ref: '#/$defs/tree_Node' } } },
+            },
+        });
+
+        const refs = collectRefs(schema);
+
+        expect(refs).toEqual(['#/$defs/tree_Node', '#/$defs/tree_Node']);
+        refs.forEach((ref) => expect(resolvePointer(schema, ref)).toBeDefined());
+    });
+
+    it('hoists a nested schema that references its own root', () => {
+        // zod emits `$ref: '#'` for a recursive schema without a registry id.
+        const recursive = defineValidator({
+            run: (ctx) => ctx.value,
+            describe: () => ({
+                $schema: DIALECT,
+                type: 'object',
+                properties: {
+                    name: { $ref: '#/$defs/Name' },
+                    children: { type: 'array', items: { $ref: '#' } },
+                    first: { $ref: '#/properties/name' },
+                },
+                $defs: { Name: { type: 'string' } },
+            }),
+        });
+
+        const c = new Container();
+
+        c.mount('category', recursive);
+
+        const schema = c.describe();
+
+        expect(schema.properties).toEqual({ category: { $ref: '#/$defs/category_root' } });
+        expect(schema.$defs).toEqual({
+            category_Name: { type: 'string' },
+            category_root: {
+                type: 'object',
+                properties: {
+                    name: { $ref: '#/$defs/category_Name' },
+                    children: { type: 'array', items: { $ref: '#/$defs/category_root' } },
+                    first: { $ref: '#/$defs/category_root/properties/name' },
+                },
+            },
+        });
+
+        collectRefs(schema).forEach((ref) => expect(resolvePointer(schema, ref)).toBeDefined());
+    });
+
+    it('re-prefixes $defs from a keyed child container and keeps refs resolvable', () => {
+        const tree = defineValidator({
+            run: (ctx) => ctx.value,
+            describe: () => ({
+                $ref: '#/$defs/Node',
+                $defs: { Node: { type: 'object', properties: { next: { $ref: '#/$defs/Node' } } } },
+            }),
+        });
+
+        const child = new Container();
+
+        child.mount('tree', tree);
+
+        const c = new Container();
+
+        c.mount('outer', child);
+        c.mount('tree', tree);
+
+        const schema = c.describe();
+
+        expect(Object.keys(schema.$defs as object).sort()).toEqual(['outer_tree_Node', 'tree_Node']);
+        expect(schema.properties).toEqual({
+            outer: {
+                type: 'object',
+                properties: { tree: { $ref: '#/$defs/outer_tree_Node' } },
+                required: ['tree'],
+            },
+            tree: { $ref: '#/$defs/tree_Node' },
+        });
+        collectRefs(schema).forEach((ref) => expect(resolvePointer(schema, ref)).toBeDefined());
+    });
+
+    it('omits required when empty', () => {
+        const c = new Container();
+
+        c.mount('a', { optional: true }, str);
+
+        const schema = c.describe();
+
+        expect(schema).toEqual({
+            $schema: DIALECT,
+            type: 'object',
+            properties: { a: { type: 'string' } },
+        });
+        expect('required' in schema).toBe(false);
+    });
+
+    it('describes an empty container as an object with no properties', () => {
+        expect(new Container().describe()).toEqual({
+            $schema: DIALECT,
+            type: 'object',
+            properties: {},
+        });
+    });
+});
+
+describe('src/describe/helpers', () => {
+    it('stripSchemaKeyword removes only $schema', () => {
+        expect(stripSchemaKeyword({ $schema: DIALECT, type: 'string' })).toEqual({ type: 'string' });
+    });
+
+    it('describeTarget returns undefined for targets without describe()', () => {
+        expect(describeTarget((ctx: any) => ctx.value, {})).toBeUndefined();
+        expect(describeTarget(defineValidator({ run: (ctx) => ctx.value }), {})).toBeUndefined();
+        expect(describeTarget({ type: 'string' }, {})).toBeUndefined();
+    });
+
+    it('describeTarget strips $schema from descriptors and containers', () => {
+        expect(describeTarget(str, {})).toEqual({ type: 'string' });
+
+        const c = new Container();
+
+        c.mount('a', str);
+        expect(describeTarget(c, {})).toEqual({
+            type: 'object',
+            properties: { a: { type: 'string' } },
+            required: ['a'],
+        });
+    });
+
+    it('hoistDefs suffixes colliding names', () => {
+        const defs: Record<string, JSONSchema> = { x_A: { type: 'null' } };
+        const out = hoistDefs({ $ref: '#/$defs/A', $defs: { A: { type: 'string' } } }, defs, 'x_');
+
+        expect(out).toEqual({ $ref: '#/$defs/x_A_2' });
+        expect(defs).toEqual({ x_A: { type: 'null' }, x_A_2: { type: 'string' } });
+    });
+
+    it('hoistDefs leaves $ref-like data under const / enum / default untouched', () => {
+        const defs: Record<string, JSONSchema> = {};
+        const out = hoistDefs({
+            const: { $ref: '#/$defs/A' },
+            enum: [{ $ref: '#/$defs/A' }],
+            default: { $ref: '#' },
+            properties: { a: { $ref: '#/$defs/A' } },
+            $defs: { A: { type: 'string' } },
+        }, defs, 'p_');
+
+        expect(out).toEqual({
+            const: { $ref: '#/$defs/A' },
+            enum: [{ $ref: '#/$defs/A' }],
+            default: { $ref: '#' },
+            properties: { a: { $ref: '#/$defs/p_A' } },
+        });
+    });
+});

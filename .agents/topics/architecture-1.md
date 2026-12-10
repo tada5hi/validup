@@ -28,12 +28,13 @@ A `Validator` either returns the (optionally transformed) value or throws — ty
 
 ### Validator descriptor (`packages/validup/src/validator/`)
 
-A `ValidatorDescriptor<C, Out>` wraps a `Validator` with metadata the framework consults — currently just `sideEffect`, the per-mount switch for the result cache. Authors return a descriptor instead of a bare function so the runtime can read the declared contract without inspecting closures or mutating function objects.
+A `ValidatorDescriptor<C, Out>` wraps a `Validator` with metadata: `sideEffect` (result-cache switch) and `describe`, read by `Container.describe()` (see [Describe](architecture-2.md#describe-packagesvalidupsrcdescribe)). Authors return a descriptor instead of a bare function so the runtime can read the declared contract without inspecting closures or mutating function objects.
 
 ```ts
 export type ValidatorDescriptor<C = unknown, Out = unknown> = {
     sideEffect?: boolean,  // `true` → never cached; default = cached
     run: Validator<C, Out>,
+    describe?: (options: DescribeOptions) => JSONSchema,
 };
 
 export function defineValidator<C, Out>(d: ValidatorDescriptor<C, Out>): ValidatorDescriptor<C, Out>;

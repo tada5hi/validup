@@ -79,6 +79,7 @@ export default defineConfig({
                         { text: 'Optional Values', link: '/guide/optional' },
                         { text: 'Path Filtering', link: '/guide/path-filtering' },
                         { text: 'One-Of', link: '/guide/one-of' },
+                        { text: 'Describe', link: '/guide/describe' },
                     ],
                 },
                 {

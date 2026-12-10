@@ -90,5 +90,6 @@ See [Run Modes](/guide/run-modes) for the trade-offs.
 - [Optional Values](/guide/optional): `undefined`, `null`, falsy, and predicate-based skip rules.
 - [Path Filtering](/guide/path-filtering): `pathsToInclude` / `pathsToExclude`.
 - [One-Of](/guide/one-of): branch validation, i.e. succeed if any mount passes.
+- [Describe](/guide/describe): a JSON Schema of the container's intended input.
 - [Run Modes](/guide/run-modes): sequential, parallel, sync.
 - [Cancellation](/guide/cancellation): `AbortSignal` propagation.

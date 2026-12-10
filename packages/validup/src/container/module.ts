@@ -17,6 +17,8 @@ import type {
     ResultCacheSnapshot,
 } from '../cache';
 import { GroupKey } from '../constants';
+import type { DescribeOptions, JSONSchema } from '../describe';
+import { describeMounts } from '../describe/helpers';
 import { ValidupError, isError, isValidupError } from '../error';
 import type { PathFilterResolution } from '../helpers';
 import {
@@ -289,6 +291,7 @@ export class Container<
                 path,
                 type: 'validator',
                 sideEffect: descriptor.sideEffect,
+                ...(typeof descriptor.describe === 'function' ? { describe: descriptor.describe } : {}),
             });
 
             return;
@@ -955,6 +958,25 @@ export class Container<
         } catch (e) {
             return this.wrapSafeRunError(e, options);
         }
+    }
+
+    // ----------------------------------------------
+
+    /**
+     * Describe the container's **intended input** as a JSON Schema (draft
+     * 2020-12): what a well-formed client should send. The schema may be
+     * stricter than the runtime (a non-optional mount is `required` even if
+     * its validator accepts a missing key; `optionalValue` skips do not widen
+     * the type; a key mounted twice is `allOf`) but never invents a rule:
+     * anything that cannot describe itself is `{}`.
+     *
+     * Mount selection mirrors `run()`: the same group filter decides which
+     * mounts appear. Synchronous; never touches input data.
+     */
+    describe(options: DescribeOptions = {}): JSONSchema {
+        const mounts = this.items.filter((item) => this.isItemGroupIncluded(item, options.group));
+
+        return describeMounts(mounts, options, !!this.options.oneOf);
     }
 
     /**
