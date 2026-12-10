@@ -280,6 +280,8 @@ describe('Container.run parallel mode', () => {
     });
 
     it('should run an each() mount and collect element failures', async () => {
+        expect.assertions(3);
+
         const container = new Container();
 
         container.mount('tags', each(async (ctx) => {
@@ -292,8 +294,6 @@ describe('Container.run parallel mode', () => {
 
         await expect(container.run({ tags: ['a', 'b'] }, { parallel: true }))
             .resolves.toEqual({ tags: ['A', 'B'] });
-
-        expect.assertions(3);
 
         try {
             await container.run({ tags: ['a', 1] }, { parallel: true });

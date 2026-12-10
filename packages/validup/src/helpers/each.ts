@@ -17,10 +17,9 @@ import type { IContainer } from '../container/types';
 import { describeTarget, hoistDefs } from '../describe/helpers';
 import type { DescribeOptions, JSONSchema } from '../describe/types';
 import { ValidupError } from '../error';
-import { isObject } from '../utils';
 import type { ValidatorContext, ValidatorDescriptor } from '../validator/types';
 import { errorToIssues } from './error-to-issues';
-import { elementSideEffect, invokeElement } from './invoke';
+import { invokeElement } from './invoke';
 import type { EachTarget } from './types';
 
 /**
@@ -54,8 +53,23 @@ const ARRAY: CollectionKind = {
     create: () => [],
 };
 
+/**
+ * A plain record: a non-null, non-array object whose prototype is
+ * `Object.prototype` or `null`. `Date`, `Map`, `Set` and class instances
+ * are rejected rather than passing vacuously and being replaced by `{}`.
+ */
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+        return false;
+    }
+
+    const proto = Object.getPrototypeOf(value);
+
+    return proto === Object.prototype || proto === null;
+}
+
 const RECORD: CollectionKind = {
-    entries: (value) => (isObject(value) ? Object.entries(value) : undefined),
+    entries: (value) => (isPlainRecord(value) ? Object.entries(value) : undefined),
     message: 'Value must be an object.',
     keyword: 'additionalProperties',
     type: 'object',
@@ -79,8 +93,8 @@ const RECORD: CollectionKind = {
  * - `run` follows `ctx.sync`, like `compose`.
  * - `describe` is `{ type: 'array', items: <target schema> }` (`items: {}`
  *   when the target cannot describe itself).
- * - `sideEffect` is `true` for a container target or a side-effecting
- *   descriptor.
+ * - `sideEffect` is always `true`: the cache compares the collection by
+ *   identity, which in-place mutation keeps.
  *
  * @example
  *     container.mount('items', each(itemContainer));
@@ -98,7 +112,8 @@ export function each<C = unknown>(target: EachTarget<C>): ValidatorDescriptor<C,
  * Validate every value of a plain object (a record) with one target. The
  * sibling of {@link each} for maps keyed by arbitrary strings.
  *
- * A value that is not a non-null, non-array object fails with one
+ * A value that is not a plain record (a non-null, non-array object whose
+ * prototype is `Object.prototype` or `null`) fails with one
  * `VALUE_INVALID` issue at the mount path ("Value must be an object.").
  * Element failures are re-pathed with the record key
  * (`['hosts', 'a.example']`). `describe` is
@@ -124,11 +139,13 @@ function buildDescriptor<C>(
             runTwinSync(eachBody(target, kind, ctx)) :
             runTwinAsync(eachBody(target, kind, ctx))),
         describe: (options) => describeCollection(target, kind, options),
+        // Always: the result cache keys on `Object.is(ctx.value)`, and a
+        // collection mutated in place (`data.tags[1] = 5`, the per-keystroke
+        // pattern of `@validup/vue`) keeps its identity, so a cached verdict
+        // would go stale. A container target's own mounts still use
+        // `ctx.cache`.
+        sideEffect: true,
     };
-
-    if (elementSideEffect(target) === true) {
-        descriptor.sideEffect = true;
-    }
 
     return descriptor;
 }

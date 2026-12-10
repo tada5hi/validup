@@ -3,7 +3,7 @@
 Mount paths are static, so a collection is validated by mounting its key and validating the elements with a collection validator:
 
 - `each(target)` validates every element of an **array**.
-- `eachValue(target)` validates every value of a **record** (a plain object keyed by arbitrary strings).
+- `eachValue(target)` validates every value of a **record** (a plain object / record keyed by arbitrary strings).
 
 ```typescript
 each<C, Out>(target: EachTarget<C, Out>): ValidatorDescriptor<C, Out[]>;
@@ -41,16 +41,17 @@ config.mount('hosts', eachValue(isString));
 await config.run({ hosts: { 'a.example': '10.0.0.1' } });
 ```
 
-A record is any non-null object that is not an array. Keys are taken from `Object.entries`, so only own enumerable string keys are visited.
+A record is a plain object: a non-null, non-array object whose prototype is `Object.prototype` or `null` (`Object.create(null)` is accepted). `Date`, `Map`, `Set` and class instances are rejected. Keys are taken from `Object.entries`, so only own enumerable string keys are visited.
 
 ## Behavior
 
-- **Shape check.** A value with the wrong shape fails with one `VALUE_INVALID` issue at the mount path: `Value must be an array.` for `each`, `Value must be an object.` for `eachValue` (which also rejects arrays and `null`). Make the mount `optional` to accept a missing collection.
+- **Shape check.** A value with the wrong shape fails with one `VALUE_INVALID` issue at the mount path: `Value must be an array.` for `each`, `Value must be an object.` for `eachValue` (which also rejects arrays, `null` and non-plain objects such as `Date`, `Map`, `Set` or class instances). Make the mount `optional` to accept a missing collection.
 - **Collect-all.** Every element runs, even after one fails, and every failure is reported together in one `ValidupError`.
 - **Output.** The result is a new array (or record) of the per-element outputs, so a sanitizing target transforms every element. An element whose target returns `undefined` keeps its input value, the same pass-through rule as [`compose`](/guide/validator#composing-validators-compose).
+- **Array shape.** Holes in a sparse array are visited as `undefined`, and the output array is dense. Non-index properties on the input array are not preserved.
 - **Run modes.** It follows the run mode: under `runSync()` every element runs synchronously, and an element that returns a promise (or a container without `runSync`) throws a `RunSyncViolationError`.
 - **Cancellation.** The `AbortSignal` is checked before each element; an aborted run rejects with the signal's reason, never with a validation issue.
-- **Caching.** `each(container)` is `sideEffect: true` (the container's own mounts still use the run's cache). With a descriptor target it inherits the descriptor's `sideEffect`; with a bare function it is cache-eligible.
+- **Caching.** `each` and `eachValue` are always `sideEffect: true`, whatever the target. The result cache compares a mount's value by identity, and a collection mutated in place (`data.tags[1] = 5`) keeps its identity, so a cached verdict would go stale. A container target's own mounts still use the run's cache.
 - **Describe.** For [`container.describe()`](/guide/describe), `each(x)` is `{ type: 'array', items: <x> }` and `eachValue(x)` is `{ type: 'object', additionalProperties: <x> }`. A target that cannot describe itself contributes `{}`.
 
 ## Issue paths
@@ -67,6 +68,8 @@ try {
 ```
 
 Record keys are kept verbatim as one segment: a failure under `hosts['a.example']` has the path `['hosts', 'a.example']`. A validator inside an element sees `ctx.path` extended the same way and `ctx.key` as `items[0]` (arrays) or `hosts.a.example` (records).
+
+With [`@validup/vue`](/integrations/vue), avoid record keys that contain dots: the issue path keeps `a.example` as one segment, but the composable's dotted field codec cannot address it (`fields.at('hosts.a.example')` resolves `hosts.a.example` as three nested keys).
 
 ## Array-level rules
 

@@ -337,10 +337,10 @@ container.mount('hosts', eachValue(isString)); // every record value
 container.mount('tags', compose([minItems(1), each(isString)])); // array-level rule + elements
 ```
 
-- A wrong shape fails with one `VALUE_INVALID` issue at the mount path (`Value must be an array.` / `Value must be an object.`; `eachValue` rejects arrays and `null`).
+- A wrong shape fails with one `VALUE_INVALID` issue at the mount path (`Value must be an array.` / `Value must be an object.`; `eachValue` accepts only plain records, whose prototype is `Object.prototype` or `null`, and rejects arrays, `null`, `Date`, `Map`, `Set` and class instances).
 - Every element runs (collect-all); element issues carry the index or record key: `['items', 2, 'name']`, `['hosts', 'a.example']`.
 - The output is a new array / record of the per-element outputs (`undefined` returns pass the element through). Under `runSync` it runs synchronously.
-- `each(container)` is `sideEffect: true`; a descriptor target's `sideEffect` is inherited.
+- Both are always `sideEffect: true`: the result cache compares the collection by identity, which in-place mutation keeps. A container target's own mounts still use the cache.
 - `describe()`: `{ type: 'array', items: <target> }` / `{ type: 'object', additionalProperties: <target> }`.
 
 Path filters stop at the mount key: they select the whole `each` mount, never single elements.

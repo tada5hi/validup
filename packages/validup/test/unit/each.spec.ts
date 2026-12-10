@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { IssueCode, flattenIssueItems } from '@ebec/core';
 import {
     Container,
+    ResultCache,
     ValidupError,
     compose,
     createValidupError,
@@ -308,12 +309,86 @@ describe('each / eachValue', () => {
         expect(each(str).describe!({})).not.toHaveProperty('$defs');
     });
 
-    it('marks a container target sideEffect, inherits descriptor sideEffect', () => {
+    it('is always sideEffect: true, whatever the target', () => {
         expect(each(createChild()).sideEffect).toBe(true);
         expect(eachValue(createChild()).sideEffect).toBe(true);
         expect(each(defineValidator({ run: (ctx) => ctx.value, sideEffect: true })).sideEffect).toBe(true);
-        expect(each(str).sideEffect).toBeUndefined();
-        expect(each((ctx) => ctx.value).sideEffect).toBeUndefined();
+        expect(each(str).sideEffect).toBe(true);
+        expect(eachValue(str).sideEffect).toBe(true);
+        expect(each((ctx) => ctx.value).sideEffect).toBe(true);
+    });
+
+    it('re-validates a collection mutated in place under a shared ResultCache', async () => {
+        const cache = new ResultCache();
+        const c = new Container();
+
+        c.mount('tags', each(str));
+        c.mount('hosts', eachValue(str));
+
+        const data = { tags: ['a', 'b'], hosts: { x: 'y' } as Record<string, unknown> };
+
+        expect(await c.run(data, { cache })).toEqual({ tags: ['a', 'b'], hosts: { x: 'y' } });
+
+        (data.tags as unknown[])[1] = 5;
+        data.hosts.x = 6;
+
+        const items = await catchIssues(c.run(data, { cache }));
+
+        expect(items.map((item) => item.path)).toEqual([['tags', 1], ['hosts', 'x']]);
+
+        (data.tags as unknown[])[1] = 'c';
+        data.hosts.x = 'z';
+
+        expect(await c.run(data, { cache })).toEqual({ tags: ['a', 'c'], hosts: { x: 'z' } });
+    });
+
+    it('eachValue rejects non-plain objects', async () => {
+        class Point {
+            x = 'a';
+        }
+
+        const c = new Container();
+
+        c.mount('hosts', eachValue(str));
+
+        for (const value of [new Date(), new Map([['a', 'b']]), new Set(['a']), new Point()]) {
+            const items = await catchIssues(c.run({ hosts: value }));
+
+            expect(items).toHaveLength(1);
+            expect(items[0].code).toEqual(IssueCode.VALUE_INVALID);
+            expect(items[0].message).toEqual('Value must be an object.');
+            expect(items[0].path).toEqual(['hosts']);
+        }
+    });
+
+    it('eachValue accepts a null-prototype record', async () => {
+        const hosts = Object.create(null) as Record<string, unknown>;
+
+        hosts.a = 'b';
+
+        const c = new Container();
+
+        c.mount('hosts', eachValue(str));
+
+        expect(await c.run({ hosts })).toEqual({ hosts: { a: 'b' } });
+    });
+
+    it('visits array holes as undefined and returns a dense array', async () => {
+        const sparse: unknown[] = [];
+
+        sparse[0] = 'a';
+        sparse[2] = 'c';
+
+        const output = await each((ctx) => (ctx.value === undefined ? 'hole' : ctx.value)).run({
+            key: 'items',
+            path: ['items'],
+            value: sparse,
+            data: {},
+            context: undefined,
+        });
+
+        expect(output).toEqual(['a', 'hole', 'c']);
+        expect(Object.keys(output as unknown[])).toEqual(['0', '1', '2']);
     });
 
     it('composes with an array-level schema (hub pattern)', async () => {
