@@ -41,7 +41,7 @@ config.mount('hosts', eachValue(isString));
 await config.run({ hosts: { 'a.example': '10.0.0.1' } });
 ```
 
-A record is a plain object: a non-null, non-array object whose prototype is `Object.prototype` or `null` (`Object.create(null)` is accepted). `Date`, `Map`, `Set` and class instances are rejected. Keys are taken from `Object.entries`, so only own enumerable string keys are visited.
+A record is a plain object: a non-null, non-array object whose prototype is `Object.prototype` or `null` (`Object.create(null)` is accepted). `Date`, `Map`, `Set` and class instances are rejected. So are records created in another realm (a `vm` context, an iframe): their prototype is that realm's `Object.prototype`, which fails the check. Copy such a record into the current realm (for example `{ ...record }`) before validating it. Keys are taken from `Object.entries`, so only own enumerable string keys are visited.
 
 ## Behavior
 
