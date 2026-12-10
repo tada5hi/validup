@@ -58,6 +58,8 @@ Mount paths are static and parsed by [pathtrace](https://www.npmjs.com/package/p
 | `'user.name'` | `data.user.name`                                         |
 | `'tags[0]'`   | `data.tags[0]`                                           |
 
+Dot and bracket spellings of an index name the same location: `tags.0` and `tags[0]` are one mount key, so a later mount sees what an earlier one returned for either spelling.
+
 Wildcard segments (`*`, `**`, `[*]`) are rejected with a `SyntaxError` when the mount is registered. To validate the elements of a collection, mount the collection key and validate its elements with `each()` (arrays) or `eachValue()` (records); see [Collections](/guide/collections).
 
 ## Mount options
