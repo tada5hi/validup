@@ -14,7 +14,7 @@
 [![Known Vulnerabilities][snyk-src]][snyk-href]
 [![Conventional Commits][conventional-src]][conventional-href]
 
-Wrap any zod schema as a validup `Validator`, mount it on a `Container` path, and let validup orchestrate path expansion, group filtering, and error aggregation while zod does the actual schema parsing.
+Wrap any zod schema as a validup `Validator`, mount it on a `Container` path, and let validup orchestrate collections, group filtering, and error aggregation while zod does the actual schema parsing.
 
 > ℹ️ **Already on zod 3.24+ and don't need vendor-specific fields?**
 >
@@ -40,8 +40,10 @@ npm install @validup/zod validup zod --save
 
 | Peer dependency | Supported versions  |
 |-----------------|---------------------|
-| `validup`       | `^2.0.0`            |
+| `validup`       | `^3.0.0`            |
 | `zod`           | `^4.0.0`            |
+
+`Container.describe()` and the `arrayOf()` / `recordOf()` collection validators need validup 3.
 
 > ℹ️ **zod 3 support was dropped in `@validup/zod@1.0`.** The adapter's `ZodIssue` type alias resolves to `zod/v4/core`'s `$ZodRawIssue`, which is not available in zod 3. Stay on `@validup/zod@<1` if you cannot upgrade zod; otherwise upgrade zod to `^4.0.0` alongside this package.
 
@@ -115,6 +117,16 @@ container.mount('email', createValidator(asyncZodSchema, { sideEffect: true }));
 ```
 
 Pass `{ sideEffect: true }` for schemas with async refines or `superRefine` calls reading external state; the framework will then re-run them on every invocation, ignoring any cached entry.
+
+## Describe
+
+`createValidator(schema)` describes itself, so `container.describe()` returns a JSON Schema (draft 2020-12) of the input. The schema comes from `z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' })`, so a transform describes what it accepts. `z.undefined()` and `z.void()` describe as `{ not: {} }`, so a union member that only admits `undefined` (`z.boolean().or(z.undefined())`) adds nothing; key absence is covered by `required`. A required key typed only as `z.undefined()` therefore becomes unsatisfiable in the schema (intended: send nothing for it). `z.literal(undefined)` is not mapped. A factory input `(ctx) => schema` and a schema zod cannot convert are described as `{}`.
+
+```typescript
+container.mount('cidrs', createValidator(z.array(z.cidrv4()).min(1)));
+container.describe();
+// properties.cidrs: { type: 'array', items: { type: 'string', format: 'cidrv4', ... }, minItems: 1 }
+```
 
 ## Error Mapping
 
@@ -248,7 +260,7 @@ Known lossy behavior:
 
 Peer dependency policy:
 
-- `validup ^2.0.0`, `zod ^4.0.0`. zod 3.x was dropped in `@validup/zod@1.0` because the adapter's `ZodIssue` type alias resolves to `zod/v4/core`, which is not available in zod 3.
+- `validup ^3.0.0`, `zod ^4.0.0`. zod 3.x was dropped in `@validup/zod@1.0` because the adapter's `ZodIssue` type alias resolves to `zod/v4/core`, which is not available in zod 3.
 
 Deprecation policy: matches [`validup`](https://npmjs.com/package/validup); at least one minor release of `@deprecated` notice before removal in a major.
 

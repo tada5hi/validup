@@ -42,13 +42,14 @@ Run with `npm run test:coverage` inside the package. CI does **not** fail on cov
 `Container.mount` and `Builder.mount` both classify their arguments by walking a chain of duck-typed predicates, and several of those predicates overlap on the same value. The order of the branches is therefore load-bearing, and `mount-dispatch.spec.ts` pins it:
 
 - `Container.mount` — `isContainer` and `isValidatorDescriptor` must both precede the generic `isObject` MountOptions branch. The two `run`-bearing guards are **mutually exclusive** by construction (`isValidatorDescriptor` requires `typeof input.safeRun !== 'function'`), so their relative order is defence-in-depth; the spec pins that negative check directly rather than pretending an object could satisfy both.
+- A `compose` / `composeOneOf` result is a plain descriptor (`run`, no `safeRun`), so it must take the descriptor branch; the spec asserts it keeps `describe` and `sideEffect` once mounted.
 - `Builder.mount` — `isBuilder` (`build` + `mount`) and `isContainer` (`run` + `safeRun`) genuinely overlap: an object exposing all four satisfies both. `isBuilder` must win, so the child is `target.build()` rather than the target itself.
 
 When adding a predicate to either chain, add its row here — a spec that only asserts "the happy shape works" will not catch a reorder.
 
 ### Type-level checks
 
-Each package has **two** TypeScript configs: `tsconfig.build.json` (`src/**/*` only — what `npm run build:types` and therefore the published declarations read) and `tsconfig.json` (what `npx tsc --noEmit` and your editor read). Test coverage in these configs is explicit; keep each package’s `test:types` command wired to its test configuration.
+Each package has **two** TypeScript configs: `tsconfig.build.json` (`src/**/*` only: what `npm run build:types` and therefore the published declarations read) and `tsconfig.json` (what `npx tsc --noEmit` and your editor read). Test coverage in these configs is explicit; keep each package’s `test:types` command wired to its test configuration. `validup` scopes `tsconfig.json` to `src/**` plus `test/types/**/*.ts` (compile-time-only assertions using `expectTypeOf`, not collected by vitest); validator-js and vue include all their specs.
 
 **`test:types` runs in CI.** Root `npm run test:types` → `nx run-many -t test:types`, wired as its own step in the `tests` job of `.github/workflows/main.yml`.
 
@@ -91,7 +92,7 @@ import { Container, type Validator } from '../../src';
 
 `Container.finalizeOutput` expands its flat dotted output into a nested object with `setPathValue` whenever `flat` is false — the default. A path with numeric segments can therefore reconstruct as `{ items: { '0': [] } }`: the value lands on an array as a non-index property, which **reads back fine in memory but is dropped by `JSON.stringify` and `structuredClone`**, i.e. in any API response body.
 
-A pathtrace bug of exactly that shape ([tada5hi/pathtrace#200](https://github.com/tada5hi/pathtrace/issues/200), fixed in 2.2.3) went unnoticed here for that reason: every glob spec in `mount-key.spec.ts` passes `{ flat: true }` — the branch that skips `setPathValue` entirely — and every fixture used object keys rather than array indices.
+A pathtrace bug of exactly that shape ([tada5hi/pathtrace#200](https://github.com/tada5hi/pathtrace/issues/200), fixed in 2.2.3) went unnoticed here for that reason: the specs of that era passed `{ flat: true }` (the branch that skips `setPathValue` entirely), and every fixture used object keys rather than array indices.
 
 So when a spec covers output reconstruction, assert `JSON.parse(JSON.stringify(output))` (and `structuredClone` where it matters) rather than reading a property off the result. `output-shape.spec.ts` is the dedicated home for those cases.
 

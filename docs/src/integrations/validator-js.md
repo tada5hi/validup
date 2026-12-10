@@ -8,7 +8,7 @@ npm install @validup/validator-js validator validup --save
 
 | Peer dependency | Supported versions |
 |-----------------|--------------------|
-| `validup`       | `^1.0.0`           |
+| `validup`       | `^3.0.0`           |
 | `validator`     | `^13.0.0`          |
 
 ## Quick Start
@@ -85,6 +85,30 @@ container.mount('captcha', equals('captcha', { expectedValue: 'expected' })); //
 
 The generic `createValidator(fn, options)` accepts an optional `sideEffect?: boolean` for the rare case where the wrapped predicate captures external state.
 
+## Describing the input
+
+Every validator carries a `describe()` schema for [`Container.describe()`](/guide/describe). Schemas are always `type: 'string'` (the runtime stringifies numbers and booleans first) and add only constraints the factory enforces:
+
+| Factory | Schema |
+|---------|--------|
+| `isEmail()` | `format: 'email'` (plain string with `allow_display_name` or `require_display_name`) |
+| `isUUID()` | `format: 'uuid'` |
+| `isIP({ version })` | `format: 'ipv4'` for `4`, `'ipv6'` for `6`, plain string otherwise |
+| `isLength({ min, max })` | `minLength` / `maxLength`, each only for a non-negative integer bound |
+| `matches(re)` | `pattern: re.source`, only when the RegExp has no flags (or the string form has no `modifiers`) and the source compiles in Unicode mode |
+| `isAlpha()` / `isAlphanumeric()` | `pattern` for the default `en-US` locale without `ignore` |
+| everything else | `{ type: 'string' }` |
+
+`isURL`, `isInt`, `isFloat`, `isNumeric`, `isDecimal`, `isDate` and `isISO8601` are plain strings on purpose: validator.js accepts shapes (a URL without a protocol, `1e5`, partial dates) that the matching JSON Schema `format` or `pattern` would reject. `isEmail` defaults accept UTF-8 local parts (`josé@example.com`) that `format: 'email'` (ASCII) rejects, so that schema is stricter than the runtime there. `isLength` counts code points for `minLength` / `maxLength`, while validator.js also discounts presentation sequences, so the schema can be looser for emoji such as `❤️`. `matches` emits the RegExp source verbatim, and some validators (ajv) compile `pattern` with the `u` flag, so a source that is not valid in Unicode mode (such as `/^\-$/`) is described as a plain string instead. The `format: 'ipv6'` schema is stricter than validator.js, which also accepts zone ids (`fe80::1%eth0`). Pass `schema` to `createValidator` to supply your own JSON Schema (`describe()` returns a fresh copy per call):
+
+```typescript
+createValidator(validator.isCreditCard, {
+    code: 'credit_card',
+    message: 'Invalid card',
+    schema: { type: 'string', pattern: '^[0-9 -]+$' },
+});
+```
+
 ## Generic wrap: `createValidator`
 
 For validators not pre-baked (`isCreditCard`, `isJWT`, `isMobilePhone`, `isPostalCode`, …):
@@ -103,11 +127,16 @@ Accepts any `(value: string, ...args: any[]) => boolean` predicate. Takes `{ cod
 
 ## Composing factories
 
-For fields that need multiple checks, use validup's `compose` helper:
+For fields that need multiple checks, use validup's `compose` helper. It accepts the factories' descriptors directly, works under `runSync()`, and is itself a descriptor (call `.run(ctx)` to invoke it by hand):
 
 ```typescript
 import { compose } from 'validup';
-import { isEmail, isLength } from '@validup/validator-js';
+import {
+    isAlphanumeric,
+    isEmail,
+    isLength,
+    matches,
+} from '@validup/validator-js';
 
 // Fail-fast (default): first failure stops the chain, output threads through.
 container.mount('email', compose([isEmail(), isLength({ max: 254 })]));

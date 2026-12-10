@@ -17,7 +17,7 @@ import {
     defineValidator,
     isPathsStrictViolation,
 } from '../../src';
-import type { Validator } from '../../src';
+import type { Validator, ValidatorDescriptor } from '../../src';
 
 function isString(): Validator {
     return (ctx) => {
@@ -67,8 +67,8 @@ function trim(): Validator {
     return (ctx) => String(ctx.value).trim();
 }
 
-async function run(validator: Validator, value: unknown): Promise<unknown> {
-    return validator({
+async function run(validator: ValidatorDescriptor, value: unknown): Promise<unknown> {
+    return validator.run({
         key: '',
         path: [],
         value,
@@ -77,7 +77,7 @@ async function run(validator: Validator, value: unknown): Promise<unknown> {
     });
 }
 
-async function captureFail(validator: Validator, value: unknown): Promise<ValidupError> {
+async function captureFail(validator: ValidatorDescriptor, value: unknown): Promise<ValidupError> {
     try {
         await run(validator, value);
     } catch (e) {
@@ -413,7 +413,7 @@ describe('compose with { oneOf: true } — any-of', () => {
         const branchB: Validator = (ctx) => ctx.value;
 
         await expect(
-            compose([branchA, branchB], { oneOf: true })({
+            compose([branchA, branchB], { oneOf: true }).run({
                 key: '',
                 path: [],
                 value: 'x',
@@ -650,7 +650,7 @@ describe('compose — structural throws are not folded into issues', () => {
         expect.assertions(2);
 
         try {
-            await validator(ctx());
+            await validator.run(ctx());
         } catch (e) {
             expect(isPathsStrictViolation(e)).toBe(true);
             // Not reshaped into an aggregate ValidupError of branch issues.
@@ -664,7 +664,7 @@ describe('compose — structural throws are not folded into issues', () => {
         expect.assertions(2);
 
         try {
-            await validator(ctx());
+            await validator.run(ctx());
         } catch (e) {
             expect(isPathsStrictViolation(e)).toBe(true);
             // Would otherwise arrive wrapped in an ONE_OF_FAILED group.
@@ -681,7 +681,7 @@ describe('compose — structural throws are not folded into issues', () => {
         expect.assertions(2);
 
         try {
-            await validator(ctx());
+            await validator.run(ctx());
         } catch (e) {
             expect(e).toBeInstanceOf(ValidupError);
             expect((e as ValidupError).issues[0]).toMatchObject({ code: IssueCode.ONE_OF_FAILED });
@@ -696,10 +696,329 @@ describe('compose — structural throws are not folded into issues', () => {
         expect.assertions(2);
 
         try {
-            await validator(ctx());
+            await validator.run(ctx());
         } catch (e) {
             expect(e).toBeInstanceOf(ValidupError);
             expect((e as ValidupError).issues[0]).toMatchObject({ message: 'STAGE_FAILED' });
         }
+    });
+});
+
+describe('compose as a sync-aware, self-describing descriptor', () => {
+    const str = defineValidator({
+        run: (ctx) => ctx.value,
+        describe: () => ({ type: 'string' }),
+    });
+    const num = defineValidator({
+        run: (ctx) => ctx.value,
+        describe: () => ({ type: 'number' }),
+    });
+
+    it('accepts descriptor elements', async () => {
+        const container = new Container<{ a: string }>();
+
+        container.mount('a', compose([defineValidator({ run: (c) => `${c.value}!` })]));
+
+        expect(await container.run({ a: 'x' })).toEqual({ a: 'x!' });
+    });
+
+    it('runs under runSync', () => {
+        const container = new Container<{ a: string, b: string }>();
+
+        container.mount('a', compose([trim(), isString(), minLength(3)]));
+        container.mount('b', composeOneOf([isString(), (ctx) => String(ctx.value)]));
+
+        expect(container.runSync({ a: '  abc  ', b: 42 as any })).toEqual({ a: 'abc', b: '42' });
+    });
+
+    it('raises RunSyncViolationError when an element is async under runSync', () => {
+        const container = new Container<{ a: string }>();
+
+        container.mount('a', compose([trim(), async (ctx) => ctx.value]));
+
+        expect(() => container.runSync({ a: 'x' })).toThrow(/runSync/);
+        expect(() => container.safeRunSync({ a: 'x' })).toThrow(/runSync/);
+    });
+
+    it('raises RunSyncViolationError for an async branch of composeOneOf under runSync', () => {
+        const container = new Container<{ a: string }>();
+
+        container.mount('a', composeOneOf([async (ctx) => ctx.value]));
+
+        expect(() => container.runSync({ a: 'x' })).toThrow(/runSync/);
+    });
+
+    it('returns a descriptor; direct use is .run(ctx)', async () => {
+        const descriptor = compose([trim()]);
+
+        expect(typeof descriptor).toBe('object');
+        expect(typeof descriptor.run).toBe('function');
+        expect(await descriptor.run({
+            key: '',
+            path: [],
+            value: ' a ',
+            data: {},
+            context: undefined,
+        })).toBe('a');
+        expect(descriptor.run({
+            key: '',
+            path: [],
+            value: ' a ',
+            data: {},
+            context: undefined,
+            sync: true,
+        })).toBe('a');
+    });
+
+    it('describes all-strategy as allOf when every element describes', () => {
+        expect(compose([str, num]).describe!({})).toEqual({ allOf: [{ type: 'string' }, { type: 'number' }] });
+        expect(compose([str]).describe!({})).toEqual({ allOf: [{ type: 'string' }] });
+    });
+
+    it('describes a container element through its own describe, without $schema', () => {
+        const child = new Container<{ name: string }>();
+
+        child.mount('name', str);
+
+        expect(compose([child]).describe!({})).toEqual({
+            allOf: [{
+                type: 'object',
+                properties: { name: { type: 'string' } },
+                required: ['name'],
+            }],
+        });
+    });
+
+    it('describes as {} when any element cannot describe', () => {
+        expect(compose([str, isString()]).describe!({})).toEqual({});
+        expect(composeOneOf([str, defineValidator({ run: (ctx) => ctx.value })]).describe!({})).toEqual({});
+    });
+
+    it('describes an empty chain as {} and an empty any-of as { not: {} }', () => {
+        // An empty chain passes anything; an empty any-of always fails.
+        expect(compose([]).describe!({})).toEqual({});
+        expect(composeOneOf([]).describe!({})).toEqual({ not: {} });
+    });
+
+    it('names the absolute mount path in a sync violation', () => {
+        const child = new Container<{ b: string }>();
+
+        child.mount('b', compose([async (ctx) => ctx.value]));
+
+        const container = new Container<{ a: { b: string } }>();
+
+        container.mount('a', child);
+
+        expect(() => container.runSync({ a: { b: 'x' } }))
+            .toThrow('runSync: element at "a.b" returned a Promise');
+    });
+
+    it('does not leak an unhandled rejection from a sync-mode element', async () => {
+        const unhandled: unknown[] = [];
+        const listener = (reason: unknown) => {
+            unhandled.push(reason);
+        };
+
+        process.on('unhandledRejection', listener);
+
+        try {
+            const container = new Container<{ a: string }>();
+
+            container.mount('a', compose([() => Promise.reject(new Error('boom'))]));
+
+            expect(() => container.runSync({ a: 'x' })).toThrow(/runSync/);
+
+            await new Promise((resolve) => {
+                setTimeout(resolve, 10);
+            });
+        } finally {
+            process.off('unhandledRejection', listener);
+        }
+
+        expect(unhandled).toEqual([]);
+    });
+
+    it('describes composeOneOf as anyOf', () => {
+        expect(composeOneOf([str, num]).describe!({})).toEqual({ anyOf: [{ type: 'string' }, { type: 'number' }] });
+        expect(compose([str, num], { oneOf: true }).describe!({})).toEqual({ anyOf: [{ type: 'string' }, { type: 'number' }] });
+    });
+
+    it('forwards describe options to every element', () => {
+        const seen: unknown[] = [];
+        const element = defineValidator({
+            run: (ctx) => ctx.value,
+            describe: (options) => {
+                seen.push(options.group);
+
+                return {};
+            },
+        });
+
+        compose([element, element]).describe!({ group: 'create' });
+
+        expect(seen).toEqual(['create', 'create']);
+    });
+
+    it('keeps a composed schema self-contained when elements carry colliding $defs', () => {
+        const a = defineValidator({
+            run: (ctx) => ctx.value,
+            describe: () => ({
+                $schema: 'https://json-schema.org/draft/2020-12/schema',
+                $ref: '#/$defs/node',
+                $defs: { node: { type: 'string' } },
+            }),
+        });
+        const b = defineValidator({
+            run: (ctx) => ctx.value,
+            describe: () => ({
+                type: 'object',
+                properties: {
+                    child: { $ref: '#' },
+                    node: { $ref: '#/$defs/node' },
+                },
+                $defs: { node: { type: 'number' } },
+            }),
+        });
+
+        const schema = compose([a, b]).describe!({});
+
+        expect(schema.$schema).toBeUndefined();
+
+        const resolve = (ref: string): unknown => {
+            expect(ref.startsWith('#/')).toBe(true);
+
+            return ref
+                .slice(2)
+                .split('/')
+                .reduce<any>((acc, segment) => acc?.[segment.replace(/~1/g, '/').replace(/~0/g, '~')], schema);
+        };
+
+        const refs: string[] = [];
+        const walk = (input: unknown) => {
+            if (Array.isArray(input)) {
+                input.forEach(walk);
+
+                return;
+            }
+
+            if (typeof input === 'object' && input !== null) {
+                for (const [key, value] of Object.entries(input)) {
+                    if (key === '$ref' && typeof value === 'string') {
+                        refs.push(value);
+                    } else {
+                        walk(value);
+                    }
+                }
+            }
+        };
+
+        walk(schema);
+
+        expect(refs.length).toBeGreaterThanOrEqual(4);
+
+        for (const ref of refs) {
+            expect(resolve(ref)).toBeDefined();
+        }
+
+        // The two `node` definitions stay distinct.
+        const allOf = schema.allOf as Record<string, any>[];
+
+        expect(resolve(allOf[0].$ref)).toEqual({ type: 'string' });
+
+        const root = resolve(allOf[1].$ref) as Record<string, any>;
+
+        expect(resolve(root.properties.node.$ref)).toEqual({ type: 'number' });
+        expect(resolve(root.properties.child.$ref)).toBe(root);
+    });
+
+    it('omits $defs when no element contributes any', () => {
+        expect(compose([str, num]).describe!({})).not.toHaveProperty('$defs');
+    });
+
+    it('is sideEffect when any element is a container or side-effecting', () => {
+        expect(compose([str, isString()]).sideEffect).toBeUndefined();
+        expect(compose([str, defineValidator({ sideEffect: true, run: (ctx) => ctx.value })]).sideEffect).toBe(true);
+        expect(composeOneOf([str, new Container()]).sideEffect).toBe(true);
+    });
+});
+
+describe('compose: element validation', () => {
+    it.each([
+        ['undefined', undefined],
+        ['null', null],
+        ['a string', 'isString'],
+        ['a plain object', { name: 'x' }],
+    ])('throws a TypeError at factory time for %s', (_, element) => {
+        expect(() => compose([(ctx) => ctx.value, element as any])).toThrow(TypeError);
+        expect(() => composeOneOf([element as any])).toThrow(TypeError);
+    });
+
+    it('snapshots the element list at factory time', async () => {
+        const elements: any[] = [(ctx: any) => ctx.value];
+        const composed = compose(elements);
+        let calls = 0;
+
+        elements.push(defineValidator({
+            sideEffect: true,
+            run: () => {
+                calls++;
+
+                throw new Error('late');
+            },
+        }));
+        elements.push('not-an-element');
+
+        expect(composed.sideEffect).toBeUndefined();
+        expect(composed.describe!({})).toEqual({});
+        await expect(composed.run({ value: 'x' } as any)).resolves.toBe('x');
+        expect(calls).toBe(0);
+    });
+
+    it('rejects a non-array element list', () => {
+        expect(() => compose('nope' as any)).toThrow(TypeError);
+    });
+
+    it('accepts functions, descriptors and containers', () => {
+        expect(() => compose([
+            (ctx) => ctx.value,
+            defineValidator({ run: (ctx) => ctx.value }),
+            new Container(),
+        ])).not.toThrow();
+    });
+});
+
+describe('compose: a failure that carries no issues', () => {
+    const empty: Validator = () => {
+        throw new ValidupError();
+    };
+
+    it('{ bail: false } still fails, with one VALUE_INVALID at the mount path', async () => {
+        const err = await captureFail(compose([empty], { bail: false }), 'x');
+        const items = flattenIssueItems(err.issues);
+
+        expect(items).toHaveLength(1);
+        expect(items[0]?.code).toBe(IssueCode.VALUE_INVALID);
+        expect(items[0]?.path).toEqual([]);
+        expect(items[0]?.message).toBe('Value is invalid');
+
+        const container = new Container();
+
+        container.mount('name', compose([empty], { bail: false }));
+
+        const result = container.safeRunSync({ name: 'x' });
+
+        expect(result.success).toBe(false);
+
+        const mounted = result.success ? [] : flattenIssueItems(result.error.issues);
+
+        expect(mounted.map((item) => item.path)).toEqual([['name']]);
+        expect(mounted[0]?.message).toBe('Property name is invalid');
+    });
+
+    it('composeOneOf counts a branch that throws an empty ValidupError as failed', async () => {
+        const err = await captureFail(composeOneOf([empty]), 'x');
+
+        expect(isIssueGroup(err.issues[0])).toBe(true);
+        expect(err.issues[0]?.code).toBe(IssueCode.ONE_OF_FAILED);
     });
 });

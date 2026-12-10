@@ -28,6 +28,7 @@ Mount any validator function (or nested container) onto any path of your input, 
 - [Mounting](#mounting)
   - [Path Patterns](#path-patterns)
   - [Nested Containers](#nested-containers)
+  - [Collections](#collections)
   - [Mounting Without a Path](#mounting-without-a-path)
 - [Subclassing](#subclassing)
 - [Groups](#groups)
@@ -37,6 +38,7 @@ Mount any validator function (or nested container) onto any path of your input, 
 - [Defaults](#defaults)
 - [Context](#context)
 - [Cancellation](#cancellation)
+- [Describe (JSON Schema)](#describe-json-schema)
 - [Run Modes](#run-modes)
   - [Parallel Execution](#parallel-execution)
   - [Safe Run](#safe-run)
@@ -108,7 +110,7 @@ A validator is a (sync or async) function that receives a `ValidatorContext` and
 type Validator<C = unknown, Out = unknown> = (ctx: ValidatorContext<C>) => Out | Promise<Out>;
 
 type ValidatorContext<C = unknown> = {
-    key: string;            // expanded mount path within the current container
+    key: string;            // mount key within the current container
     path: PropertyKey[];    // global mount path including parent containers
     value: unknown;         // the value to validate
     data: Record<string, any>; // input of the current container
@@ -125,7 +127,7 @@ A validator's **return value** becomes the output for that path, so validators d
 
 #### Descriptor form
 
-`mount()` also accepts a `ValidatorDescriptor<C, Out>`: a small wrapper that attaches per-mount metadata the framework consults. Today the metadata is just `sideEffect`, the switch that opts a validator out of the [result cache](#result-caching).
+`mount()` also accepts a `ValidatorDescriptor<C, Out>`: a small wrapper that attaches per-mount metadata the framework consults: `sideEffect`, the switch that opts a validator out of the [result cache](#result-caching), and `describe`, which returns a JSON Schema of the accepted input (see [Describe](#describe-json-schema)).
 
 ```typescript
 import { defineValidator } from 'validup';
@@ -294,13 +296,11 @@ container.mount(childContainer);                                // nested contai
 
 ### Path Patterns
 
-Paths are resolved via [pathtrace](https://www.npmjs.com/package/pathtrace) and support dot notation, bracket notation, and glob patterns:
+Paths are resolved via [pathtrace](https://www.npmjs.com/package/pathtrace) and support dot notation and bracket notation. Wildcard segments (`*`, `**`, `[*]`) throw a `SyntaxError`; validate collection elements with `arrayOf()` / `recordOf()`:
 
 ```typescript
 container.mount('foo.bar', validator);     // nested key
 container.mount('foo[1]', validator);      // array index
-container.mount('foo.**.bar', validator);  // any depth
-container.mount('**.id', validator);       // every `id` anywhere in the tree
 ```
 
 ### Nested Containers
@@ -321,6 +321,29 @@ const valid = await user.run({
     address: { city: 'Berlin', country: 'DE' },
 });
 ```
+
+### Collections
+
+Mount a collection by its key and validate the elements with `arrayOf(target)` (arrays) or `recordOf(target)` (records). The target is a bare validator, a `ValidatorDescriptor` or a container:
+
+```typescript
+import { Container, compose, arrayOf, recordOf } from 'validup';
+
+const item = new Container<{ name: string }>();
+item.mount('name', isString);
+
+container.mount('items', arrayOf(item));          // every array element
+container.mount('hosts', recordOf(isString)); // every record value
+container.mount('tags', compose([minItems(1), arrayOf(isString)])); // array-level rule + elements
+```
+
+- A wrong shape fails with one `VALUE_INVALID` issue at the mount path (`Value must be an array.` / `Value must be an object.`; `recordOf` accepts only plain records, whose prototype is `Object.prototype` or `null`, and rejects arrays, `null`, `Date`, `Map`, `Set` and class instances).
+- Every element runs (collect-all); element issues carry the index or record key: `['items', 2, 'name']`, `['hosts', 'a.example']`.
+- The output is a new array / record of the per-element outputs (`undefined` returns pass the element through). Under `runSync` it runs synchronously.
+- Both are always `sideEffect: true`: the result cache compares the collection by identity, which in-place mutation keeps. A container target's own mounts still use the cache.
+- `describe()`: `{ type: 'array', items: <target> }` / `{ type: 'object', additionalProperties: <target> }`.
+
+Path filters stop at the mount key: they select the whole `arrayOf` mount, never single elements.
 
 ### Mounting Without a Path
 
@@ -609,6 +632,30 @@ await container.run(data, { cache });
 
 See [the Caching guide](https://validup.tada5hi.net/guide/caching) for the full snapshot semantics and lifecycle patterns.
 
+## Describe (JSON Schema)
+
+`container.describe(options?)` returns a JSON Schema (draft 2020-12, as a plain object) of the container's **intended input**. Each validator describes itself through the optional `describe` member of `defineValidator`; the container composes the parts:
+
+```typescript
+const str = defineValidator({ run: (ctx) => ctx.value, describe: () => ({ type: 'string' }) });
+
+const user = new Container<{ name: string; nickname?: string }>();
+user.mount('name', str);
+user.mount('nickname', { optional: true }, str);
+
+user.describe();
+// {
+//   $schema: 'https://json-schema.org/draft/2020-12/schema',
+//   type: 'object',
+//   properties: { name: { type: 'string' }, nickname: { type: 'string' } },
+//   required: ['name'],
+// }
+```
+
+Mounts without `optional` are `required`, dotted paths nest, nested containers recurse, a key mounted twice becomes `allOf`, and a `oneOf` container becomes `{ type: 'object', anyOf: [...] }`. A bare function (or a descriptor without `describe`) is `{}`: the schema never invents a rule. It can be stricter than the runtime (for example, `optionalValue` skips do not widen the type) and, where a rule has no JSON Schema form (an undescribed mount, a zod `.refine()`), looser: it is a contract for well-formed clients, not a replacement for `run()`. `describe({ group })` selects mounts exactly like `run({ group })`, and applies the container-level `pathsToInclude` / `pathsToExclude` to its own top-level mounts. Nested `$defs` are hoisted into the root and every `$ref` is rewritten to stay resolvable.
+
+See [the Describe guide](https://validup.tada5hi.net/guide/describe) for the full mapping and the list of accepted gaps.
+
 ## Run Modes
 
 Four methods (`container.run` / `container.runSync` / `container.safeRun` / `container.safeRunSync`) plus a `parallel` flag on the async ones cover three orthogonal axes: **sync vs async**, **throw vs no-throw `Result`**, and **sequential vs parallel** (async only):
@@ -843,6 +890,9 @@ class Container<
     // Sync variants: throw if any validator returns a Promise.
     runSync(input?: Partial<T>, options?: ContainerRunOptions<T, C>): T;
     safeRunSync(input?: Partial<T>, options?: ContainerRunOptions<T, C>): Result<T>;
+
+    // JSON Schema (draft 2020-12) of the intended input; same group selection as run().
+    describe(options?: { group?: string }): JSONSchema;
 }
 ```
 
@@ -890,24 +940,32 @@ See [Builder API](#builder-api-compile-time-typing). Each `.mount(...)` call ret
 ```typescript
 import { compose, composeOneOf, type ComposeOptions, type ComposeElement } from 'validup';
 
-type ComposeElement<C = unknown> = Validator<C> | IContainer<any, any>;
+type ComposeElement<C = unknown> = Validator<C> | ValidatorDescriptor<C> | IContainer<any, any>;
 
 function compose<C = unknown>(
     elements: ComposeElement<C>[],
     options?: ComposeOptions,
-): Validator<C>;
+): ValidatorDescriptor<C>;
 
 function composeOneOf<C = unknown>(
     elements: ComposeElement<C>[],
-): Validator<C>;
+): ValidatorDescriptor<C>;
 ```
 
-Build a single `Validator` from many. Each element can be a bare `Validator<C>` function OR a fully-built `IContainer<T, C>` instance; the dispatcher picks the right call shape (containers receive the threaded value as their input, validators receive `ctx`). The strategy is picked via `options.oneOf`:
+Build a single `ValidatorDescriptor` from many. Each element can be a bare `Validator<C>` function, a `ValidatorDescriptor<C>` (what `defineValidator` and every adapter's `createValidator` return) or a fully-built `IContainer<T, C>` instance; the dispatcher picks the right call shape (containers receive the threaded value as their input, validators receive `ctx`). The strategy is picked via `options.oneOf`:
 
 - **`oneOf: false`** (default): every element must pass. Stages thread their return value into the next so sanitize-then-validate patterns work; `options.bail` controls fail-fast (`true`, default) vs. collect-all (`false`).
 - **`oneOf: true`**: branches run as alternatives in registration order; the first one to succeed wins, subsequent branches are not invoked, and the composed validator returns the winning branch's value. When every branch fails, the composed validator throws a `ValidupError` whose first issue is an `IssueGroup` with `code: IssueCode.ONE_OF_FAILED` carrying every branch's failures (each tagged with `data: { branch }`). `bail` is rejected at the type level under this mode: there's no chain to fail-fast over.
 
 `composeOneOf([...])` is sugar for `compose([...], { oneOf: true })`.
+
+The returned descriptor:
+- follows the run mode: under `runSync()` every element runs synchronously (an element returning a promise, or a container without `runSync`, throws `RunSyncViolationError`); under `run()` each element is awaited.
+- describes itself as `{ allOf: [...] }` (`compose`) or `{ anyOf: [...] }` (`composeOneOf`) when every element can describe itself, else `{}`. Element `$defs` are hoisted into the composed schema's own `$defs`.
+- is `sideEffect: true` when any element is a container or a side-effecting descriptor.
+- rejects, with a `TypeError` at `compose(...)` time, an element that is not a function, a descriptor or a container.
+
+Call it directly with `compose([...]).run(ctx)`; the result is not a function.
 
 ```typescript
 // sanitize-then-validate
@@ -934,7 +992,20 @@ container.mount('contact', composeOneOf([
 
 Threading notes:
 - A stage that returns `undefined` is treated as a pass-through: the upstream value continues down the chain. Validators that DO want to explicitly clear the field must throw or return a sentinel.
-- Container elements receive `ctx.value` as their `input` (normalised to `{}` for non-object values, matching how a nested container mounted directly handles a non-object mount value). Their `path` / `group` / `context` / `signal` flow from the threaded `ctx`, so issues from a container branch carry absolute paths from the outer mount (`composeOneOf` mounted at `foo` with a child schema's `street` field surfaces issues at `['foo', 'street']`).
+- Container elements receive `ctx.value` as their `input` (normalised to `{}` for non-object values, matching how a nested container mounted directly handles a non-object mount value). Their `path` / `group` / `context` / `signal` / `cache` flow from the threaded `ctx`, so issues from a container branch carry absolute paths from the outer mount (`composeOneOf` mounted at `foo` with a child schema's `street` field surfaces issues at `['foo', 'street']`).
+
+### Collection Validators
+
+```typescript
+import { arrayOf, recordOf, type CollectionTarget } from 'validup';
+
+type CollectionTarget<C = unknown, Out = unknown> = Validator<C, Out> | ValidatorDescriptor<C, Out> | IContainer<any, C>;
+
+function arrayOf<C, Out>(target: CollectionTarget<C, Out>): ValidatorDescriptor<C, CollectionElement<Out>[]>;
+function recordOf<C, Out>(target: CollectionTarget<C, Out>): ValidatorDescriptor<C, Record<string, CollectionElement<Out>>>;
+```
+
+For a container target, `Out` is the container's `T`. `CollectionElement<Out>` is `Out`, or `unknown` when `Out` can be `undefined` (or `void`): an element whose target returns `undefined` keeps its input value, whose type is not known at that point. See [Collections](#collections).
 
 ### Type Guards
 

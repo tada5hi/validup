@@ -20,7 +20,7 @@ const features: IFeature[] = [
     {
         icon: '🛤️',
         title: 'Path-based',
-        detail: 'Mount via dotted paths (a.b.c), brackets (foo[0]), or globs (**.foo); expansion is handled by pathtrace.',
+        detail: 'Mount via dotted paths (a.b.c), or brackets (foo[0]); paths are parsed by pathtrace.',
     },
     {
         icon: '🚦',

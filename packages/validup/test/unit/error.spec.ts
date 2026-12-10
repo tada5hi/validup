@@ -303,8 +303,8 @@ describe('error', () => {
             throw new Error('bad');
         };
 
-        // Child container holds a single mount whose path expands to two keys,
-        // so recordMountError wraps the two IssueItems in an IssueGroup at the
+        // Child container holds two failing mounts and a oneOf grandchild,
+        // so recordMountError wraps the IssueItems in an IssueGroup at the
         // child level. When the parent catches the child's ValidupError, the
         // group's path AND its children's paths must both pick up the parent
         // prefix.

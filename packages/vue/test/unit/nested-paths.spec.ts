@@ -7,9 +7,9 @@
 
 import { describe, expect, it } from 'vitest';
 import { nextTick, reactive } from 'vue';
-import { Container } from 'validup';
+import { Container, arrayOf } from 'validup';
 import type { Validator } from 'validup';
-import { useValidup } from '../../src';
+import { getSeverity, useValidup } from '../../src';
 
 const isNonEmptyString: Validator = (ctx) => {
     if (typeof ctx.value !== 'string' || ctx.value.length === 0) {
@@ -74,6 +74,28 @@ describe('nested paths', () => {
 
         expect(state.tags[0]).toBe('urgent');
         expect($v.fields.at('tags[0]').$dirty.value).toBe(true);
+    });
+
+    it('maps arrayOf() element issues onto per-element fields', async () => {
+        const item = new Container<{ name: string }>();
+
+        item.mount('name', isNonEmptyString);
+
+        const container = new Container<{ items: { name: string }[] }>();
+
+        container.mount('items', arrayOf(item));
+
+        const state = reactive({ items: [{ name: 'a' }, { name: '' }] });
+        const $v = useValidup(container, state);
+
+        await flush();
+
+        $v.fields.items.$touch();
+        await flush();
+
+        expect($v.fields.at('items.1.name').$errors.value.length).toBeGreaterThan(0);
+        expect($v.fields.at('items[1].name').$errors.value.length).toBeGreaterThan(0);
+        expect($v.fields.at('items.0.name').$errors.value).toHaveLength(0);
     });
 
     it('surfaces nested errors when an ancestor path is dirty', async () => {
@@ -167,5 +189,35 @@ describe('nested paths', () => {
         // user.* errors surface; tags[0] does not (different prefix)
         expect($v.$errors.value.some((i) => String(i.path[0]) === 'user')).toBe(true);
         expect($v.$errors.value.some((i) => String(i.path[0]) === 'tags')).toBe(false);
+    });
+    it('keeps a required field inside an optional arrayOf(container) visible pre-touch, like a direct container mount', async () => {
+        const address = new Container<{ street: string }>();
+
+        address.mount('street', isNonEmptyString);
+
+        const container = new Container<{ address: { street: string }, addresses: { street: string }[] }>();
+
+        container.mount('address', { optional: true }, address);
+        container.mount('addresses', { optional: true }, arrayOf(address));
+
+        const state = reactive({ address: {}, addresses: [{}] });
+        const $v = useValidup(container, state as any);
+
+        await flush();
+
+        const direct = $v.fields.at('address.street');
+        const element = $v.fields.at('addresses.0.street');
+
+        // Required inside the element container: surfaces before any touch.
+        expect(direct.$errors.value.length).toBeGreaterThan(0);
+        expect(element.$errors.value.length).toBeGreaterThan(0);
+        expect(getSeverity(element)).toBe(getSeverity(direct));
+
+        element.$touch();
+        direct.$touch();
+        await flush();
+
+        expect(getSeverity(direct)).toBe('error');
+        expect(getSeverity(element)).toBe('error');
     });
 });

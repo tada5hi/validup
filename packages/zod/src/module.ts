@@ -5,10 +5,10 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { ValidatorDescriptor } from 'validup';
+import type { JSONSchema, ValidatorDescriptor } from 'validup';
 import { ValidupError, defineValidator } from 'validup';
 import type { output as ZodOutput, ZodType } from 'zod';
-import { $ZodAsyncError } from 'zod/v4/core';
+import { $ZodAsyncError, toJSONSchema } from 'zod/v4/core';
 import { buildIssuesForZodError } from './error';
 
 import type { ZodCreateFn, ZodCreateValidatorOptions } from './types';
@@ -48,6 +48,21 @@ export function createValidator<
 ): ValidatorDescriptor<C, ZodOutput<Z>> {
     return defineValidator<C, ZodOutput<Z>>({
         sideEffect: options.sideEffect,
+        // A factory input depends on the run context, so it cannot be
+        // described statically and stays `{}` (describe left unset).
+        describe: typeof input === 'function' ?
+            undefined :
+            () => {
+                try {
+                    return toJSONSchema(input, {
+                        io: 'input',
+                        unrepresentable: 'any',
+                        override: describeUndefinedAsNever,
+                    }) as JSONSchema;
+                } catch {
+                    return {};
+                }
+            },
         run: (ctx) => {
             const zod = typeof input === 'function' ? input(ctx) : input;
 
@@ -91,3 +106,25 @@ export function createValidator<
     });
 }
 export type { ZodCreateValidatorOptions };
+
+/**
+ * `z.undefined()` / `z.void()` admit only a missing value, which JSON
+ * Schema expresses through `required`, not through a value schema. zod
+ * renders them as `{}` (accept anything), so a union member such as
+ * `z.boolean().or(z.undefined())` would make the whole union accept any
+ * value. Describe them as `{ not: {} }` instead: the member contributes
+ * nothing and key absence stays governed by `required`.
+ */
+function describeUndefinedAsNever(ctx: { zodSchema: { _zod: { def: { type: string } } }, jsonSchema: Record<string, unknown> }) {
+    const { type } = ctx.zodSchema._zod.def;
+
+    if (type !== 'undefined' && type !== 'void') {
+        return;
+    }
+
+    for (const key of Object.keys(ctx.jsonSchema)) {
+        delete ctx.jsonSchema[key];
+    }
+
+    ctx.jsonSchema.not = {};
+}

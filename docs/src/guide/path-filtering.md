@@ -24,7 +24,7 @@ await c.run(input, { pathsToInclude: ['a'] });
 
 ## `pathsToInclude`
 
-Whitelist mode. Only mounts whose expanded path matches the include list run.
+Whitelist mode. Only mounts whose mount key matches the include list run.
 
 ```typescript
 await c.run({ name: 'Peter', email: 'peter@example.com' }, {
@@ -44,7 +44,7 @@ function patchUser(req, res) {
 
 ## `pathsToExclude`
 
-Blacklist mode. Mounts whose expanded path matches the exclude list are skipped.
+Blacklist mode. Mounts whose mount key matches the exclude list are skipped.
 
 ```typescript
 await c.run(input, { pathsToExclude: ['internalId'] });
@@ -54,7 +54,7 @@ Use case: re-using a server-side container on the client, where some fields (e.g
 
 ## Nested containers
 
-Both filters propagate down into nested containers. A child container receives the parent's filter (after the parent's prefix is stripped) so include/exclude lists work transparently across the tree.
+Both filters propagate down into nested containers. A child container receives the parent's filter (after the parent's prefix is stripped) so include/exclude lists work transparently across the tree. Entries match segment by segment, so `items.0.name` and `items[0].name` select the same mount.
 
 ```typescript
 const address = new Container<{ city: string; zip: string }>();
@@ -71,16 +71,7 @@ await user.run(input, { pathsToInclude: ['address.city'] });
 
 ## Path matching
 
-Filters compare against the **expanded** path (the path after pathtrace globbing). For glob mounts (`'tags[*]'`), each expanded key is checked separately.
-
-```typescript
-container.mount('tags[*]', isTag);
-
-await container.run({ tags: ['a', 'b', 'c'] }, {
-    pathsToInclude: ['tags[1]'],
-});
-// → only tags[1] is validated
-```
+Filters compare against the static mount key (the mount's path). They do not reach into the elements of a collection: a filter such as `tags[1]` matches no mount, because only `tags` is mounted. To validate collection elements, see [Collections](/guide/collections).
 
 ## Strict mode (`pathsStrict`)
 
@@ -119,5 +110,4 @@ Details:
 - **Nested containers self-check.** The flag threads into keyed child `run()` calls alongside the already-stripped filter lists, so a renamed *child* mount (`address.zip` → `address.postal`) is caught inside the child and reported with its absolute path (`address.zip`).
 - **Group filtering stays orthogonal.** A mount excluded from the active `group` still exists, so a valid path targeting it does not trip strict mode.
 - **Keyless container mounts are a blind spot.** A keyless child shares the parent's namespace, so the parent can't tell whether an unmatched path belongs to that child or is genuinely stale; it defers (never throws) and does *not* forward strict into the keyless child (doing so would false-positive on the parent's own sibling paths). Paths only reachable through a keyless container are therefore not strict-checked.
-- **Globs are matched against expanded keys.** A data-dependent glob mount (`items.*`, `**.email`) only expands for the keys present in the input. Pairing such a mount with an index-specific include (`items[0]`) under strict mode can throw when the array is empty: the key genuinely didn't expand for that run. Static keys expand literally (independent of the data), so the common flat-entity case is unaffected.
 - Both `pathsToInclude` and `pathsToExclude` are checked under the same flag.

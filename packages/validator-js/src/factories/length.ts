@@ -8,9 +8,13 @@
 import validator from 'validator';
 import { IssueCode } from '@ebec/core';
 import { createValidupError, defineValidator } from 'validup';
-import type { ValidatorDescriptor } from 'validup';
+import type { JSONSchema, ValidatorDescriptor } from 'validup';
 import type { BaseFactoryOptions } from '../module';
 import { toValidatorString } from '../module';
+
+function isLengthBound(input: unknown): input is number {
+    return Number.isSafeInteger(input) && (input as number) >= 0;
+}
 
 /**
  * Factory: validator.js `isLength`. Detects which bound failed at
@@ -30,6 +34,21 @@ export function isLength<C = unknown>(
     const { min, max } = options;
 
     return defineValidator<C>({
+        describe: () => {
+            const schema: JSONSchema = { type: 'string' };
+
+            // JSON Schema length bounds are non-negative integers; any other
+            // bound (Infinity, negative, fractional) is left out.
+            if (isLengthBound(min)) {
+                schema.minLength = min;
+            }
+
+            if (isLengthBound(max)) {
+                schema.maxLength = max;
+            }
+
+            return schema;
+        },
         run: (ctx) => {
             const s = toValidatorString(ctx.value);
 

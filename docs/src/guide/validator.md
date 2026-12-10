@@ -4,7 +4,7 @@ A `Validator<C>` is the smallest unit of work in validup:
 
 ```typescript
 type ValidatorContext<C = unknown> = {
-    key: string;            // expanded mount path inside the current container
+    key: string;            // mount key inside the current container
     path: PropertyKey[];    // global mount path including parent containers
     value: unknown;         // the value to validate
     data: Record<string, any>; // input of the current container
@@ -45,7 +45,7 @@ container.mount('count', { optional: true }, isPositiveInt);
 
 ## Descriptor form: `defineValidator`
 
-A bare function works, but for richer contracts use `defineValidator({ run, ... })`: it returns a `ValidatorDescriptor<C, Out>` that `mount()` accepts interchangeably with a bare function. The wrapper attaches per-mount metadata the framework reads at run time. Today the only metadata field is `sideEffect`, the switch that opts a validator OUT of the [result cache](/guide/caching):
+A bare function works, but for richer contracts use `defineValidator({ run, ... })`: it returns a `ValidatorDescriptor<C, Out>` that `mount()` accepts interchangeably with a bare function. The wrapper attaches per-mount metadata the framework reads. Two optional fields exist: `describe`, which returns a JSON Schema of the input the validator accepts (consumed by [`container.describe()`](/guide/describe)), and `sideEffect`, the switch that opts a validator OUT of the [result cache](/guide/caching):
 
 ```typescript
 import { defineValidator } from 'validup';
@@ -96,6 +96,34 @@ container.mount('name', isString);     // sees the trimmed value
 ```
 
 > **Note:** parallel mode (`opts.parallel: true`) reads `value` from the input data only, skipping the sibling-output read. Use sequential mode for sanitize-then-validate chains.
+
+## Composing validators: `compose`
+
+`compose(elements, options?)` folds several elements into one mountable validator. An element is a bare function, a `ValidatorDescriptor` (anything `defineValidator` or an adapter's `createValidator` returns) or a container:
+
+```typescript
+import { compose, composeOneOf } from 'validup';
+
+// Fail-fast (default): stages run in order, each one's output feeds the next.
+container.mount('email', compose([trim, isEmail(), isLength({ max: 254 })]));
+
+// Collect-all: every stage runs; failures aggregate into one ValidupError.
+container.mount('password', compose([isLength({ min: 8 }), matches(/[0-9]/)], { bail: false }));
+
+// Any-of: the first branch to succeed wins; otherwise a ONE_OF_FAILED group.
+container.mount('contact', composeOneOf([isEmail(), isMobilePhone(), addressContainer]));
+```
+
+The result is a `ValidatorDescriptor`, not a function:
+
+- It follows the run mode. Under `runSync()` every element runs synchronously, and an element that returns a promise (or a container without `runSync`) throws a `RunSyncViolationError`; under `run()` it awaits each element.
+- It describes itself for [`container.describe()`](/guide/describe): `{ allOf: [...] }` for `compose`, `{ anyOf: [...] }` for `composeOneOf`, when every element can describe itself. Otherwise it is `{}`.
+- It is `sideEffect: true` (never cached) when any element is a container or a side-effecting descriptor.
+- An element that is not a function, a descriptor or a container throws a `TypeError` when `compose` is called, not when it runs.
+
+To call a composed validator yourself, use its `run` method: `compose([...]).run(ctx)`.
+
+To validate every element of an array or record, see [Collections](/guide/collections): `arrayOf()` and `recordOf()` are descriptors too, so they compose with an array-level rule.
 
 ## Lazy / context-aware validators
 

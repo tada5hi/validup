@@ -6,14 +6,14 @@ validup's model has three nouns (**Container**, **Validator**, **Issue**) and on
 
 The `Container<T, C>` class is a registry of **mounts**. A mount pairs:
 
-- An optional `path` (a string; supports dotted, bracketed, and glob syntax).
+- An optional `path` (a string; supports dotted and bracketed syntax).
 - An optional `MountOptions` (`group`, `optional`, `optionalValue`, `optionalInclude`).
 - Either a `Validator` function or a nested `IContainer`.
 
 ```typescript
 const c = new Container<{ name: string; tags: string[] }>();
 c.mount('name', isString);
-c.mount('tags[*]', isTag); // glob path expansion
+c.mount('tags', isTags);
 c.mount(other);            // mount nested container at root
 ```
 
@@ -23,7 +23,7 @@ c.mount(other);            // mount nested container at root
 
 ```typescript
 type ValidatorContext<C = unknown> = {
-    key: string;            // expanded mount path inside the current container
+    key: string;            // mount key inside the current container
     path: PropertyKey[];    // global mount path including parent containers
     value: unknown;         // the value to validate
     data: Record<string, any>; // input of the current container
@@ -83,6 +83,7 @@ See [Run Modes](/guide/run-modes) for the trade-offs.
 ## Where to next
 
 - [Container](/guide/container): mount semantics, registration order, nested containers.
+- [Collections](/guide/collections): `arrayOf()` / `recordOf()` for array elements and record values.
 - [Builder API](/guide/builder): `defineSchema()`, the opt-in compile-time-typed wrapper around `Container`.
 - [Validator](/guide/validator): context fields, transforms, lazy schemas.
 - [Issues & Errors](/guide/issues): structured failures, `formatIssue`, `flattenIssueItems`.
@@ -90,5 +91,6 @@ See [Run Modes](/guide/run-modes) for the trade-offs.
 - [Optional Values](/guide/optional): `undefined`, `null`, falsy, and predicate-based skip rules.
 - [Path Filtering](/guide/path-filtering): `pathsToInclude` / `pathsToExclude`.
 - [One-Of](/guide/one-of): branch validation, i.e. succeed if any mount passes.
+- [Describe](/guide/describe): a JSON Schema of the container's intended input.
 - [Run Modes](/guide/run-modes): sequential, parallel, sync.
 - [Cancellation](/guide/cancellation): `AbortSignal` propagation.

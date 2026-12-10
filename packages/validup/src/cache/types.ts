@@ -34,7 +34,7 @@ export type ResultCacheOutcome = { ok: true, value: unknown } |
     { ok: false, error: unknown };
 
 /**
- * One cache slot for a (mount, expanded-key) pair. Stores the
+ * One cache slot for a (mount, key) pair. Stores the
  * snapshot used to gate reuse and the raw outcome to replay.
  */
 export type ResultCacheEntry = {
@@ -50,14 +50,12 @@ export type ResultCacheEntry = {
  * Implementations are free to add LRU eviction, TTLs, persistence,
  * etc. on top of the default Map-backed {@link ResultCache}.
  *
- * Keys are (mount, expanded-key) pairs:
+ * Keys are (mount, key) pairs:
  * - `mount` is the framework-internal Mount reference (treated as an
  *   opaque object); use a `WeakMap` keyed on it so cache entries are
  *   GC'd alongside the owning container.
- * - `expanded-key` is the dotted path produced by `pathtrace`'s
- *   `expandPath` for the current run — wildcard mounts produce
- *   multiple expanded keys per registration, each needing its own
- *   slot.
+ * - `key` is the static mount key (the mount's path, or the empty
+ *   string for a keyless container).
  */
 export interface IResultCache {
     get(mount: object, key: string): ResultCacheEntry | undefined;

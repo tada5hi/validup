@@ -149,6 +149,8 @@ await user.run({ role: { name: 42 } });               // throws ValidupError
 
 The rationale: "role is optional" means *you don't have to provide a role*. Once you do, the role's own required fields stay required. The wrapping group at `['role']` carries the parent's optional flag; the leaf at `['role', 'name']` does not, because its own mount declared no optional config.
 
+The same rule holds for a container used as an element of [`arrayOf` / `recordOf`](/guide/collections) or [`compose`](/guide/validator#composing-validators-compose): `mount('addresses', { optional: true }, arrayOf(address))` leaves the required leaf at `['addresses', 0, 'street']` unmarked, exactly like a direct container mount. Issues the optional mount produces itself (the shape check, a non-container element or stage) carry the flag.
+
 Apps and third-party validators may add their own `meta` keys (e.g. `meta.componentId: 'role-name-input'`); the open shape is intentional. Naming clashes are the responsibility of the producer.
 
 ## `ValidupError`

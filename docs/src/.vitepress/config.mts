@@ -67,6 +67,7 @@ export default defineConfig({
                     items: [
                         { text: 'Overview', link: '/guide/' },
                         { text: 'Container', link: '/guide/container' },
+                        { text: 'Collections', link: '/guide/collections' },
                         { text: 'Builder API', link: '/guide/builder' },
                         { text: 'Validator', link: '/guide/validator' },
                         { text: 'Issues & Errors', link: '/guide/issues' },
@@ -79,6 +80,7 @@ export default defineConfig({
                         { text: 'Optional Values', link: '/guide/optional' },
                         { text: 'Path Filtering', link: '/guide/path-filtering' },
                         { text: 'One-Of', link: '/guide/one-of' },
+                        { text: 'Describe', link: '/guide/describe' },
                     ],
                 },
                 {

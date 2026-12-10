@@ -13,6 +13,7 @@ import {
 } from 'vitest';
 import {
     Container,
+    compose,
     defineSchema,
     defineValidator,
     isContainer,
@@ -94,6 +95,34 @@ describe('Container.mount — argument dispatch', () => {
         expect(item.data).toBe(descriptor.run);
         expect(item.sideEffect).toBe(true);
 
+        expect(await container.run({ foo: 'x' })).toEqual({ foo: 'x!' });
+    });
+
+    it('registers a compose result as a validator mount keeping describe and sideEffect', async () => {
+        // compose returns a plain object with `run` (no `safeRun`), so it
+        // must take the descriptor branch, not the container or MountOptions one.
+        const composed = compose([
+            defineValidator({ run: (ctx) => `${ctx.value}!`, describe: () => ({ type: 'string' }) }),
+            defineValidator({
+                sideEffect: true,
+                run: (ctx) => ctx.value,
+                describe: () => ({ minLength: 1 }),
+            }),
+        ]);
+
+        expect(isValidatorDescriptor(composed)).toBe(true);
+        expect(isContainer(composed)).toBe(false);
+
+        const container = new Container<{ foo: string }>();
+
+        container.mount('foo', composed);
+
+        const item = (container as any).items[0];
+
+        expect(item.type).toBe('validator');
+        expect(item.sideEffect).toBe(true);
+        expect(typeof item.describe).toBe('function');
+        expect(container.describe().properties).toEqual({ foo: { allOf: [{ type: 'string' }, { minLength: 1 }] } });
         expect(await container.run({ foo: 'x' })).toEqual({ foo: 'x!' });
     });
 
@@ -260,5 +289,17 @@ describe('Builder.mount — target dispatch', () => {
         expect(item.type).toBe('validator');
 
         expect(await parent.run({ name: 'Peter' })).toEqual({ name: 'Peter' });
+    });
+
+    it('forwards a validator descriptor to Container.mount', async () => {
+        const parent = defineSchema()
+            .mount('name', defineValidator({ run: (ctx) => String(ctx.value).toUpperCase() }))
+            .build();
+
+        const item = (parent as any).items[0];
+
+        expect(item.type).toBe('validator');
+
+        expect(await parent.run({ name: 'peter' })).toEqual({ name: 'PETER' });
     });
 });

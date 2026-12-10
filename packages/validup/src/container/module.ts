@@ -7,7 +7,6 @@
 
 import type { Path } from 'pathtrace';
 import {
-    expandPath,
     getPathValue,
     pathToArray,
     setPathValue,
@@ -18,6 +17,8 @@ import type {
     ResultCacheSnapshot,
 } from '../cache';
 import { GroupKey } from '../constants';
+import type { DescribeOptions, JSONSchema } from '../describe';
+import { describeContainer, describeMounts, useDescribeContext } from '../describe/helpers';
 import { ValidupError, isError, isValidupError } from '../error';
 import type { PathFilterResolution } from '../helpers';
 import {
@@ -50,9 +51,12 @@ import type {
 } from './types';
 import type { Issue } from '@ebec/core';
 import { defineIssueGroup, defineIssueItem, prefixIssuePath } from '@ebec/core';
-import { RunSyncViolationError } from './run-sync-violation';
+import { RunSyncViolationError, assertSyncOutcome } from './run-sync-violation';
 import { PathsStrictViolationError } from './paths-strict-violation';
 import { isStructuralThrow } from './structural-throw';
+// Leaf module: `helpers/invoke.ts` is internal and not in the helpers barrel.
+import { isContainerIssue } from '../helpers/invoke';
+import { canonicalizePath, matchPathKey, segmentsToPath } from '../helpers/path-key';
 
 /**
  * Bundle of state the error path needs from the surrounding run loop.
@@ -70,7 +74,7 @@ type ExecutionFailureContext<C> = {
      * invariant.
      */
     value: unknown,
-    /** Expanded mount path. Prepended to nested `ValidupError` issues. */
+    /** Mount path segments. Prepended to nested `ValidupError` issues. */
     keyParts: PropertyKey[],
     /** Trailing path segment. Drives the wrapping `IssueGroup` shape. */
     pathRelative: PropertyKey | undefined,
@@ -81,7 +85,7 @@ type ExecutionFailureContext<C> = {
 };
 
 /**
- * Everything a single `(mount, expanded key)` pair needs before the mount can
+ * Everything a single `(mount, key)` pair needs before the mount can
  * be dispatched. Produced once per key by `Container.prepareMountKey` and
  * consumed identically by the twin body and by `runParallel`.
  *
@@ -92,7 +96,7 @@ type ExecutionFailureContext<C> = {
  * pure.
  */
 type MountKeyPlan = {
-    /** Expanded key split into segments. Prefixed onto child issue paths. */
+    /** Mount key split into segments. Prefixed onto child issue paths. */
     keyParts: PropertyKey[],
     /** Trailing segment. Drives the wrapping `IssueGroup` shape on failure. */
     pathRelative: PropertyKey | undefined,
@@ -119,16 +123,6 @@ type OptionalDirective = {
     write: boolean,
     value?: unknown,
 };
-
-/**
- * Structural thenable probe. Used by the sync side of the validator effect to
- * reject the one thing a synchronous graph cannot tolerate: a validator that
- * returned a promise.
- */
-function isThenable(input: unknown): input is PromiseLike<unknown> {
-    return isObject(input) &&
-        typeof (input as { then?: unknown }).then === 'function';
-}
 
 export class Container<
     T extends Record<string, any> = Record<string, any>,
@@ -263,6 +257,23 @@ export class Container<
             throw new SyntaxError('No container/validator could be extracted from the fn arguments.');
         }
 
+        if (typeof path === 'string' && path.length > 0) {
+            const segments = pathToArray(path);
+
+            const hasWildcard = segments.some((segment) => segment === '*' || segment === '**' || segment === '[*]');
+
+            if (hasWildcard) {
+                throw new SyntaxError(`Wildcard mount paths are not supported (got "${path}"). Mount the collection key and use arrayOf() for arrays or recordOf() for records.`);
+            }
+
+            // One canonical spelling per location (`foo.1` and `foo[1]` both
+            // become `foo[1]`), so output reads/writes, cache keys, issue
+            // paths and describe() agree on its identity. Path filters match
+            // segment by segment (`matchPathKey`), so either spelling works
+            // there too.
+            path = segmentsToPath(segments);
+        }
+
         if (dataKind === 'container') {
             this.items.push({
                 options,
@@ -283,6 +294,9 @@ export class Container<
                 path,
                 type: 'validator',
                 sideEffect: descriptor.sideEffect,
+                // Bound so a method-style `describe` keeps its `this`, matching
+                // the bound call `describeTarget` makes on a descriptor.
+                ...(typeof descriptor.describe === 'function' ? { describe: descriptor.describe.bind(descriptor) } : {}),
             });
 
             return;
@@ -399,33 +413,12 @@ export class Container<
             let pathFailed = false;
             const branchStart = issues.length;
 
-            // Path expansion reads the input, so a hostile accessor (an ORM
-            // entity with a lazy relation, a computed getter, a Proxy trap)
-            // throws here — before any key exists. Contained rather than left
-            // to escape: an escape aborts the whole loop and discards every
-            // issue collected by earlier mounts, turning a real multi-field
-            // failure into one path-less item. `keys` stays empty so the key
-            // loop is skipped while the shared bookkeeping below still counts
-            // the mount as one failed path.
-            let keys: string[] = [];
-
-            try {
-                keys = item.path ? expandPath(data, item.path) : [''];
-            } catch (e) {
-                const attribution = this.describeKey(item.path || '');
-
-                this.collectExecutionFailure({
-                    error: e,
-                    item,
-                    value: undefined,
-                    keyParts: attribution.keyParts,
-                    pathRelative: attribution.pathRelative,
-                    issues,
-                    signal: options.signal,
-                });
-                pathCount = 1;
-                pathFailed = true;
-            }
+            // One key per mount since wildcard paths were removed. The
+            // single-iteration loop is kept so its body's `continue` (filter
+            // skip) and the per-item path bookkeeping stay unchanged;
+            // unrolling it would re-indent the whole body for no behavior
+            // change.
+            const keys: string[] = [item.path ?? ''];
 
             for (const key of keys) {
                 // Declared outside the `try` so the catch can attribute a
@@ -509,24 +502,10 @@ export class Container<
                             try {
                                 const result = yield* op(
                                     () => validator(ctx),
-                                    () => {
-                                        const outcome = validator(ctx);
-
-                                        if (isThenable(outcome)) {
-                                            // The thenable is abandoned here, so own its
-                                            // rejection: an async validator that rejects
-                                            // later must not surface as an unhandled
-                                            // rejection (fatal under Node's default mode).
-                                            // `Promise.resolve` subscribes on a later tick, so
-                                            // a `then` that throws becomes a handled rejection
-                                            // instead of replacing the structural error.
-                                            Promise.resolve(outcome).catch(() => { /* ownership only */ });
-
-                                            throw new RunSyncViolationError(`runSync: validator at "${key || '<root>'}" returned a Promise`);
-                                        }
-
-                                        return outcome;
-                                    },
+                                    () => assertSyncOutcome(
+                                        validator(ctx),
+                                        `runSync: validator at "${key || '<root>'}" returned a Promise`,
+                                    ),
                                 );
 
                                 output[key] = result;
@@ -667,26 +646,8 @@ export class Container<
             const tasks: KeyTask[] = [];
             let syncPathCount = 0;
 
-            // Same containment as the twin body, and strictly more urgent
-            // here: by the time this runs, earlier mounts' promises are
-            // already in flight. An escape would leave them unowned as well
-            // as dropping their issues — see {@link Container.ownRejection}.
-            let keys: string[] = [];
-
-            try {
-                keys = item.path ? expandPath(data, item.path) : [''];
-            } catch (e) {
-                const attribution = this.describeKey(item.path || '');
-
-                tasks.push({
-                    key: item.path || '',
-                    keyParts: attribution.keyParts,
-                    pathRelative: attribution.pathRelative,
-                    value: undefined,
-                    promise: this.ownRejection(Promise.reject(e)),
-                    kind: item.type,
-                });
-            }
+            // Single-iteration loop, see the twin body.
+            const keys: string[] = [item.path ?? ''];
 
             for (const key of keys) {
                 // See the twin body's copy of this block: `plan` stays
@@ -996,8 +957,41 @@ export class Container<
         }
     }
 
+    // ----------------------------------------------
+
     /**
-     * Resolve everything a single `(mount, expanded key)` pair needs before
+     * Describe the container's **intended input** as a JSON Schema (draft
+     * 2020-12): what a well-formed client should send. It describes what
+     * each describable part declares and never invents a rule: anything that
+     * cannot describe itself is `{}`. It can be stricter than the runtime (a
+     * non-optional mount is `required` even if its validator accepts a
+     * missing key; `optionalValue` skips do not widen the type) and looser
+     * where a rule has no JSON Schema form.
+     *
+     * Mount selection mirrors `run()` without run options: the group filter
+     * and the container-level `pathsToInclude` / `pathsToExclude` decide
+     * which of this container's own top-level mounts appear. Keys
+     * contributed by keyless child containers and nested remainders are not
+     * narrowed (`run()` forwards the filter to them), so the schema can be
+     * stricter there. Synchronous; never touches input data.
+     *
+     * A recursive container graph (`c.mount('children', arrayOf(c))`, or
+     * containers mounting each other) is described through `$defs`: a
+     * container re-entered while it is being described becomes a `$ref`, and
+     * its schema moves into `$defs` under a generated name.
+     */
+    describe(options: DescribeOptions = {}): JSONSchema {
+        const { pathsToInclude, pathsToExclude } = this.resolveContainerFilters({});
+        const mounts = this.items.filter((item) => this.isItemGroupIncluded(item, options.group) &&
+            !resolvePathFilter(pathsToInclude, pathsToExclude, item.path ?? '', item.type === 'container').skip);
+
+        const { context, options: nested } = useDescribeContext(options);
+
+        return describeContainer(context, this, options.group, () => describeMounts(mounts, nested, !!this.options.oneOf));
+    }
+
+    /**
+     * Resolve everything a single `(mount, key)` pair needs before
      * dispatch: the split path parts, the absolute path handed to validators
      * and child containers, and the include/exclude verdict.
      *
@@ -1123,10 +1117,7 @@ export class Container<
      *
      * Produces the same `keyParts` / `pathRelative` pair `prepareMountKey`
      * would have, so a pre-dispatch failure is attributed to the mount that
-     * caused it rather than surfacing path-less. For an item-level failure
-     * (path expansion) the caller passes the *unexpanded* mount path, so a
-     * glob mount is identified by its literal pattern (`items.*.name`) — the
-     * keys it would have expanded to are precisely what could not be computed.
+     * caused it rather than surfacing path-less.
      */
     private describeKey(key: string): {
         keyParts: PropertyKey[],
@@ -1313,7 +1304,7 @@ export class Container<
     /**
      * Structural pre-flight for `pathsStrict`. Verifies every resolved
      * `pathsToInclude` / `pathsToExclude` entry is satisfied by *this*
-     * container — either an exact match against an expanded mount key, or a
+     * container — either an exact match against a mount key, or a
      * prefix descent into a container mount (whose child re-checks the
      * forwarded remainder, since `pathsStrict` threads downward). Anything
      * unmatched throws {@link PathsStrictViolationError} with absolute paths.
@@ -1331,12 +1322,14 @@ export class Container<
      *   keyless subtrees are a strict blind spot ("out of scope" per the issue).
      * - Group filtering is intentionally ignored: a mount excluded from the
      *   active group still exists, so a path targeting it is not "stale".
-     * - Expansion uses the same `expandPath(data, item.path)` the run loop
-     *   uses, so glob mounts are matched against the keys they actually
-     *   expand to for the given `data`.
+     * - Each mount contributes its static key (`item.path`), the same one
+     *   the run loop uses.
      */
     private assertPathsStrict(
         strict: boolean,
+        // Unread: mount paths are static. Kept because
+        // `safe-run-error.spec.ts` swaps this method for a probe that reads
+        // the input, its only seam for a throw outside the run loop.
         data: ContainerInput<T>,
         pathsToInclude: string[] | undefined,
         pathsToExclude: string[] | undefined,
@@ -1353,20 +1346,18 @@ export class Container<
             return;
         }
 
-        const expanded: { keys: string[], isContainer: boolean }[] = [];
+        const mountKeys: { key: string, isContainer: boolean }[] = [];
         let hasKeylessContainer = false;
 
         for (const item of this.items) {
-            const keys: string[] = item.path ? expandPath(data, item.path) : [''];
+            const key = item.path ?? '';
             const itemIsContainer = item.type === 'container';
 
-            const isKeylessContainer = itemIsContainer && keys.some((key) => key.length === 0);
-
-            if (isKeylessContainer) {
+            if (itemIsContainer && key.length === 0) {
                 hasKeylessContainer = true;
             }
 
-            expanded.push({ keys, isContainer: itemIsContainer });
+            mountKeys.push({ key, isContainer: itemIsContainer });
         }
 
         const isSatisfied = (path: string): boolean => {
@@ -1377,19 +1368,15 @@ export class Container<
                 return true;
             }
 
-            for (const entry of expanded) {
-                for (const key of entry.keys) {
-                    if (key.length === 0) {
-                        continue;
-                    }
+            for (const { key, isContainer } of mountKeys) {
+                if (key.length === 0) {
+                    continue;
+                }
 
-                    if (path === key) {
-                        return true;
-                    }
+                const remainder = matchPathKey(path, key);
 
-                    if (entry.isContainer && path.startsWith(`${key}.`)) {
-                        return true;
-                    }
+                if (remainder === '' || (isContainer && typeof remainder !== 'undefined')) {
+                    return true;
                 }
             }
 
@@ -1433,7 +1420,7 @@ export class Container<
      * about the failing step: the thrown value (`error`), the mount
      * descriptor (`item`), the current input (`value` — kept around so we
      * can re-evaluate predicate-optional declarations at error time), the
-     * expanded path (`keyParts` — used to prepend to nested `ValidupError`
+     * mount path (`keyParts` — used to prepend to nested `ValidupError`
      * issues) and the trailing segment (`pathRelative` — used when wrapping
      * multi-issue or container emissions into an `IssueGroup`). The
      * destination accumulator (`issues`) and the abort `signal` round out
@@ -1512,21 +1499,24 @@ export class Container<
             return issue;
         };
 
-        // Deep stamp — recurse into `IssueGroup.issues`. Used ONLY when the
-        // whole tree was produced by *this* validator (e.g. an integration
-        // adapter that threw `ValidupError([defineIssueGroup({ issues: [...] })])`).
-        // Without this, `flattenIssueItems` would pull out the inner leaves
-        // and miss `meta.optional` on them. Not used for container mounts —
-        // see Option B above.
-        const markOptionalDeep = <I extends Issue>(issue: I): I => {
-            if (!isOptionalMount) {
+        // Deep stamp — recurse into `IssueGroup.issues`. Used ONLY for
+        // validator mounts (e.g. an integration adapter that threw
+        // `ValidupError([defineIssueGroup({ issues: [...] })])`). Without
+        // this, `flattenIssueItems` would pull out the inner leaves and miss
+        // `meta.optional` on them. Not used for container mounts — see
+        // Option B above. `source` is the un-prefixed twin of `issue`
+        // (`prefixIssuePath` keeps the tree shape): a subtree a container
+        // element of `arrayOf` / `recordOf` / `compose` raised keeps the container rule and
+        // is left untouched.
+        const markOptionalDeep = <I extends Issue>(issue: I, source: Issue): I => {
+            if (!isOptionalMount || isContainerIssue(source)) {
                 return issue;
             }
 
             markOptional(issue);
 
-            if (issue.type === 'group') {
-                issue.issues = issue.issues.map((nested) => markOptionalDeep(nested));
+            if (issue.type === 'group' && source.type === 'group') {
+                issue.issues = issue.issues.map((nested, index) => markOptionalDeep(nested, source.issues[index]));
             }
 
             return issue;
@@ -1544,7 +1534,7 @@ export class Container<
                 // validator returning a nested `IssueGroup` tags leaves too.
                 // For child Container runs, leave the bubbled tree alone —
                 // see comment above.
-                childIssues.push(item.type === 'validator' ? markOptionalDeep(prefixed) : prefixed);
+                childIssues.push(item.type === 'validator' ? markOptionalDeep(prefixed, error.issues[i]) : prefixed);
             }
         } else if (isError(error)) {
             childIssues.push(markOptional(defineIssueItem({
@@ -1656,11 +1646,14 @@ export class Container<
             const defaultKeys = Object.keys(options.defaults);
 
             for (const defaultKey of defaultKeys) {
+                // Same identity as mount keys: `foo.1` fills `foo[1]`.
+                const key = canonicalizePath(defaultKey);
+
                 if (
-                    !hasOwnProperty(output, defaultKey) ||
-                    typeof output[defaultKey] === 'undefined'
+                    !hasOwnProperty(output, key) ||
+                    typeof output[key] === 'undefined'
                 ) {
-                    output[defaultKey] = (options.defaults as Record<string, any>)[defaultKey];
+                    output[key] = (options.defaults as Record<string, any>)[defaultKey];
                 }
             }
         }

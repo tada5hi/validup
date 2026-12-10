@@ -12,6 +12,7 @@ export * from './error';
 export * from './container';
 export * from './builder';
 export * from './cache';
+export * from './describe';
 export * from './types';
 export * from './utils';
 export * from './validator';

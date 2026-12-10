@@ -2,7 +2,7 @@
 
 **validup** is a composable, path-based validation library for TypeScript. It picks a deliberate point between schema DSLs (which bake in every rule) and hand-rolled validators (which tangle parsing, validation, and transformation):
 
-> Mount any validator function onto any path of any input, compose containers, and let the runtime handle path expansion, group filtering, and error aggregation.
+> Mount any validator function onto any path of any input, compose containers, and let the runtime handle collections, group filtering, and error aggregation.
 
 You bring the validators (or wrap an existing library through an integration package); validup orchestrates them.
 

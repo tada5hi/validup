@@ -26,6 +26,9 @@ export function isAlpha<C = unknown>(
     const message = options.message ?? 'The value is not alphabetical';
 
     return defineValidator<C>({
+        describe: () => ((options.locale ?? 'en-US') === 'en-US' && !options.ignore ?
+            { type: 'string', pattern: '^[A-Za-z]+$' } :
+            { type: 'string' }),
         run: (ctx) => {
             const s = toValidatorString(ctx.value);
 
@@ -49,6 +52,9 @@ export function isAlphanumeric<C = unknown>(
     const message = options.message ?? 'The value must be alphanumeric';
 
     return defineValidator<C>({
+        describe: () => ((options.locale ?? 'en-US') === 'en-US' && !options.ignore ?
+            { type: 'string', pattern: '^[A-Za-z0-9]+$' } :
+            { type: 'string' }),
         run: (ctx) => {
             const s = toValidatorString(ctx.value);
 
@@ -70,6 +76,7 @@ export function isNumeric<C = unknown>(
     const message = options.message ?? 'The value must be numeric';
 
     return defineValidator<C>({
+        describe: () => ({ type: 'string' }),
         run: (ctx) => {
             const s = toValidatorString(ctx.value);
 
@@ -91,6 +98,7 @@ export function isDecimal<C = unknown>(
     const message = options.message ?? 'The value must be a decimal number';
 
     return defineValidator<C>({
+        describe: () => ({ type: 'string' }),
         run: (ctx) => {
             const s = toValidatorString(ctx.value);
 
@@ -203,6 +211,7 @@ export function isInt<C = unknown>(
     options: BaseFactoryOptions & validator.IsIntOptions = {},
 ): ValidatorDescriptor<C> {
     return defineValidator<C>({
+        describe: () => ({ type: 'string' }),
         run: (ctx) => {
             const s = toValidatorString(ctx.value);
             // Type check first — strip range bounds so a non-integer always
@@ -257,6 +266,7 @@ export function isFloat<C = unknown>(
     options: BaseFactoryOptions & validator.IsFloatOptions = {},
 ): ValidatorDescriptor<C> {
     return defineValidator<C>({
+        describe: () => ({ type: 'string' }),
         run: (ctx) => {
             const s = toValidatorString(ctx.value);
 

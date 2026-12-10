@@ -30,10 +30,12 @@ All packages publish ESM-only (`dist/index.mjs` + `dist/index.d.mts`). There is 
 | Package                       | Peer deps                                       |
 |-------------------------------|-------------------------------------------------|
 | `validup`                     | -                                               |
-| `@validup/standard-schema`    | `validup ^1.0.0`                                |
-| `@validup/zod`                | `validup ^1.0.0`, `zod ^4.0.0`                  |
-| `@validup/validator-js`       | `validup ^1.0.0`, `validator ^13.0.0`           |
-| `@validup/vue`                | `validup ^1.0.0`, `vue ^3.3`                    |
+| `@validup/standard-schema`    | `validup ^3.0.0`                                |
+| `@validup/zod`                | `validup ^3.0.0`, `zod ^4.0.0`                  |
+| `@validup/validator-js`       | `validup ^3.0.0`, `validator ^13.0.0`           |
+| `@validup/vue`                | `validup ^3.0.0`, `vue ^3.3`                    |
+
+`Container.describe()` and the `arrayOf()` / `recordOf()` collection validators need validup 3.
 
 ## Verifying the install
 

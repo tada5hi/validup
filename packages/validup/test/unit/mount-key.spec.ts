@@ -6,8 +6,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { IssueCode } from '@ebec/core';
 import type { ValidatorContext } from '../../src';
-import { Container } from '../../src';
+import { Container, defineSchema } from '../../src';
 
 describe('module/mount-key', () => {
     it('should mount nested container', async () => {
@@ -105,43 +106,22 @@ describe('module/mount-key', () => {
         } satisfies Partial<ValidatorContext>);
     });
 
-    it('should support glob star pattern', async () => {
+    it.each(['*', 'items.*', 'items.*.name', 'tags[*]', '**.foo', 'foo.**.bar'])('rejects wildcard path %s at mount time', (path) => {
         const container = new Container();
 
-        container.mount('**.foo', ((ctx) => ctx));
-
-        const output = await container.run({ foo: { foo: 1 } }, { flat: true });
-
-        expect(output['foo.foo']).toMatchObject({
-            path: ['foo', 'foo'],
-            value: 1,
-        } satisfies Partial<ValidatorContext>);
-        expect(output.foo).toMatchObject({
-            path: ['foo'],
-            value: { foo: 1 },
-        } satisfies Partial<ValidatorContext>);
+        expect(() => container.mount(path, (ctx) => ctx.value)).toThrow(SyntaxError);
+        expect(() => container.mount(path, (ctx) => ctx.value)).toThrow(/arrayOf\(\)/);
     });
 
-    it('should support deeply nested pattern with glob star', async () => {
+    it('rejects wildcard path through the builder', () => {
+        expect(() => defineSchema().mount('a.*', (ctx) => ctx.value).build()).toThrow(SyntaxError);
+    });
+
+    it('still accepts a literal numeric index', async () => {
         const container = new Container();
 
-        container.mount('foo.**.bar', ((ctx) => ctx));
-
-        const output = await container.run({
-            foo: {
-                a: { b: { bar: 1 } },
-                c: { bar: 2 },
-            },
-        }, { flat: true });
-
-        expect(output['foo.a.b.bar']).toMatchObject({
-            path: ['foo', 'a', 'b', 'bar'],
-            value: 1,
-        } satisfies Partial<ValidatorContext>);
-        expect(output['foo.c.bar']).toMatchObject({
-            path: ['foo', 'c', 'bar'],
-            value: 2,
-        } satisfies Partial<ValidatorContext>);
+        container.mount('foo[1]', (ctx) => ctx.value);
+        expect(await container.run({ foo: ['a', 'b'] }, { flat: true })).toEqual({ 'foo[1]': 'b' });
     });
 
     it('should reject mount() with no arguments', () => {
@@ -187,5 +167,122 @@ describe('module/mount-key', () => {
         expect(
             () => (container.mount as (...args: unknown[]) => void)('foo', { optional: true }, { group: 'a' }),
         ).toThrow(/multiple options objects/);
+    });
+
+    it('should give dotted and bracketed spellings of one path the same identity', async () => {
+        const trim = (ctx: ValidatorContext) => (ctx.value as string).trim();
+        const exact = (ctx: ValidatorContext) => {
+            if (ctx.value !== 'b') {
+                throw new Error(`untrimmed: ${String(ctx.value)}`);
+            }
+
+            return ctx.value;
+        };
+
+        const container = new Container();
+
+        container.mount('foo[1]', trim);
+        container.mount('foo.1', exact);
+
+        await expect(container.run({ foo: ['a', ' b '] }, { flat: true })).resolves.toEqual({ 'foo[1]': 'b' });
+        expect(container.runSync({ foo: ['a', ' b '] }, { flat: true })).toEqual({ 'foo[1]': 'b' });
+
+        const nested = new Container();
+
+        nested.mount('foo.0.bar', trim);
+        nested.mount('foo[0].bar', exact);
+
+        await expect(nested.run({ foo: [{ bar: ' b ' }] }, { flat: true })).resolves.toEqual({ 'foo[0].bar': 'b' });
+        // Parallel captures every value before any mount runs, so the
+        // second mount sees the untrimmed input.
+        await expect(nested.run({ foo: [{ bar: ' b ' }] }, { parallel: true, flat: true })).rejects.toMatchObject({
+            issues: [{
+                path: ['foo', 0, 'bar'],
+                code: IssueCode.VALUE_INVALID,
+                message: 'untrimmed:  b ',
+            }],
+        });
+    });
+
+    it('should keep a spelling whose canonical form would change its meaning', async () => {
+        const container = new Container();
+
+        container.mount('codes.01', (ctx) => ctx.value);
+
+        await expect(container.run({ codes: { '01': 'x' } }, { flat: true })).resolves.toEqual({ 'codes.01': 'x' });
+    });
+
+    describe('path filters match either spelling', () => {
+        const spellings = [['foo.1', 'foo[1]'], ['foo[1]', 'foo.1'], ['foo.1', 'foo.1'], ['foo[1]', 'foo[1]']];
+
+        for (const [mountPath, filterPath] of spellings) {
+            for (const pathsStrict of [false, true]) {
+                it(`mount ${mountPath}, filter ${filterPath}, pathsStrict ${pathsStrict}`, async () => {
+                    const container = new Container();
+
+                    container.mount('foo[0]', (ctx) => ctx.value);
+                    container.mount(mountPath, (ctx) => ctx.value);
+
+                    await expect(container.run({ foo: ['a', 'b'] }, {
+                        flat: true,
+                        pathsStrict,
+                        pathsToInclude: [filterPath],
+                    })).resolves.toEqual({ 'foo[1]': 'b' });
+
+                    await expect(container.run({ foo: ['a', 'b'] }, {
+                        flat: true,
+                        pathsStrict,
+                        pathsToExclude: [filterPath],
+                    })).resolves.toEqual({ 'foo[0]': 'a' });
+                });
+            }
+        }
+
+        it('forwards a remainder of either spelling into a child container', async () => {
+            const child = new Container();
+
+            child.mount('bar', (ctx) => ctx.value);
+            child.mount('baz', (ctx) => ctx.value);
+
+            for (const mountPath of ['foo.0', 'foo[0]']) {
+                const container = new Container();
+
+                container.mount(mountPath, child);
+
+                for (const filterPath of ['foo.0.bar', 'foo[0].bar']) {
+                    for (const pathsStrict of [false, true]) {
+                        await expect(container.run({ foo: [{ bar: 1, baz: 2 }] }, {
+                            flat: true,
+                            pathsStrict,
+                            pathsToInclude: [filterPath],
+                        })).resolves.toEqual({ 'foo[0].bar': 1 });
+
+                        await expect(container.run({ foo: [{ bar: 1, baz: 2 }] }, {
+                            flat: true,
+                            pathsStrict,
+                            pathsToExclude: [filterPath],
+                        })).resolves.toEqual({ 'foo[0].baz': 2 });
+                    }
+                }
+            }
+        });
+
+        it('applies either spelling to describe()', () => {
+            for (const mountPath of ['foo.1', 'foo[1]']) {
+                for (const filterPath of ['foo.1', 'foo[1]']) {
+                    const included = new Container({ pathsToInclude: [filterPath] });
+
+                    included.mount('a', (ctx) => ctx.value);
+                    included.mount(mountPath, (ctx) => ctx.value);
+                    expect(Object.keys(included.describe().properties as object)).toEqual(['foo']);
+
+                    const excluded = new Container({ pathsToExclude: [filterPath] });
+
+                    excluded.mount('a', (ctx) => ctx.value);
+                    excluded.mount(mountPath, (ctx) => ctx.value);
+                    expect(Object.keys(excluded.describe().properties as object)).toEqual(['a']);
+                }
+            }
+        });
     });
 });

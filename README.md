@@ -17,7 +17,7 @@ Mount validators and nested containers onto object paths, run them in groups, co
 
 ## Core Philosophy
 
-Most validation libraries make you choose between two extremes: a schema DSL that bakes in every rule, or a hand-rolled function that tangles parsing, validation, and transformation. Validup picks a different point: **mount any validator function onto any path of any input, compose containers, and let the runtime handle path expansion, error aggregation, and group filtering.** You bring the validators (or wrap an existing library via an integration package); validup orchestrates them.
+Most validation libraries make you choose between two extremes: a schema DSL that bakes in every rule, or a hand-rolled function that tangles parsing, validation, and transformation. Validup picks a different point: **mount any validator function onto any path of any input, compose containers, and let the runtime handle collections, error aggregation, and group filtering.** You bring the validators (or wrap an existing library via an integration package); validup orchestrates them.
 
 **Table of Contents**
 
@@ -143,11 +143,13 @@ See the [`@validup/vue` README](./packages/vue), the [Vue docs page](https://val
 | 🧩 **Composable**        | Mount validators and nested `Container`s on any path. Stay flat or nest as deep as you like. |
 | 🌐 **Universal**         | Pure JS: runs in Node.js, browsers, Deno, Bun, and edge runtimes.                            |
 | 🎭 **Integration-ready** | First-class bridges to Standard Schema, zod, validator.js, and Vue. Trivial to add more. |
-| 🛤️ **Path-based**        | Mount via dotted paths (`a.b.c`), brackets (`foo[0]`), or globs (`**.foo`).                    |
+| 🛤️ **Path-based**        | Mount via dotted paths (`a.b.c`) or brackets (`foo[0]`).                                          |
+| 📚 **Collections**       | `arrayOf()` / `recordOf()` validate every array element or record value, with indexed issue paths (`['items', 2, 'name']`). |
 | 🚦 **Group-aware**       | Run different validations for `create` / `update` / custom groups from the same container.   |
 | ❓ **Optional handling** | Per-mount control over `undefined` / `null` / falsy semantics.                                 |
 | 📋 **Structured errors** | Discriminated `Issue` items and groups with code, path, message, expected, received.          |
 | 🛡️ **Type-safe**         | `Container<T>` propagates the output shape; mount paths are checked against `T`. The opt-in `defineSchema()` builder accumulates `T` from the registered mounts so `run()`'s static return type matches what was registered. |
+| 📐 **Self-describing**   | `container.describe()` returns a JSON Schema (draft 2020-12) of the intended input, composed from each validator's optional `describe()`, so forms and API contracts follow the rules. A validator without `describe()` contributes `{}`, so the schema can be looser than `run()` (see the [limitations](https://validup.tada5hi.net/guide/describe#what-the-schema-promises)). |
 | ⚡ **Cache-aware**        | Opt-in per-mount result cache (`{ cache: new ResultCache() }`); `defineValidator({ sideEffect: true })` opts the rare cross-field / async validator out so per-keystroke runs reuse fresh results without re-firing slow checks. |
 
 ## Repository Layout

@@ -258,13 +258,9 @@ describe('ValidatorContext.sync', () => {
 
         parent.mount('child', compose([record(seen), branch]));
 
-        // compose itself returns a promise, so runSync rejects it as a
-        // structural violation; the elements have still observed the mode.
-        expect(() => parent.runSync({ child: { name: 'a' } })).toThrow(RunSyncViolationError);
-        // Let the abandoned compose chain reach its container element.
-        await new Promise((resolve) => {
-            setTimeout(resolve, 0); 
-        });
+        // compose follows ctx.sync, so the sync run completes and both
+        // elements observe the mode.
+        expect(parent.runSync({ child: { name: 'a' } })).toEqual({ child: { name: 'a' } });
         await parent.run({ child: { name: 'a' } });
 
         expect(seen).toEqual([true, true, false, false]);
@@ -307,5 +303,40 @@ describe('Container.runSync thenable ownership', () => {
         }));
 
         expect(() => container.runSync({ name: 'a' })).toThrow(RunSyncViolationError);
+    });
+
+    it('should reject an array or function thenable, directly and as a compose element', () => {
+        const arrayThenable = () => Object.assign([], {
+            then(resolve: (v: unknown) => void) {
+                resolve('done'); 
+            }, 
+        });
+        const fnThenable = () => Object.assign(() => undefined, {
+            then(resolve: (v: unknown) => void) {
+                resolve('done'); 
+            }, 
+        });
+
+        for (const validator of [arrayThenable, fnThenable]) {
+            const direct = new Container();
+
+            direct.mount('name', validator);
+            expect(() => direct.runSync({ name: 'a' })).toThrow(RunSyncViolationError);
+
+            const composed = new Container();
+
+            composed.mount('name', compose([validator]));
+            expect(() => composed.runSync({ name: 'a' })).toThrow(RunSyncViolationError);
+        }
+    });
+
+    it('should accept a plain array or function returned synchronously', () => {
+        const fn = () => 1;
+        const container = new Container();
+
+        container.mount('list', () => [1, 2]);
+        container.mount('fn', () => fn);
+
+        expect(container.runSync({ list: 'x', fn: 'y' })).toEqual({ list: [1, 2], fn });
     });
 });

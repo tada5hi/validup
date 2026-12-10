@@ -1,4 +1,5 @@
 import { IssueCode } from '@ebec/core';
+import type { JSONSchema } from 'validup';
 
 
 
@@ -28,4 +29,10 @@ export interface CreateValidatorOptions extends BaseFactoryOptions {
      * the i18n template's `{{placeholders}}` resolve against.
      */
     data?: Record<string, unknown>;
+    /**
+     * JSON Schema the descriptor's `describe()` returns (a copy per call).
+     * Defaults to `{ type: 'string' }` (validator.js predicates take
+     * strings).
+     */
+    schema?: JSONSchema;
 }

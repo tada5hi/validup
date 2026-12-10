@@ -8,7 +8,7 @@
     <b>A <a href="https://www.npmjs.com/package/validup">validup</a> integration for any <a href="https://standardschema.dev">Standard Schema</a> validator: zod, valibot, arktype, effect-schema, and anything else that implements the spec.</b>
 </p>
 
-Mount any Standard Schema as a validup `Validator` on a `Container` path; validup handles path expansion, group filtering, optional/default semantics, and error aggregation while the underlying library does the actual parsing.
+Mount any Standard Schema as a validup `Validator` on a `Container` path; validup handles collections, group filtering, optional/default semantics, and error aggregation while the underlying library does the actual parsing.
 
 **Table of Contents**
 
@@ -83,6 +83,10 @@ type StandardSchemaCreateFn<C = unknown> = (ctx: ValidatorContext<C>) => Standar
 container.mount('email', createValidator(asyncSchema, { sideEffect: true }));
 ```
 
+## Describe
+
+`createValidator(schema)` describes itself when the schema also implements [`StandardJSONSchemaV1`](https://standardschema.dev) (for example recent zod 4 releases; older ones do not expose it, and `describe` stays unset for them): `container.describe()` then reports `schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })`, the input shape. A schema without `jsonSchema`, a factory input `(ctx) => schema` and a converter that throws are described as `{}`.
+
 ## Error Mapping
 
 When a schema's `~standard.validate` returns issues, the adapter converts each one into a validup `IssueItem` carrying the spec-portable subset:
@@ -132,7 +136,7 @@ What's covered by semver:
 
 If you need vendor-specific fields like zod's `expected` / `received`, use [`@validup/zod`](https://npmjs.com/package/@validup/zod) instead; both packages can coexist.
 
-Peer dependency policy: `validup ^2.0.0`. No peer dep on a specific schema library: the adapter operates against the `@standard-schema/spec` types and works against any spec-compatible schema instance (zod 3.24+, valibot, arktype, effect-schema, …).
+Peer dependency policy: `validup ^3.0.0` (`Container.describe()` and the `arrayOf()` / `recordOf()` collection validators need validup 3). No peer dep on a specific schema library: the adapter operates against the `@standard-schema/spec` types and works against any spec-compatible schema instance (zod 3.24+, valibot, arktype, effect-schema, …).
 
 Deprecation policy: matches [`validup`](https://npmjs.com/package/validup); at least one minor release of `@deprecated` notice before removal in a major.
 

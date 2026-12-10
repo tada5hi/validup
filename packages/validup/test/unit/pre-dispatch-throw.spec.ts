@@ -13,8 +13,8 @@ import type { Result } from '../../src';
 
 /**
  * Every mount runs a **pre-dispatch** region before its validator or child
- * container is invoked: path expansion, key preparation, the value read, and
- * the optional gate. All four touch the caller's input, so all four can throw
+ * container is invoked: key preparation, the value read, and the optional
+ * gate. All three touch the caller's input, so all three can throw
  * on an object that is merely *lazy* — an ORM entity with a deferred relation,
  * a class instance with a computed getter, a Vue reactive proxy.
  *
@@ -169,33 +169,6 @@ describe('pre-dispatch throw containment', () => {
             // carries no `meta`, so without pinning the path this case would
             // stay green against the very defect it exists for.
             expect(leaf.path).toEqual(['flaky']);
-        });
-
-        it('should keep sibling issues when path expansion throws on a glob mount', async () => {
-            // `expandPath` walks the input to resolve `*`, so it throws
-            // *before* any key exists — the earliest of the four pre-dispatch
-            // steps, and the one the original reports mis-attributed to the
-            // value read.
-            const container = new Container<any>();
-
-            container.mount('good', () => {
-                throw new Error('REAL_ISSUE');
-            });
-            container.mount('items.*.name', (ctx) => ctx.value);
-
-            const issues = expectFailure(await safeRunIn(mode, container, {
-                good: 'x',
-                get items(): unknown {
-                    throw new Error('EXPAND_BOOM');
-                },
-            }));
-
-            const byPath = messagesByPath(issues);
-
-            expect(byPath.good).toBe('REAL_ISSUE');
-            // Attributed to the literal mount pattern: the keys it would have
-            // expanded to are exactly what could not be computed.
-            expect(byPath['items.*.name']).toBe('EXPAND_BOOM');
         });
     });
 

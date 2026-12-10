@@ -8,6 +8,7 @@
 import type { Path } from 'pathtrace';
 import type { IResultCache } from '../cache';
 import type { OptionalValue } from '../constants';
+import type { DescribeOptions, JSONSchema } from '../describe';
 import type { ValidupError } from '../error';
 import type {
     ObjectLiteral,
@@ -379,6 +380,13 @@ export interface IContainer<T extends ObjectLiteral = ObjectLiteral, C = unknown
         input?: ContainerInput<T>,
         options?: ContainerRunOptions<T, C>,
     ): Result<T>
+
+    /**
+     * Describe the container's intended input as a JSON Schema (draft
+     * 2020-12). Optional, so third-party implementations without it stay
+     * valid; a parent describes such a child as `{}`.
+     */
+    describe?(options?: DescribeOptions): JSONSchema
 }
 
 export type BaseMount = {
@@ -421,6 +429,12 @@ export type ValidatorMount<C = unknown> = BaseMount & {
      * opt out.
      */
     sideEffect?: boolean,
+
+    /**
+     * Copied at mount time from `ValidatorDescriptor.describe`. Unset for
+     * bare-function mounts, which `Container.describe()` reports as `{}`.
+     */
+    describe?: (options: DescribeOptions) => JSONSchema,
 };
 
 export type Mount<C = unknown> = ContainerMount | ValidatorMount<C>;

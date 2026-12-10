@@ -14,6 +14,22 @@ import type { BaseFactoryOptions } from '../module';
 import { toValidatorString } from '../module';
 
 /**
+ * Whether `source` compiles with the `u` flag. JSON Schema validators such
+ * as Ajv compile `pattern` in Unicode mode, where escapes like `\-` outside
+ * a character class are syntax errors.
+ */
+function isUnicodePattern(source: string): boolean {
+    try {
+        // eslint-disable-next-line no-new
+        new RegExp(source, 'u');
+
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
  * Factory: validator.js `matches`. Emits `IssueCode.PATTERN` on failure
  * with `data: { pattern: string }` (the regex source, no flags) so
  * i18n templates can quote it.
@@ -24,6 +40,16 @@ export function matches<C = unknown>(pattern: RegExp | string, options: BaseFact
     const patternSource = typeof pattern === 'string' ? pattern : pattern.source;
 
     return defineValidator<C>({
+        describe: () => {
+            // RegExp flags (and string `modifiers`) have no JSON Schema equivalent.
+            const flagless = typeof pattern === 'string' ?
+                !options.modifiers :
+                pattern.flags === '';
+
+            return flagless && isUnicodePattern(patternSource) ?
+                { type: 'string', pattern: patternSource } :
+                { type: 'string' };
+        },
         run: (ctx) => {
             const s = toValidatorString(ctx.value);
             const ok = typeof pattern === 'string' ?
@@ -69,6 +95,7 @@ export function equals<C = unknown>(key: string, options: BaseFactoryOptions & {
     expectedValue?: string,
 } = {}): ValidatorDescriptor<C> {
     return defineValidator<C>({
+        describe: () => ({ type: 'string' }),
         sideEffect: typeof options.expectedValue === 'undefined',
         run: (ctx) => {
             const s = toValidatorString(ctx.value);

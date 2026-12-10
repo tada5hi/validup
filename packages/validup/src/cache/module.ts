@@ -12,7 +12,7 @@ import type { IResultCache, ResultCacheEntry } from './types';
  *
  * Backed by a two-level `Map`:
  * - outer key — Mount reference (opaque object)
- * - inner key — expanded path (string)
+ * - inner key — mount key (string)
  *
  * `Map` is used for both levels (rather than a `WeakMap` on the outer)
  * so `clear()` is supported. Cache entries become unreachable when the

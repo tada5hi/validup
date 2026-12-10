@@ -5,7 +5,7 @@
 | File                          | Covers                                                    |
 |-------------------------------|-----------------------------------------------------------|
 | `module.spec.ts`              | Basic mount + run, defaults, failure paths                |
-| `mount-key.spec.ts`           | Mount path / glob expansion via pathtrace                 |
+| `mount-key.spec.ts`           | Mount keys, wildcard rejection                            |
 | `group.spec.ts`               | `MountOptions.group` + `ContainerRunOptions.group`        |
 | `optional.spec.ts`            | `optional` / `optionalValue` / `optionalInclude`          |
 | `one-of.spec.ts`              | `ContainerOptions.oneOf` aggregation behavior             |
@@ -19,7 +19,7 @@
 | `parallel.spec.ts`            | `runParallel` scheduling and issue ordering               |
 | `run-parity.spec.ts`          | `run` ↔ `runSync` twin contract, table-driven             |
 | `structural-throw.spec.ts`    | `isStructuralThrow` — the shared abort / `RunSyncViolationError` / `PathsStrictViolationError` carve-out predicate |
-| `pre-dispatch-throw.spec.ts`  | Path expansion / value read / optional gate throws folded into the failing mount, across all three run modes |
+| `pre-dispatch-throw.spec.ts`  | Key preparation / value read / optional gate throws folded into the failing mount, across all three run modes |
 | `output-shape.spec.ts`        | Nested output reconstruction — array paths under the default `flat: false` |
 | `optional-value.spec.ts`      | `isOptionalValue` atom matcher, at its own edge           |
 | `path-filter.spec.ts`         | `resolvePathFilter` include/exclude verdict               |
@@ -57,11 +57,14 @@ When adding a predicate to either chain, add its row here — a spec that only a
 
 `Container` folds a throw into issues at two sites, and it is easy to write a spec that thinks it is testing one while actually testing the other. A validator that throws is folded by `collectExecutionFailure`, **with the mount path attached** — it never reaches `wrapSafeRunError`.
 
-For a **keyed** mount the tell is the resulting issue's `path`: `['foo']` means `collectExecutionFailure`, `[]` means `wrapSafeRunError`. That tell does **not** generalise — `prepareMountKey` sets `keyParts = key ? pathToArray(key) : []`, so a *keyless* container mount (the one mount form `Container` allows without a path) that fails with a non-`ValidupError` also emits `path: []` from `collectExecutionFailure`. If the spec's container has any keyless mount, drive the two sites apart some other way: throw from the strict pre-flight (below) for `wrapSafeRunError`, from inside a mounted unit for `collectExecutionFailure`.
+For a **keyed** mount the tell is the resulting issue's `path`: `['foo']` means `collectExecutionFailure`, `[]` means `wrapSafeRunError`. That tell does **not** generalise — `prepareMountKey` sets `keyParts = key ? pathToArray(key) : []`, so a *keyless* container mount (the one mount form `Container` allows without a path) that fails with a non-`ValidupError` also emits `path: []` from `collectExecutionFailure`. If the spec's container has any keyless mount, drive the two sites apart some other way: throw from the defaults fill or the stubbed probe (below) for `wrapSafeRunError`, from inside a mounted unit for `collectExecutionFailure`.
 
 To hit `wrapSafeRunError` the throw has to escape the run loop entirely. The **pre-dispatch region is not such a site**: path expansion, key preparation, the value read and the optional gate all sit inside per-mount error capture, because a throw there is attributable to a mount and letting it escape discarded every issue the earlier mounts had collected (issues #448 / #449). A getter on the input therefore lands in `collectExecutionFailure` now.
 
-What remains outside is the **strict pre-flight** — `assertPathsStrict` walks `expandPath(data, item.path)` over every mount before the loop starts, with no issue accumulator to protect and no mount to attribute a failure to. So `pathsStrict` plus a filter list plus a throwing accessor drives every branch with no `Container` subclass:
+What remains outside is `finalizeOutput`'s defaults fill. The strict pre-flight is not such a site any more: `assertPathsStrict` compares static mount keys without reading input, and its `PathsStrictViolationError` is structural, so `safeRun` rethrows it. Two routes reach the fold:
+
+- **Defaults getter**, no stubbing: `container.safeRun({ foo: 'a' }, { defaults: { get bar() { throw new Error('boom'); } } })` fails with one `path: []` item.
+- **Stubbed pre-flight probe**, what `safe-run-error.spec.ts` uses: it replaces `assertPathsStrict` on the instance with a function that reads `data.foo`, so an input getter throws before the run loop:
 
 ```ts
 function inputWithThrowingRead(thrown: unknown): { foo: string } {
@@ -70,9 +73,8 @@ function inputWithThrowingRead(thrown: unknown): { foo: string } {
 
 const container = new Container<{ foo: string }>({ pathsStrict: true, pathsToInclude: ['foo'] });
 container.mount('foo', stringValidatorSync);
+(container as any).assertPathsStrict = (_strict: boolean, data: { foo: string }) => { void data.foo; };
 ```
-
-`finalizeOutput`'s defaults fill (`options.defaults` with a throwing getter) is the other reachable site, if a case ever needs one that does not involve strict mode.
 
 **Watch for the trigger silently moving.** `safe-run-error.spec.ts` was written believing it reached the fold via `getPathValue`; it actually reached it one line earlier, via `expandPath` — which is why containing the pre-dispatch region turned 5 of its 15 cases red at once. The lesson: when a spec's premise is "this throws from site X", confirm X with a stack trace rather than by reading the source, because a nearby earlier site will satisfy the test while invalidating its comment.
 
@@ -80,7 +82,7 @@ This matters beyond convenience. Before `safe-run-error.spec.ts` landed, the ent
 
 ### Pre-dispatch throws: assert all three run modes
 
-`pre-dispatch-throw.spec.ts` pins that a throw from path expansion, the value read, or the optional gate is folded into the failing mount's issues instead of escaping. It is `describe.each`'d over `run` / `runSync` / `parallel: true` on purpose — the defect it covers reached all three through *different* code (one twin body, one separate scheduling loop), so a regression in one mode is invisible to the others.
+`pre-dispatch-throw.spec.ts` pins that a throw from key preparation, the value read, or the optional gate is folded into the failing mount's issues instead of escaping. It is `describe.each`'d over `run` / `runSync` / `parallel: true` on purpose — the defect it covers reached all three through *different* code (one twin body, one separate scheduling loop), so a regression in one mode is invisible to the others.
 
 Two traps that make cases in this area pass vacuously, both hit while writing that spec:
 
@@ -117,7 +119,7 @@ The same file carries four `@ts-expect-error` cases pinning the core's per-code 
 
 Each package has **two** TypeScript configs: `tsconfig.build.json` (`src/**/*` only — what `npm run build:types` and therefore the published declarations read) and `tsconfig.json` (what `npx tsc --noEmit` and your editor read). Test coverage in these configs is explicit; keep each package’s `test:types` command wired to its test configuration.
 
-`@validup/validator-js` and `@validup/vue` now close that: their `tsconfig.json` includes `test/**/*.ts` and `npm run test:types` (`tsc --noEmit`) covers the specs. Each `tsconfig.build.json` is deliberately untouched, so specs still never influence the emitted `.d.mts`.
+`@validup/validator-js`, `@validup/vue` and `@validup/standard-schema` close that: their `tsconfig.json` includes `test/**/*.ts` and `npm run test:types` (`tsc --noEmit`) covers the specs. `validup` includes only `test/types/**/*.ts`; `@validup/zod` has no `test:types` script. Each `tsconfig.build.json` is deliberately untouched, so specs still never influence the emitted `.d.mts`.
 
 **`test:types` runs in CI.** Root `npm run test:types` → `nx run-many -t test:types`, wired as its own step in the `tests` job of `.github/workflows/main.yml`. It was previously a manual-only command, which meant `validator-js`'s `@ts-expect-error` gatekeep cases passed review and then never ran again. A type-level assertion that no automated job executes is decoration — if you add one, confirm the package has a `test:types` script.
 
