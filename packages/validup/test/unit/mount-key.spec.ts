@@ -167,4 +167,36 @@ describe('module/mount-key', () => {
             () => (container.mount as (...args: unknown[]) => void)('foo', { optional: true }, { group: 'a' }),
         ).toThrow(/multiple options objects/);
     });
+
+    it('should give dotted and bracketed spellings of one path the same identity', async () => {
+        const trim = (ctx: ValidatorContext) => (ctx.value as string).trim();
+        const exact = (ctx: ValidatorContext) => {
+            if (ctx.value !== 'b') {
+                throw new Error(`untrimmed: ${String(ctx.value)}`);
+            }
+
+            return ctx.value;
+        };
+
+        const container = new Container();
+        container.mount('foo[1]', trim);
+        container.mount('foo.1', exact);
+
+        await expect(container.run({ foo: ['a', ' b '] }, { flat: true })).resolves.toEqual({ 'foo[1]': 'b' });
+        expect(container.runSync({ foo: ['a', ' b '] }, { flat: true })).toEqual({ 'foo[1]': 'b' });
+
+        const nested = new Container();
+        nested.mount('foo.0.bar', trim);
+        nested.mount('foo[0].bar', exact);
+
+        await expect(nested.run({ foo: [{ bar: ' b ' }] }, { flat: true })).resolves.toEqual({ 'foo[0].bar': 'b' });
+        await expect(nested.run({ foo: [{ bar: ' b ' }] }, { parallel: true, flat: true })).rejects.toThrow();
+    });
+
+    it('should keep a spelling whose canonical form would change its meaning', async () => {
+        const container = new Container();
+        container.mount('codes.01', (ctx) => ctx.value);
+
+        await expect(container.run({ codes: { '01': 'x' } }, { flat: true })).resolves.toEqual({ 'codes.01': 'x' });
+    });
 });

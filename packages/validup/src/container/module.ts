@@ -7,6 +7,7 @@
 
 import type { Path } from 'pathtrace';
 import {
+    arrayToPath,
     getPathValue,
     pathToArray,
     setPathValue,
@@ -256,11 +257,27 @@ export class Container<
             throw new SyntaxError('No container/validator could be extracted from the fn arguments.');
         }
 
-        const hasWildcard = typeof path === 'string' &&
-            pathToArray(path).some((segment) => segment === '*' || segment === '**' || segment === '[*]');
+        if (typeof path === 'string' && path.length > 0) {
+            const segments = pathToArray(path);
 
-        if (hasWildcard) {
-            throw new SyntaxError(`Wildcard mount paths are not supported (got "${path}"). Mount the collection key and use each() for arrays or eachValue() for records.`);
+            if (segments.some((segment) => segment === '*' || segment === '**' || segment === '[*]')) {
+                throw new SyntaxError(`Wildcard mount paths are not supported (got "${path}"). Mount the collection key and use each() for arrays or eachValue() for records.`);
+            }
+
+            // One canonical spelling per location (`foo.1` and `foo[1]` both
+            // become `foo[1]`), so output reads/writes, cache keys, path
+            // filters, issue paths and describe() agree on its identity.
+            // A spelling the round trip would change the meaning of
+            // (`codes.01` would become index 1) keeps its original form.
+            const canonical = arrayToPath(segments);
+            const reparsed = pathToArray(canonical);
+
+            if (
+                reparsed.length === segments.length &&
+                reparsed.every((segment, index) => String(segment) === String(segments[index]))
+            ) {
+                path = canonical;
+            }
         }
 
         if (dataKind === 'container') {
