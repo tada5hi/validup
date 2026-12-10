@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { nextTick, reactive } from 'vue';
 import { Container, each } from 'validup';
 import type { Validator } from 'validup';
-import { useValidup } from '../../src';
+import { getSeverity, useValidup } from '../../src';
 
 const isNonEmptyString: Validator = (ctx) => {
     if (typeof ctx.value !== 'string' || ctx.value.length === 0) {
@@ -189,5 +189,35 @@ describe('nested paths', () => {
         // user.* errors surface; tags[0] does not (different prefix)
         expect($v.$errors.value.some((i) => String(i.path[0]) === 'user')).toBe(true);
         expect($v.$errors.value.some((i) => String(i.path[0]) === 'tags')).toBe(false);
+    });
+    it('keeps a required field inside an optional each(container) visible pre-touch, like a direct container mount', async () => {
+        const address = new Container<{ street: string }>();
+
+        address.mount('street', isNonEmptyString);
+
+        const container = new Container<{ address: { street: string }, addresses: { street: string }[] }>();
+
+        container.mount('address', { optional: true }, address);
+        container.mount('addresses', { optional: true }, each(address));
+
+        const state = reactive({ address: {}, addresses: [{}] });
+        const $v = useValidup(container, state as any);
+
+        await flush();
+
+        const direct = $v.fields.at('address.street');
+        const element = $v.fields.at('addresses.0.street');
+
+        // Required inside the element container: surfaces before any touch.
+        expect(direct.$errors.value.length).toBeGreaterThan(0);
+        expect(element.$errors.value.length).toBeGreaterThan(0);
+        expect(getSeverity(element)).toBe(getSeverity(direct));
+
+        element.$touch();
+        direct.$touch();
+        await flush();
+
+        expect(getSeverity(direct)).toBe('error');
+        expect(getSeverity(element)).toBe('error');
     });
 });

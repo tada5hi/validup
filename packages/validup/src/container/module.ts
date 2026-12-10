@@ -54,6 +54,8 @@ import { defineIssueGroup, defineIssueItem, prefixIssuePath } from '@ebec/core';
 import { RunSyncViolationError, assertSyncOutcome } from './run-sync-violation';
 import { PathsStrictViolationError } from './paths-strict-violation';
 import { isStructuralThrow } from './structural-throw';
+// Leaf module: `helpers/invoke.ts` is internal and not in the helpers barrel.
+import { isContainerIssue } from '../helpers/invoke';
 
 /**
  * Bundle of state the error path needs from the surrounding run loop.
@@ -1469,21 +1471,24 @@ export class Container<
             return issue;
         };
 
-        // Deep stamp — recurse into `IssueGroup.issues`. Used ONLY when the
-        // whole tree was produced by *this* validator (e.g. an integration
-        // adapter that threw `ValidupError([defineIssueGroup({ issues: [...] })])`).
-        // Without this, `flattenIssueItems` would pull out the inner leaves
-        // and miss `meta.optional` on them. Not used for container mounts —
-        // see Option B above.
-        const markOptionalDeep = <I extends Issue>(issue: I): I => {
-            if (!isOptionalMount) {
+        // Deep stamp — recurse into `IssueGroup.issues`. Used ONLY for
+        // validator mounts (e.g. an integration adapter that threw
+        // `ValidupError([defineIssueGroup({ issues: [...] })])`). Without
+        // this, `flattenIssueItems` would pull out the inner leaves and miss
+        // `meta.optional` on them. Not used for container mounts — see
+        // Option B above. `source` is the un-prefixed twin of `issue`
+        // (`prefixIssuePath` keeps the tree shape): a subtree a container
+        // element of `each` / `compose` raised keeps the container rule and
+        // is left untouched.
+        const markOptionalDeep = <I extends Issue>(issue: I, source: Issue): I => {
+            if (!isOptionalMount || isContainerIssue(source)) {
                 return issue;
             }
 
             markOptional(issue);
 
-            if (issue.type === 'group') {
-                issue.issues = issue.issues.map((nested) => markOptionalDeep(nested));
+            if (issue.type === 'group' && source.type === 'group') {
+                issue.issues = issue.issues.map((nested, index) => markOptionalDeep(nested, source.issues[index]));
             }
 
             return issue;
@@ -1501,7 +1506,7 @@ export class Container<
                 // validator returning a nested `IssueGroup` tags leaves too.
                 // For child Container runs, leave the bubbled tree alone —
                 // see comment above.
-                childIssues.push(item.type === 'validator' ? markOptionalDeep(prefixed) : prefixed);
+                childIssues.push(item.type === 'validator' ? markOptionalDeep(prefixed, error.issues[i]) : prefixed);
             }
         } else if (isError(error)) {
             childIssues.push(markOptional(defineIssueItem({

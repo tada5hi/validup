@@ -17,7 +17,7 @@ import type { DescribeOptions, JSONSchema } from '../describe/types';
 import { ValidupError } from '../error';
 import type { ValidatorContext, ValidatorDescriptor } from '../validator/types';
 import { errorToIssues } from './error-to-issues';
-import { elementSideEffect, invokeElement } from './invoke';
+import { carryContainerOrigin, elementSideEffect, invokeElement } from './invoke';
 import { buildOneOfFailedGroup } from './one-of-failed';
 
 import type { ComposeElement, ComposeOptions } from './types';
@@ -280,7 +280,7 @@ function wrapBranchIssues(error: unknown, index: number): Issue[] {
         return issue;
     };
 
-    return errorToIssues(error).map((issue) => stamp({ ...issue }));
+    return errorToIssues(error).map((issue) => carryContainerOrigin(issue, stamp({ ...issue })));
 }
 
 export type { ComposeElement, ComposeOptions };

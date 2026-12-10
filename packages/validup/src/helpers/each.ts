@@ -19,7 +19,7 @@ import type { DescribeOptions, JSONSchema } from '../describe/types';
 import { ValidupError } from '../error';
 import type { ValidatorContext, ValidatorDescriptor } from '../validator/types';
 import { errorToIssues } from './error-to-issues';
-import { invokeElement } from './invoke';
+import { carryContainerOrigin, invokeElement } from './invoke';
 import type { EachTarget } from './types';
 
 /**
@@ -213,7 +213,7 @@ function* eachBody<C>(
             }
 
             for (const issue of errorToIssues(e)) {
-                issues.push(prefixIssuePath(issue, [key]));
+                issues.push(carryContainerOrigin(issue, prefixIssuePath(issue, [key])));
             }
         }
     }

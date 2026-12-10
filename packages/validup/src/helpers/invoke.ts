@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { Issue } from '@ebec/core';
 import type { TwinBody } from 'twinop';
 import { op } from 'twinop';
 // Leaf modules, not the `../container` barrel: the barrel re-exports
@@ -12,6 +13,7 @@ import { op } from 'twinop';
 import { isContainer } from '../container/check';
 import { RunSyncViolationError, assertSyncOutcome } from '../container/run-sync-violation';
 import type { IContainer } from '../container/types';
+import { isValidupError } from '../error/check';
 import { isObject } from '../utils';
 import { isValidatorDescriptor } from '../validator/check';
 import type { Validator, ValidatorContext } from '../validator/types';
@@ -22,6 +24,31 @@ import type { ComposeElement } from './types';
  * collection combinators. Deliberately not re-exported from
  * `helpers/index.ts`.
  */
+
+/**
+ * Issues raised by a container element. A container's issue tree already
+ * carries its own per-mount `meta.optional` tagging, so the mount that runs
+ * `each` / `compose` must not deep-stamp it (the "no inheritance" rule of a
+ * direct container mount). Tracked by identity, so nothing leaks into the
+ * public issue shape; copies made while re-pathing carry the mark forward
+ * through {@link carryContainerOrigin}.
+ */
+const containerIssues = new WeakSet<Issue>();
+
+export function isContainerIssue(issue: Issue): boolean {
+    return containerIssues.has(issue);
+}
+
+/**
+ * Mark `copy` as container-originated when `source` is.
+ */
+export function carryContainerOrigin<I extends Issue>(source: Issue, copy: I): I {
+    if (containerIssues.has(source)) {
+        containerIssues.add(copy);
+    }
+
+    return copy;
+}
 
 function describeLocation(ctx: ValidatorContext<any>): string {
     // `ctx.path` is absolute and already ends in the mount key.
@@ -59,16 +86,26 @@ export function* invokeElement<C>(
             cache: ctx.cache,
         };
 
-        return yield* op<unknown>(
-            () => container.run(input, options),
-            () => {
-                if (typeof container.runSync !== 'function') {
-                    throw new RunSyncViolationError(`runSync: container element at "${describeLocation(ctx)}" does not implement runSync`);
-                }
+        try {
+            return yield* op<unknown>(
+                () => container.run(input, options),
+                () => {
+                    if (typeof container.runSync !== 'function') {
+                        throw new RunSyncViolationError(`runSync: container element at "${describeLocation(ctx)}" does not implement runSync`);
+                    }
 
-                return container.runSync(input, options);
-            },
-        );
+                    return container.runSync(input, options);
+                },
+            );
+        } catch (e) {
+            if (isValidupError(e)) {
+                for (const issue of e.issues) {
+                    containerIssues.add(issue);
+                }
+            }
+
+            throw e;
+        }
     }
 
     const call = isValidatorDescriptor<C>(element) ?

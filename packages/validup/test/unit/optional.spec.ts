@@ -12,9 +12,12 @@ import {
     Container,
     OptionalValue,
     ValidupError,
+    compose,
+    composeOneOf,
+    each,
     isValidupError,
 } from '../../src';
-import { stringValidator } from '../data';
+import { stringValidator, stringValidatorSync } from '../data';
 
 describe('optional', () => {
     it('should work with default optionalValue (UNDEFINED)', async () => {
@@ -892,6 +895,112 @@ describe('optional', () => {
             expect(leaf).toBeDefined();
             expect(leaf.meta?.optional).toBe(true);
             expect(leaf.meta?.source).toBe('unit-test');
+        });
+
+        describe('container elements keep the container rule', () => {
+            function buildAddress() {
+                const address = new Container<{ street: string, note?: string }>();
+
+                address.mount('street', stringValidator);
+                address.mount('note', { optional: true, optionalValue: OptionalValue.UNDEFINED }, stringValidator);
+
+                return address;
+            }
+
+            function leafAt(issues: Issue[], ...path: PropertyKey[]) {
+                return flattenIssueItems(issues)
+                    .find((leaf) => JSON.stringify(leaf.path) === JSON.stringify(path));
+            }
+
+            it('does not stamp a required leaf inside an optional direct container mount', async () => {
+                const container = new Container();
+
+                container.mount('address', { optional: true }, buildAddress());
+
+                const issues = await runAndCollectIssues(container, { address: {} });
+
+                expect(leafAt(issues, 'address', 'street')?.meta?.optional).toBeUndefined();
+            });
+
+            it('does not stamp a required leaf inside an optional each(container) mount', async () => {
+                const container = new Container();
+
+                container.mount('addresses', { optional: true }, each(buildAddress()));
+
+                const issues = await runAndCollectIssues(container, { addresses: [{ note: 1 }] });
+
+                expect(leafAt(issues, 'addresses', 0, 'street')?.meta?.optional).toBeUndefined();
+                expect(leafAt(issues, 'addresses', 0, 'note')?.meta?.optional).toBe(true);
+            });
+
+            it('does not stamp a required leaf inside an optional compose([..., container]) mount', async () => {
+                const container = new Container();
+
+                container.mount('address', { optional: true }, compose([
+                    (ctx) => ctx.value,
+                    buildAddress(),
+                ]));
+
+                const issues = await runAndCollectIssues(container, { address: {} });
+
+                expect(leafAt(issues, 'address', 'street')?.meta?.optional).toBeUndefined();
+            });
+
+            it('does not stamp container leaves inside an optional composeOneOf mount', async () => {
+                const container = new Container();
+
+                container.mount('address', { optional: true }, composeOneOf([
+                    buildAddress(),
+                    () => {
+                        throw new Error('not a string'); 
+                    },
+                ]));
+
+                const issues = await runAndCollectIssues(container, { address: {} });
+                const leaves = flattenIssueItems(issues);
+
+                expect(leafAt(issues, 'address', 'street')?.meta?.optional).toBeUndefined();
+                // The non-container branch's leaf is produced by this mount.
+                expect(leaves.find((leaf) => leaf.message === 'not a string')?.meta?.optional).toBe(true);
+            });
+
+            it('still stamps the mount-level issues of an optional each()', async () => {
+                const container = new Container();
+
+                container.mount('addresses', { optional: true }, each(buildAddress()));
+
+                const issues = await runAndCollectIssues(container, { addresses: 'nope' });
+
+                expect(leafAt(issues, 'addresses')?.meta?.optional).toBe(true);
+            });
+
+            it('still stamps non-container element issues of an optional each()', async () => {
+                const container = new Container();
+
+                container.mount('tags', { optional: true }, each(stringValidator));
+
+                const issues = await runAndCollectIssues(container, { tags: [1] });
+
+                expect(leafAt(issues, 'tags', 0)?.meta?.optional).toBe(true);
+            });
+
+            it('runSync matches run', () => {
+                const container = new Container();
+                const address = new Container<{ street: string }>();
+
+                address.mount('street', stringValidatorSync);
+                container.mount('addresses', { optional: true }, each(address));
+
+                expect.assertions(1);
+
+                try {
+                    container.runSync({ addresses: [{}] });
+                } catch (e) {
+                    const leaf = leafAt((e as ValidupError).issues, 'addresses', 0, 'street');
+
+                    expect(leaf?.meta?.optional).toBeUndefined();
+                }
+            });
         });
 
         describe('throwing predicate', () => {
