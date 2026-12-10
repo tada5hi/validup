@@ -203,6 +203,12 @@ await parent.run({ items: [{ name: 'a' }] }, { flat: true });
 
 Only code that reads the flat map by string key needs updating; the default nested output is unchanged.
 
+The same canonical spelling reaches everything else that names a mount: `ctx.key` inside a validator, and the `data.name` and message of a `oneOf` branch group. A mount registered as `'foo.1'` reports `ctx.key === 'foo[1]'`. Compare against the canonical form if your validators branch on `ctx.key`.
+
+### Nested builders are built per parent build
+
+A builder mounted on another builder is now built when the parent's `build()` mounts it, so every `parent.build()` gets its own child container. In 2.x the child was built once, at `Builder.mount`, and shared by every container the parent built. Nothing changes for a single `build()`; a cache entry is no longer shared between two containers built from the same parent builder.
+
 ## Additions
 
 ### New `ValidatorContext` fields
@@ -222,6 +228,8 @@ A `defineSchema()` chain can be mounted on a container directly, keyed or keyles
 ```typescript
 container.mount('address', defineSchema().mount('city', isString));
 ```
+
+A target that is a container is always mounted as a container, even if it also defines `build()`: a `Container` subclass with its own `build()` method keeps working as before. A builder whose `build()` does not return a container is rejected with a `TypeError` at mount time. `compose` / `composeOneOf` accept builders as elements too.
 
 ### `defineValidatorAdapter`
 

@@ -76,7 +76,7 @@ Storing the raw outcome rather than `Issue[]` is what keeps replays correctly at
 
 ### Mount units (`container/unit/`)
 
-`toUnit(target, label)` turns every mount target into a `Unit`. `Container.mount`, `compose`, `arrayOf` / `recordOf` call it (`Builder.build` reaches it through `Container.mount`), and `describe` reads `unit.describe`. Order: builder-like (`build` + `mount`; built immediately) > `isContainer` > `isValidator` > function; anything else is a `TypeError` naming `label`. `isMountTarget` is the matching predicate.
+`toUnit(target, label)` turns every mount target into a `Unit`. `Container.mount`, `compose`, `arrayOf` / `recordOf` call it (`Builder.build` reaches it through `Container.mount`), and `describe` reads `unit.describe`. Order: `isContainer` > builder-like (`build` + `mount`; built immediately, and its result must be a container) > `isValidator` > function; anything else is a `TypeError` naming `label`. The container check comes first because every container has `mount`: a `Container` subclass that defines `build()` stays a container. `isMountTarget` is the matching predicate.
 
 ```ts
 type Unit<C> = {

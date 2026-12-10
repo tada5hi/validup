@@ -829,7 +829,7 @@ export class Container<
             signal: options.signal,
             cache: options.cache,
             sync,
-            ...(options.parallel ? { parallel: true } : {}),
+            ...(options.parallel && !sync ? { parallel: true } : {}),
             ...(typeof options.optionalValue !== 'undefined' ? { optionalValue: options.optionalValue } : {}),
             ...(hasOwnProperty(options, 'optionalAs') ? { optionalAs: options.optionalAs } : {}),
         };

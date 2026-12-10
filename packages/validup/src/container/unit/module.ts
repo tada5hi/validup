@@ -23,9 +23,7 @@ function isBuilderLike(value: unknown): value is { build(): IContainer<any, any>
 }
 
 /**
- * `true` for anything {@link toUnit} accepts. The order matches
- * {@link toUnit}: a builder is checked before a container, since an object
- * may expose `build` + `mount` and `run` + `safeRun` at once.
+ * `true` for anything {@link toUnit} accepts.
  */
 export function isMountTarget(value: unknown): value is MountTarget<any> {
     return typeof value === 'function' ||
@@ -39,18 +37,27 @@ export function isMountTarget(value: unknown): value is MountTarget<any> {
  * else.
  */
 export function toUnit<C>(target: unknown, label: string): Unit<C> {
-    if (isBuilderLike(target)) {
-        return containerUnit(target.build());
-    }
-
+    // A container is checked before a builder: every container has `mount`,
+    // so a `Container` subclass that also defines `build()` would otherwise
+    // be mistaken for a builder.
     if (isContainer(target)) {
         return containerUnit(target as IContainer<any, any>);
+    }
+
+    if (isBuilderLike(target)) {
+        const built = target.build();
+
+        if (!isContainer(built)) {
+            throw new TypeError(`${label}: build() must return a container.`);
+        }
+
+        return containerUnit(built as IContainer<any, any>);
     }
 
     if (isValidator<C>(target)) {
         return validatorUnit(
             (ctx) => target.run(ctx),
-            target.sideEffect === true ? true : target.sideEffect,
+            target.sideEffect,
             (options) => describeTarget(target, options),
         );
     }

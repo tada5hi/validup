@@ -182,6 +182,30 @@ describe('mount targets', () => {
         ]);
     });
 
+    it('should not report parallel on the context under runSync', () => {
+        const seen: unknown[] = [];
+        const item = new Container();
+
+        item.mount('a', (ctx) => {
+            seen.push(ctx.parallel);
+
+            return ctx.value;
+        });
+
+        const parent = new Container();
+
+        parent.mount('a', (ctx) => {
+            seen.push(ctx.parallel);
+
+            return ctx.value;
+        });
+        parent.mount('items', arrayOf(item));
+
+        parent.runSync({ a: 1, items: [{ a: 1 }] }, { parallel: true });
+
+        expect(seen).toEqual([undefined, undefined]);
+    });
+
     it('should reject a non-mountable target with a TypeError at mount time', () => {
         const parent = new Container();
 
@@ -189,7 +213,7 @@ describe('mount targets', () => {
         expect(() => arrayOf(42 as any)).toThrow(TypeError);
     });
 
-    it('should prefer the builder branch for an object that is both a builder and a container', async () => {
+    it('should treat an object that is both a builder and a container as a container', async () => {
         const built = new Container();
 
         built.mount('x', () => 'from-build');
@@ -205,6 +229,30 @@ describe('mount targets', () => {
 
         parent.mount('child', hybrid as any);
 
-        expect(await parent.run({ child: {} })).toEqual({ child: { x: 'from-build' } });
+        expect(await parent.run({ child: {} })).toEqual({ child: { x: 'from-run' } });
+    });
+
+    it('should mount a Container subclass that defines build() as a container', async () => {
+        // Same shape as a subclass declaring `build()`: a real container that
+        // also exposes `build` + `mount`.
+        const entity = new Container<{ name: string }>();
+
+        entity.mount('name', (ctx) => `${ctx.value}!`);
+        Object.assign(entity, { build: () => ({ name: 'not-a-container' }) });
+
+        const parent = new Container();
+
+        parent.mount('entity', entity);
+
+        expect(await parent.run({ entity: { name: 'a' } })).toEqual({ entity: { name: 'a!' } });
+    });
+
+    it('should reject a builder whose build() does not return a container', () => {
+        const builder = {
+            mount: () => builder,
+            build: () => ({ name: 'not-a-container' }),
+        };
+
+        expect(() => new Container().mount('a', builder as any)).toThrow(TypeError);
     });
 });

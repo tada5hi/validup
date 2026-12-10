@@ -34,7 +34,7 @@ Re-mounting the same key overrides the previous registration's *type*, matching 
 
 ### Immutability + dispatch
 
-Every method (`mount`, `oneOf`, `pathsToInclude`, `pathsToExclude`, `pathsStrict`, and `build`) returns a **new** `Builder` over copied `options` / `steps`: chains may fork without leaking state. A step is just `{ key, options, target }`; `Builder.mount` does not classify the target. `build()` replays every step through `Container.mount`, so target classification (builder before container, see [Mount units](architecture-1.md#mount-units-containerunit)) has one implementation, and a nested builder is built when the parent's `build()` runs.
+Every method (`mount`, `oneOf`, `pathsToInclude`, `pathsToExclude`, `pathsStrict`, and `build`) returns a **new** `Builder` over copied `options` / `steps`: chains may fork without leaking state. A step is just `{ key, options, target }`; `Builder.mount` does not classify the target. `build()` replays every step through `Container.mount`, so target classification (container before builder, see [Mount units](architecture-1.md#mount-units-containerunit)) has one implementation, and a nested builder is built when the parent's `build()` runs.
 
 Note the builder deliberately exposes only the **keyed** `mount` forms — `(key, target)` and `(key, options, target)`. `Container`'s keyless container mount has no builder equivalent, because a keyless mount contributes nothing to the accumulated type.
 

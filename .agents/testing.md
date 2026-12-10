@@ -41,7 +41,7 @@ Run with `npm run test:coverage` inside the package. CI does **not** fail on cov
 
 Every mount target is classified by the internal `toUnit` / `isMountTarget` (`container/unit/module.ts`), shared by `Container.mount`, `Builder.build`, `compose`, `arrayOf` and `recordOf`. Several duck-typed predicates overlap on the same value, so the branch order is load-bearing. `mount-dispatch.spec.ts` and `mount-target.spec.ts` pin it:
 
-- `toUnit` order is builder (`build` + `mount`) > container (`run` + `safeRun`) > `Validator` (`run`, no `safeRun`) > bare function. Builder and container genuinely overlap (an object with all four is both); the builder must win, so the child is `target.build()`. Container and `Validator` are mutually exclusive by construction; the spec pins that negative check directly.
+- `toUnit` order is container (`run` + `safeRun`) > builder (`build` + `mount`) > `Validator` (`run`, no `safeRun`) > bare function. Container and builder genuinely overlap: every `Container` has `mount`, so a subclass defining `build()` is both, and the container must win. A builder whose `build()` does not return a container is a `TypeError`. Container and `Validator` are mutually exclusive by construction; the spec pins that negative check directly.
 - `Container.mount` checks `isMountTarget` before the generic `isObject` MountOptions branch: every target except a bare function is an object too.
 - A `compose` / `composeOneOf` result is a plain `Validator`, so it must take the validator branch and keep `describe` and `sideEffect` once mounted.
 

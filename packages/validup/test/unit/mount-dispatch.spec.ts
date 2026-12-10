@@ -215,12 +215,12 @@ describe('isContainer', () => {
 });
 
 describe('Builder.mount — target dispatch', () => {
-    // Unlike `Container.mount`, the builder's guards genuinely overlap: an
-    // object exposing `build` + `mount` + `run` + `safeRun` satisfies both
-    // `isBuilder` and `isContainer`. Reversing the two branches in
-    // `builder/module.ts` flips every assertion below.
+    // An object exposing `build` + `mount` + `run` + `safeRun` satisfies both
+    // the builder and the container guard. Builder targets are mounted by
+    // `Container.mount` (via `toUnit`), where the container guard wins, so a
+    // `Container` subclass that happens to define `build()` stays a container.
 
-    it('prefers the builder branch for a target satisfying isBuilder AND isContainer', async () => {
+    it('prefers the container branch for a target satisfying both guards', async () => {
         const built = new Container<{ marker: string }>();
 
         built.mount('marker', () => 'from-build');
@@ -240,11 +240,10 @@ describe('Builder.mount — target dispatch', () => {
         const container = defineSchema().mount('child', hybrid).build();
         const output = await container.run({ child: { marker: 'raw' } });
 
-        // `build()` was consulted at mount time and its result became the child.
-        expect(build).toHaveBeenCalledTimes(1);
-        // The hybrid itself was never treated as the child container.
-        expect(run).not.toHaveBeenCalled();
-        expect(output).toEqual({ child: { marker: 'from-build' } });
+        // The hybrid itself is the child container; `build()` is never consulted.
+        expect(build).not.toHaveBeenCalled();
+        expect(run).toHaveBeenCalledTimes(1);
+        expect(output).toEqual({ child: { marker: 'from-run' } });
     });
 
     it('materializes a nested builder when the parent is built', async () => {
