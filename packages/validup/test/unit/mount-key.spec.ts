@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { ValidatorContext } from '../../src';
-import { Container } from '../../src';
+import { Container, defineSchema } from '../../src';
 
 describe('module/mount-key', () => {
     it('should mount nested container', async () => {
@@ -105,43 +105,22 @@ describe('module/mount-key', () => {
         } satisfies Partial<ValidatorContext>);
     });
 
-    it('should support glob star pattern', async () => {
+    it.each(['*', 'items.*', 'items.*.name', 'tags[*]', '**.foo', 'foo.**.bar'])('rejects wildcard path %s at mount time', (path) => {
         const container = new Container();
 
-        container.mount('**.foo', ((ctx) => ctx));
-
-        const output = await container.run({ foo: { foo: 1 } }, { flat: true });
-
-        expect(output['foo.foo']).toMatchObject({
-            path: ['foo', 'foo'],
-            value: 1,
-        } satisfies Partial<ValidatorContext>);
-        expect(output.foo).toMatchObject({
-            path: ['foo'],
-            value: { foo: 1 },
-        } satisfies Partial<ValidatorContext>);
+        expect(() => container.mount(path, (ctx) => ctx.value)).toThrow(SyntaxError);
+        expect(() => container.mount(path, (ctx) => ctx.value)).toThrow(/each\(\)/);
     });
 
-    it('should support deeply nested pattern with glob star', async () => {
+    it('rejects wildcard path through the builder', () => {
+        expect(() => defineSchema().mount('a.*', (ctx) => ctx.value).build()).toThrow(SyntaxError);
+    });
+
+    it('still accepts a literal numeric index', async () => {
         const container = new Container();
 
-        container.mount('foo.**.bar', ((ctx) => ctx));
-
-        const output = await container.run({
-            foo: {
-                a: { b: { bar: 1 } },
-                c: { bar: 2 },
-            },
-        }, { flat: true });
-
-        expect(output['foo.a.b.bar']).toMatchObject({
-            path: ['foo', 'a', 'b', 'bar'],
-            value: 1,
-        } satisfies Partial<ValidatorContext>);
-        expect(output['foo.c.bar']).toMatchObject({
-            path: ['foo', 'c', 'bar'],
-            value: 2,
-        } satisfies Partial<ValidatorContext>);
+        container.mount('foo[1]', (ctx) => ctx.value);
+        expect(await container.run({ foo: ['a', 'b'] }, { flat: true })).toEqual({ 'foo[1]': 'b' });
     });
 
     it('should reject mount() with no arguments', () => {

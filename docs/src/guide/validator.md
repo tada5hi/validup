@@ -4,7 +4,7 @@ A `Validator<C>` is the smallest unit of work in validup:
 
 ```typescript
 type ValidatorContext<C = unknown> = {
-    key: string;            // expanded mount path inside the current container
+    key: string;            // mount key inside the current container
     path: PropertyKey[];    // global mount path including parent containers
     value: unknown;         // the value to validate
     data: Record<string, any>; // input of the current container

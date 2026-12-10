@@ -5,7 +5,7 @@
 | File                          | Covers                                                    |
 |-------------------------------|-----------------------------------------------------------|
 | `module.spec.ts`              | Basic mount + run, defaults, failure paths                |
-| `mount-key.spec.ts`           | Mount path / glob expansion via pathtrace                 |
+| `mount-key.spec.ts`           | Mount keys, wildcard rejection                              |
 | `group.spec.ts`               | `MountOptions.group` + `ContainerRunOptions.group`        |
 | `optional.spec.ts`            | `optional` / `optionalValue` / `optionalInclude`          |
 | `one-of.spec.ts`              | `ContainerOptions.oneOf` aggregation behavior             |
@@ -19,7 +19,7 @@
 | `parallel.spec.ts`            | `runParallel` scheduling and issue ordering               |
 | `run-parity.spec.ts`          | `run` ↔ `runSync` twin contract, table-driven             |
 | `structural-throw.spec.ts`    | `isStructuralThrow` — the shared abort / `RunSyncViolationError` / `PathsStrictViolationError` carve-out predicate |
-| `pre-dispatch-throw.spec.ts`  | Path expansion / value read / optional gate throws folded into the failing mount, across all three run modes |
+| `pre-dispatch-throw.spec.ts`  | Key preparation / value read / optional gate throws folded into the failing mount, across all three run modes |
 | `output-shape.spec.ts`        | Nested output reconstruction — array paths under the default `flat: false` |
 | `optional-value.spec.ts`      | `isOptionalValue` atom matcher, at its own edge           |
 | `path-filter.spec.ts`         | `resolvePathFilter` include/exclude verdict               |
@@ -80,7 +80,7 @@ This matters beyond convenience. Before `safe-run-error.spec.ts` landed, the ent
 
 ### Pre-dispatch throws: assert all three run modes
 
-`pre-dispatch-throw.spec.ts` pins that a throw from path expansion, the value read, or the optional gate is folded into the failing mount's issues instead of escaping. It is `describe.each`'d over `run` / `runSync` / `parallel: true` on purpose — the defect it covers reached all three through *different* code (one twin body, one separate scheduling loop), so a regression in one mode is invisible to the others.
+`pre-dispatch-throw.spec.ts` pins that a throw from key preparation, the value read, or the optional gate is folded into the failing mount's issues instead of escaping. It is `describe.each`'d over `run` / `runSync` / `parallel: true` on purpose — the defect it covers reached all three through *different* code (one twin body, one separate scheduling loop), so a regression in one mode is invisible to the others.
 
 Two traps that make cases in this area pass vacuously, both hit while writing that spec:
 

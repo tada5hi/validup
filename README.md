@@ -143,7 +143,7 @@ See the [`@validup/vue` README](./packages/vue), the [Vue docs page](https://val
 | 🧩 **Composable**        | Mount validators and nested `Container`s on any path. Stay flat or nest as deep as you like. |
 | 🌐 **Universal**         | Pure JS: runs in Node.js, browsers, Deno, Bun, and edge runtimes.                            |
 | 🎭 **Integration-ready** | First-class bridges to Standard Schema, zod, validator.js, and Vue. Trivial to add more. |
-| 🛤️ **Path-based**        | Mount via dotted paths (`a.b.c`), brackets (`foo[0]`), or globs (`**.foo`).                    |
+| 🛤️ **Path-based**        | Mount via dotted paths (`a.b.c`) or brackets (`foo[0]`).                                          |
 | 🚦 **Group-aware**       | Run different validations for `create` / `update` / custom groups from the same container.   |
 | ❓ **Optional handling** | Per-mount control over `undefined` / `null` / falsy semantics.                                 |
 | 📋 **Structured errors** | Discriminated `Issue` items and groups with code, path, message, expected, received.          |

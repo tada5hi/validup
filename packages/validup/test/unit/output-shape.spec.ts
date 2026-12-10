@@ -17,25 +17,13 @@ import { Container } from '../../src';
  * so it read back in memory but vanished through `JSON.stringify` and
  * `structuredClone` — i.e. in any API response body.
  *
- * The pre-existing glob specs missed it because they all pass `{ flat: true }`
- * (the branch that skips `setPathValue` entirely) and use object keys rather
- * than array indices. These cases therefore assert the **serialized** shape
- * under the default run mode, which is the only thing that catches it.
+ * Specs that pass `{ flat: true }` (the branch that skips `setPathValue`
+ * entirely) or use object keys rather than array indices cannot catch it.
+ * These cases therefore assert the **serialized** shape under the default run
+ * mode, which is the only thing that catches it.
  */
 describe('nested output reconstruction', () => {
     const echo = (ctx: { value: unknown }) => ctx.value;
-
-    it('rebuilds an array from a glob mount', async () => {
-        const container = new Container();
-
-        container.mount('items.*.name', echo);
-
-        const input = { items: [{ name: 'alpha' }, { name: 'beta' }] };
-        const output = await container.run(input);
-
-        expect(Array.isArray((output as any).items)).toBe(true);
-        expect(JSON.parse(JSON.stringify(output))).toEqual(input);
-    });
 
     it('rebuilds an array from an explicit numeric path', async () => {
         const container = new Container();
@@ -91,29 +79,13 @@ describe('nested output reconstruction', () => {
         expect(JSON.parse(JSON.stringify(output))).toEqual(input);
     });
 
-    it('leaves the dotted keys alone under flat: true', async () => {
-        const container = new Container();
-
-        container.mount('items.*.name', echo);
-
-        const output = await container.run(
-            { items: [{ name: 'alpha' }] },
-            { flat: true },
-        );
-
-        // Expanded keys keep pathtrace's bracket notation for indices; this
-        // branch never reaches `setPathValue`, which is exactly why the
-        // pre-existing glob specs could not catch the reconstruction bug.
-        expect(output).toEqual({ 'items[0].name': 'alpha' });
-    });
-
     it('survives structuredClone, not just JSON', async () => {
         // A non-index property on an array is dropped by both. Asserting only
         // JSON would leave the structured-clone path (postMessage, IndexedDB)
         // unpinned.
         const container = new Container();
 
-        container.mount('items.*.name', echo);
+        container.mount('items.0.name', echo);
 
         const input = { items: [{ name: 'alpha' }] };
         const output = await container.run(input);

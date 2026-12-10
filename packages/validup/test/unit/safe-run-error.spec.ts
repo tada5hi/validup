@@ -22,19 +22,19 @@ import { stringValidatorSync } from '../data';
  *
  * Reaching it needs a throw from **outside** every per-mount `try`, and the
  * set of such sites is deliberately small. The per-mount pre-dispatch region
- * (path expansion, key preparation, the value read, the optional gate) is NOT
+ * (key preparation, the value read, the optional gate) is NOT
  * one of them: a throw there is attributable to a mount, so it is folded by
  * `collectExecutionFailure` **with the mount path attached** — letting it
  * escape would discard every issue the earlier mounts had already collected.
  *
- * What remains outside is the strict **pre-flight**: `assertPathsStrict` walks
- * `expandPath(data, item.path)` over every mount before the run loop starts,
- * with no issue accumulator to protect and nothing to attribute a failure to.
- * So `pathsStrict` + a filter list + an input object with a throwing accessor
- * (a class instance with a computed getter, an ORM entity, a Proxy) drives
- * every branch here without a `Container` subclass.
+ * What remains outside is the strict **pre-flight** (`assertPathsStrict`),
+ * which runs before the loop with no issue accumulator to protect and nothing
+ * to attribute a failure to. Mount paths are static, so the shipped pre-flight
+ * no longer reads the input; the container below swaps it for a probe that
+ * reads `data.foo` (standing in for any throwing read at that site) and an
+ * input object with a throwing accessor drives every branch here.
  *
- * If a future change contains the pre-flight read too, these cases go red
+ * If a future change contains a pre-flight throw too, these cases go red
  * rather than silently stopping to test anything — which is the point. These
  * branches were previously covered by nothing: the whole suite stayed green
  * with them replaced by a bare re-throw. That is why each case below carries a
@@ -51,8 +51,8 @@ function inputWithThrowingRead(thrown: unknown): { foo: string } {
 }
 
 /**
- * Strict + a filter list, so `assertPathsStrict` expands `foo` during the
- * pre-flight and the getter above throws before the run loop is entered.
+ * `assertPathsStrict` is replaced by a probe that reads `foo` during the
+ * pre-flight, so the getter above throws before the run loop is entered.
  */
 function buildContainer() {
     const container = new Container<{ foo: string }>({
@@ -61,6 +61,10 @@ function buildContainer() {
     });
 
     container.mount('foo', stringValidatorSync);
+
+    (container as any).assertPathsStrict = (_strict: boolean, data: { foo: string }) => {
+        void data.foo;
+    };
 
     return container;
 }

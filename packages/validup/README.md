@@ -108,7 +108,7 @@ A validator is a (sync or async) function that receives a `ValidatorContext` and
 type Validator<C = unknown, Out = unknown> = (ctx: ValidatorContext<C>) => Out | Promise<Out>;
 
 type ValidatorContext<C = unknown> = {
-    key: string;            // expanded mount path within the current container
+    key: string;            // mount key within the current container
     path: PropertyKey[];    // global mount path including parent containers
     value: unknown;         // the value to validate
     data: Record<string, any>; // input of the current container
@@ -294,13 +294,11 @@ container.mount(childContainer);                                // nested contai
 
 ### Path Patterns
 
-Paths are resolved via [pathtrace](https://www.npmjs.com/package/pathtrace) and support dot notation, bracket notation, and glob patterns:
+Paths are resolved via [pathtrace](https://www.npmjs.com/package/pathtrace) and support dot notation and bracket notation. Wildcard segments (`*`, `**`, `[*]`) throw a `SyntaxError`; validate collection elements with `each()` / `eachValue()`:
 
 ```typescript
 container.mount('foo.bar', validator);     // nested key
 container.mount('foo[1]', validator);      // array index
-container.mount('foo.**.bar', validator);  // any depth
-container.mount('**.id', validator);       // every `id` anywhere in the tree
 ```
 
 ### Nested Containers

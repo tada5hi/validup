@@ -10,7 +10,7 @@ There are **two ways to build a container**: the imperative `new Container<T>()`
 
 ```ts
 export type ValidatorContext<C = unknown> = {
-    key: string,            // expanded mount path inside the current container
+    key: string,            // mount key inside the current container
     path: PropertyKey[],    // global mount path including parent containers
     value: unknown,         // the value to validate
     data: Record<string, any>, // input of the current container
@@ -48,7 +48,7 @@ Adapter factories return descriptors with the right `sideEffect` baked in:
 
 ### Result cache (`packages/validup/src/cache/`)
 
-`ContainerRunOptions.cache?: IResultCache` lets the caller opt into per-mount result memoization. The cache stores the *raw* outcome of each non-side-effect validator invocation, keyed by `(mount, expanded-key)`; on a hit it replays the outcome through the surrounding run loop so issues get re-built with the current `keyParts` (the same container mounted under two different parents stays correct).
+`ContainerRunOptions.cache?: IResultCache` lets the caller opt into per-mount result memoization. The cache stores the *raw* outcome of each non-side-effect validator invocation, keyed by `(mount, key)`; on a hit it replays the outcome through the surrounding run loop so issues get re-built with the current `keyParts` (the same container mounted under two different parents stays correct).
 
 ```ts
 export interface IResultCache {
@@ -73,7 +73,7 @@ Hit conditions (all must hold) — checked in `Container.resolveCachedOutcome`:
 1. `options.cache` is set.
 2. `item.type === 'validator'` (container mounts never cache at the parent level — the cache threads into the child's own `run()` call, where the child's validator mounts handle their own slots).
 3. `item.sideEffect !== true`.
-4. `cache.get(mount, expandedKey)` returns an entry.
+4. `cache.get(mount, key)` returns an entry.
 5. `Object.is` matches **all three** of `snapshot.value`, `snapshot.context`, `snapshot.group` against the current invocation.
 
 Write conditions (`Container.writeCachedOutcome`) — same gating PLUS `!options.signal?.aborted` (don't poison the cache with cancellation errors). `RunSyncViolationError`s are also filtered at the call site in `runSync` — they're structural, not validation outcomes.
@@ -127,18 +127,16 @@ Only a container can be mounted **without a key** — a validator without a path
 
 ### `run()` flow
 
-**Strict pre-flight** — before the loop, when `pathsStrict` resolves truthy (`options.pathsStrict ?? this.options.pathsStrict`, run-level wins), `assertPathsStrict` verifies every resolved `pathsToInclude` / `pathsToExclude` entry is satisfied by *this* container (exact expanded-key match, or prefix descent into a container mount — same rules as `resolvePathFilter`). Unmatched entries throw an **exported, structural** `PathsStrictViolationError` (guard `isPathsStrictViolation`) listing the absolute paths. Runs once at the top of `run` (covering the delegated `runParallel`) and `runSync`; the flag threads into **keyed** child `run()` calls beside the stripped filters so nested containers self-check their remainder. Keyless container mounts are a strict blind spot — the parent defers (can't tell a keyless-owned path from a stale one without recursing) and does NOT forward the flag into keyless children (it would false-positive on the parent's own sibling paths). Group filtering is orthogonal (a group-inactive mount still "exists"). Like `RunSyncViolationError`, it's carved out of `collectExecutionFailure` (a nested violation bubbling through the parent's per-mount catch rethrows verbatim) and re-thrown by `wrapSafeRunError` (not folded into a `Result.failure`) — both via the shared `isStructuralThrow` predicate, whose legs and known gaps are documented under [The structural carve-out](#the-structural-carve-out-isstructuralthrow).
+**Strict pre-flight** — before the loop, when `pathsStrict` resolves truthy (`options.pathsStrict ?? this.options.pathsStrict`, run-level wins), `assertPathsStrict` verifies every resolved `pathsToInclude` / `pathsToExclude` entry is satisfied by *this* container (exact mount-key match, or prefix descent into a container mount — same rules as `resolvePathFilter`). Unmatched entries throw an **exported, structural** `PathsStrictViolationError` (guard `isPathsStrictViolation`) listing the absolute paths. Runs once at the top of `run` (covering the delegated `runParallel`) and `runSync`; the flag threads into **keyed** child `run()` calls beside the stripped filters so nested containers self-check their remainder. Keyless container mounts are a strict blind spot — the parent defers (can't tell a keyless-owned path from a stale one without recursing) and does NOT forward the flag into keyless children (it would false-positive on the parent's own sibling paths). Group filtering is orthogonal (a group-inactive mount still "exists"). Like `RunSyncViolationError`, it's carved out of `collectExecutionFailure` (a nested violation bubbling through the parent's per-mount catch rethrows verbatim) and re-thrown by `wrapSafeRunError` (not folded into a `Result.failure`) — both via the shared `isStructuralThrow` predicate, whose legs and known gaps are documented under [The structural carve-out](#the-structural-carve-out-isstructuralthrow).
 
 For each mounted item, in registration order:
 
 0. **Pre-mount abort check** — `options.signal?.throwIfAborted()` runs before each item so a cancelled run short-circuits without entering the per-mount try/catch.
 1. **Group filter** — `isItemGroupIncluded(item, options.group)`. `'*'` always passes; otherwise the item's `group` (string or string[]) must include the active group, or the item must declare no group.
-2. **Path expansion** — `expandPath(data, item.path)` from `pathtrace` (returns `['']` if no path was given, meaning "operate on the whole input").
+2. **Mount key** — the static key `[item.path ?? '']` (`''` for a keyless container, meaning "operate on the whole input"). `mount()` rejects wildcard segments (`*`, `**`, `[*]`) with a `SyntaxError`, so a mount always names exactly one key; collections are mounted at their own key and validated with `each()` / `eachValue()`.
 3. **Include/exclude filter** — `pathsToInclude` / `pathsToExclude` (run-time options take precedence over container-level options) via `helpers/path-filter.ts:resolvePathFilter`.
 
-   Steps 2–4 form the **pre-dispatch region**, and all of them touch the caller's input, so all of them can throw on an object that is merely lazy (an ORM entity with a deferred relation, a computed getter, a reactive proxy). Each is inside per-mount error capture: a throw there is attributed to its mount via `describeKey` and folded like a validator failure. Letting one escape discards every issue the earlier mounts collected and replaces the tree with one path-less item — a plausible-looking wrong answer, and under `parallel: true` an unhandled rejection on top. Covered in `test/unit/pre-dispatch-throw.spec.ts` across all three run modes.
-
-   An item-level failure (step 2) is attributed to the **unexpanded** mount path, so a glob mount surfaces as its literal pattern (`items.*.name`) — the keys it would have expanded to are precisely what could not be computed.
+   Steps 2–4 form the **pre-dispatch region**, and they touch the caller's input, so all of them can throw on an object that is merely lazy (an ORM entity with a deferred relation, a computed getter, a reactive proxy). Each is inside per-mount error capture: a throw there is attributed to its mount via `describeKey` and folded like a validator failure. Letting one escape discards every issue the earlier mounts collected and replaces the tree with one path-less item — a plausible-looking wrong answer, and under `parallel: true` an unhandled rejection on top. Covered in `test/unit/pre-dispatch-throw.spec.ts` across all three run modes.
 4. **Optional short-circuit** — `item.options.optional` is either a boolean (paired with `optionalValue`) or a predicate `(value) => boolean`; predicate wins when present. If optional: write `optionalAs` to output when the option is present on the mount (canonical normalization, presence-not-value), else copy through when `optionalInclude` is set, else omit the key.
 5. **Dispatch**:
    - `validator` → `await item.data(ctx)` (or `item.data(ctx)` in `runSync`, which throws if the result is thenable). Writes `output[key]`.
@@ -171,7 +169,7 @@ A twin body yields **effect pairs** — `yield* op(asyncThunk, syncThunk)` — a
 
 `runBody(data, options, sync)` takes the driver as a third argument and stamps it on `ValidatorContext.sync`; `runParallel` passes `false`. It is deliberately **not** a run option and not part of `buildChildRunOptions`: a nested container inherits it because the sync thunk enters the child through `child.runSync`, which passes `true` again, and `compose` enters a container element through `runSync` when `ctx.sync` is set. Adapters use it to pick a library's sync entry point (`@validup/zod`: `safeParse` vs. `safeParseAsync`).
 
-Both structural probes therefore live *inside the sync thunk*, where they belong — the async side cannot produce them. Everything else (abort checks, group filter, path expansion, path filter, optional resolution, cache gating, issue collection, `oneOf` branch wrapping, `finalizeOutput`) exists exactly once.
+Both structural probes therefore live *inside the sync thunk*, where they belong — the async side cannot produce them. Everything else (abort checks, group filter, path filter, optional resolution, cache gating, issue collection, `oneOf` branch wrapping, `finalizeOutput`) exists exactly once.
 
 **`runParallel` deliberately does NOT share the body.** A generator is sequential by construction; expressing "launch every mount, then settle" through it would mean yielding batches *and* giving up the chain-read that distinguishes sequential mode. Instead it shares every per-key helper:
 
@@ -300,9 +298,9 @@ The delegation reproduces every issue **value** the two hand-written branches pr
 - **The `isValidupError` passthrough must stay a passthrough.** Routing it through `errorToIssues` would spread `issues` into a *fresh* `ValidupError`, dropping the subclass, `cause`, and any custom property. `safeRun` returns the exact object `run` would have thrown.
 - **The structural check must stay above both.** `PathsStrictViolationError` / `RunSyncViolationError` / an aborted run re-throw rather than becoming a `Result.failure`. The ordering is only observable for a **`ValidupError` raised during an aborted run** — the one value both guards claim — so that is the case the spec pins (`safe-run-error.spec.ts` → "should re-throw a ValidupError raised during an aborted run"). Swap the two blocks and nothing else in the suite notices.
 
-These branches are **not** defensive-only, but the set of throws reaching them is now deliberately narrow. The per-mount pre-dispatch region (path expansion, key preparation, the value read, the optional gate) sits inside per-mount error capture. A throwing accessor or Proxy trap is folded by `collectExecutionFailure` **with the mount path attached**, preserving earlier issues.
+These branches are **not** defensive-only, but the set of throws reaching them is now deliberately narrow. The per-mount pre-dispatch region (key preparation, the value read, the optional gate) sits inside per-mount error capture. A throwing accessor or Proxy trap is folded by `collectExecutionFailure` **with the mount path attached**, preserving earlier issues.
 
-What still reaches `wrapSafeRunError` is a throw with no mount to attribute it to: the **strict pre-flight** (`assertPathsStrict` walks `expandPath(data, item.path)` over every mount before the run loop starts), and `finalizeOutput`'s defaults fill / nested-output expansion. The resulting issue is **path-less**, so `@validup/vue` and friends cannot attribute it to a field: diagnosable, not attributable. That is inherent here — at these sites there is no mount to attribute to — rather than a preserved status quo.
+What still reaches `wrapSafeRunError` is a throw with no mount to attribute it to: the **strict pre-flight** (`assertPathsStrict` runs before the loop and compares the filter list against each mount's static key), and `finalizeOutput`'s defaults fill / nested-output expansion. The resulting issue is **path-less**, so `@validup/vue` and friends cannot attribute it to a field: diagnosable, not attributable. That is inherent here — at these sites there is no mount to attribute to — rather than a preserved status quo.
 
 Until `test/unit/safe-run-error.spec.ts` landed, the whole suite stayed green with both branches replaced by a bare re-throw; it now drives them through the strict pre-flight. See [Testing → Reaching `wrapSafeRunError`](testing-reference.md#reaching-wrapsaferunerror-throw-from-outside-every-per-mount-try).
 

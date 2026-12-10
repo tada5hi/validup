@@ -7,7 +7,6 @@
 
 import type { Path } from 'pathtrace';
 import {
-    expandPath,
     getPathValue,
     pathToArray,
     setPathValue,
@@ -263,6 +262,13 @@ export class Container<
             throw new SyntaxError('No container/validator could be extracted from the fn arguments.');
         }
 
+        const hasWildcard = typeof path === 'string' &&
+            pathToArray(path).some((segment) => segment === '*' || segment === '**' || segment === '[*]');
+
+        if (hasWildcard) {
+            throw new SyntaxError(`Wildcard mount paths are not supported (got "${path}"). Mount the collection key and use each() for arrays or eachValue() for records.`);
+        }
+
         if (dataKind === 'container') {
             this.items.push({
                 options,
@@ -399,33 +405,7 @@ export class Container<
             let pathFailed = false;
             const branchStart = issues.length;
 
-            // Path expansion reads the input, so a hostile accessor (an ORM
-            // entity with a lazy relation, a computed getter, a Proxy trap)
-            // throws here — before any key exists. Contained rather than left
-            // to escape: an escape aborts the whole loop and discards every
-            // issue collected by earlier mounts, turning a real multi-field
-            // failure into one path-less item. `keys` stays empty so the key
-            // loop is skipped while the shared bookkeeping below still counts
-            // the mount as one failed path.
-            let keys: string[] = [];
-
-            try {
-                keys = item.path ? expandPath(data, item.path) : [''];
-            } catch (e) {
-                const attribution = this.describeKey(item.path || '');
-
-                this.collectExecutionFailure({
-                    error: e,
-                    item,
-                    value: undefined,
-                    keyParts: attribution.keyParts,
-                    pathRelative: attribution.pathRelative,
-                    issues,
-                    signal: options.signal,
-                });
-                pathCount = 1;
-                pathFailed = true;
-            }
+            const keys: string[] = [item.path ?? ''];
 
             for (const key of keys) {
                 // Declared outside the `try` so the catch can attribute a
@@ -667,26 +647,7 @@ export class Container<
             const tasks: KeyTask[] = [];
             let syncPathCount = 0;
 
-            // Same containment as the twin body, and strictly more urgent
-            // here: by the time this runs, earlier mounts' promises are
-            // already in flight. An escape would leave them unowned as well
-            // as dropping their issues — see {@link Container.ownRejection}.
-            let keys: string[] = [];
-
-            try {
-                keys = item.path ? expandPath(data, item.path) : [''];
-            } catch (e) {
-                const attribution = this.describeKey(item.path || '');
-
-                tasks.push({
-                    key: item.path || '',
-                    keyParts: attribution.keyParts,
-                    pathRelative: attribution.pathRelative,
-                    value: undefined,
-                    promise: this.ownRejection(Promise.reject(e)),
-                    kind: item.type,
-                });
-            }
+            const keys: string[] = [item.path ?? ''];
 
             for (const key of keys) {
                 // See the twin body's copy of this block: `plan` stays
@@ -1331,9 +1292,8 @@ export class Container<
      *   keyless subtrees are a strict blind spot ("out of scope" per the issue).
      * - Group filtering is intentionally ignored: a mount excluded from the
      *   active group still exists, so a path targeting it is not "stale".
-     * - Expansion uses the same `expandPath(data, item.path)` the run loop
-     *   uses, so glob mounts are matched against the keys they actually
-     *   expand to for the given `data`.
+     * - Each mount contributes its static key (`item.path`), the same one
+     *   the run loop uses.
      */
     private assertPathsStrict(
         strict: boolean,
@@ -1357,7 +1317,7 @@ export class Container<
         let hasKeylessContainer = false;
 
         for (const item of this.items) {
-            const keys: string[] = item.path ? expandPath(data, item.path) : [''];
+            const keys: string[] = [item.path ?? ''];
             const itemIsContainer = item.type === 'container';
 
             const isKeylessContainer = itemIsContainer && keys.some((key) => key.length === 0);

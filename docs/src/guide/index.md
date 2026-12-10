@@ -6,14 +6,14 @@ validup's model has three nouns (**Container**, **Validator**, **Issue**) and on
 
 The `Container<T, C>` class is a registry of **mounts**. A mount pairs:
 
-- An optional `path` (a string; supports dotted, bracketed, and glob syntax).
+- An optional `path` (a string; supports dotted and bracketed syntax).
 - An optional `MountOptions` (`group`, `optional`, `optionalValue`, `optionalInclude`).
 - Either a `Validator` function or a nested `IContainer`.
 
 ```typescript
 const c = new Container<{ name: string; tags: string[] }>();
 c.mount('name', isString);
-c.mount('tags[*]', isTag); // glob path expansion
+c.mount('tags', isTags);
 c.mount(other);            // mount nested container at root
 ```
 
@@ -23,7 +23,7 @@ c.mount(other);            // mount nested container at root
 
 ```typescript
 type ValidatorContext<C = unknown> = {
-    key: string;            // expanded mount path inside the current container
+    key: string;            // mount key inside the current container
     path: PropertyKey[];    // global mount path including parent containers
     value: unknown;         // the value to validate
     data: Record<string, any>; // input of the current container

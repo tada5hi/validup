@@ -19,8 +19,8 @@ const c = new Container<{ name: string; email: string }>(/* options? */);
 | Option            | Type                          | Purpose                                                                                  |
 |-------------------|-------------------------------|------------------------------------------------------------------------------------------|
 | `oneOf`           | `boolean`                     | Treat the container as a branch: succeed if **any** mount passes; fail only when **all** fail. See [One-Of](/guide/one-of). |
-| `pathsToInclude`  | `string[]`                    | Only run mounts whose expanded path is included.                                         |
-| `pathsToExclude`  | `string[]`                    | Skip mounts whose expanded path matches.                                                 |
+| `pathsToInclude`  | `string[]`                    | Only run mounts whose mount key is included.                                            |
+| `pathsToExclude`  | `string[]`                    | Skip mounts whose mount key matches.                                                    |
 | `pathsStrict`     | `boolean`                     | Fail loud when an include/exclude path matches no mount. See [Path Filtering › Strict mode](/guide/path-filtering#strict-mode-pathsstrict). |
 | `optionalValue`   | `OptionalValue \| OptionalValue[]` | Container-wide default for `MountOptions.optionalValue`. See [Optional Values](/guide/optional). |
 | `optionalAs`      | `unknown`                     | Container-wide default for `MountOptions.optionalAs`. Activation is presence-not-value.  |
@@ -50,17 +50,14 @@ Only a container can be mounted **without a key**; a validator without a path is
 
 ## Mount paths
 
-Paths are expanded at run-time by [pathtrace](https://www.npmjs.com/package/pathtrace):
+Mount paths are static and parsed by [pathtrace](https://www.npmjs.com/package/pathtrace). Each mount names exactly one key:
 
 | Syntax        | Matches                                                  |
 |---------------|----------------------------------------------------------|
 | `'email'`     | `data.email`                                             |
 | `'user.name'` | `data.user.name`                                         |
 | `'tags[0]'`   | `data.tags[0]`                                           |
-| `'tags[*]'`   | every element of `data.tags`                             |
-| `'**.foo'`    | every `.foo` field at any depth                          |
-
-If a glob path expands to multiple keys, the validator runs once per expanded key.
+Wildcard segments (`*`, `**`, `[*]`) are rejected with a `SyntaxError` when the mount is registered. To validate the elements of a collection, mount the collection key and validate its elements with `each()` (arrays) or `eachValue()` (records).
 
 ## Mount options
 

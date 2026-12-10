@@ -24,7 +24,7 @@ await c.run(input, { pathsToInclude: ['a'] });
 
 ## `pathsToInclude`
 
-Whitelist mode. Only mounts whose expanded path matches the include list run.
+Whitelist mode. Only mounts whose mount key matches the include list run.
 
 ```typescript
 await c.run({ name: 'Peter', email: 'peter@example.com' }, {
@@ -44,7 +44,7 @@ function patchUser(req, res) {
 
 ## `pathsToExclude`
 
-Blacklist mode. Mounts whose expanded path matches the exclude list are skipped.
+Blacklist mode. Mounts whose mount key matches the exclude list are skipped.
 
 ```typescript
 await c.run(input, { pathsToExclude: ['internalId'] });
@@ -71,16 +71,7 @@ await user.run(input, { pathsToInclude: ['address.city'] });
 
 ## Path matching
 
-Filters compare against the **expanded** path (the path after pathtrace globbing). For glob mounts (`'tags[*]'`), each expanded key is checked separately.
-
-```typescript
-container.mount('tags[*]', isTag);
-
-await container.run({ tags: ['a', 'b', 'c'] }, {
-    pathsToInclude: ['tags[1]'],
-});
-// → only tags[1] is validated
-```
+Filters compare against the static mount key (the mount's path). They do not reach into the elements of a collection: a filter such as `tags[1]` matches no mount, because only `tags` is mounted.
 
 ## Strict mode (`pathsStrict`)
 
