@@ -453,7 +453,7 @@ describe('descriptor own-property shape', () => {
 
         for (const descriptor of undeclared) {
             expect(Object.hasOwn(descriptor, 'sideEffect')).toBe(false);
-            expect(Object.keys(descriptor)).toEqual(['run']);
+            expect(Object.keys(descriptor)).toEqual(['describe', 'run']);
         }
     });
 
@@ -462,9 +462,9 @@ describe('descriptor own-property shape', () => {
         // its own arguments, so it always writes the key — including the
         // `false` branch, where the flag is a deliberate "cache me" statement
         // rather than an omission.
-        expect(Object.keys(equals('password'))).toEqual(['sideEffect', 'run']);
+        expect(Object.keys(equals('password'))).toEqual(['describe', 'sideEffect', 'run']);
         expect(equals('password').sideEffect).toBe(true);
-        expect(Object.keys(equals('password', { expectedValue: 'x' }))).toEqual(['sideEffect', 'run']);
+        expect(Object.keys(equals('password', { expectedValue: 'x' }))).toEqual(['describe', 'sideEffect', 'run']);
         expect(equals('password', { expectedValue: 'x' }).sideEffect).toBe(false);
     });
 });

@@ -141,6 +141,10 @@ container.mount('phone', createValidator(
 
 The wrap stringifies `ctx.value` via `toValidatorString` before calling `fn` (same as the factories) so consumers can mount on `number`-shaped fields without manual coercion.
 
+## Describing the input
+
+Factories describe themselves for `Container.describe()` as `type: 'string'` plus only the constraints they enforce: `isEmail` (`format: 'email'`), `isUUID` (`format: 'uuid'`), `isIP({ version })` (`ipv4` / `ipv6`), `isLength` (`minLength` / `maxLength`), `matches` (`pattern`, flagless regexes only) and `isAlpha` / `isAlphanumeric` (default locale, no `ignore`). `isURL`, `isInt`, `isFloat`, `isNumeric`, `isDecimal`, `isDate` and `isISO8601` stay plain strings because validator.js accepts shapes the matching JSON Schema keywords would reject. `createValidator(fn, { describe })` takes an explicit schema; the default is `{ type: 'string' }`. See the [describe guide](https://validup.tada5hi.net/guide/describe).
+
 ## Per-call message override
 
 Every factory accepts `{ message }` to override the default:

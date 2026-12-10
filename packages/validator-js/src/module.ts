@@ -84,6 +84,7 @@ export function createValidator<C = unknown>(
 
     return defineValidator<C>({
         sideEffect: options.sideEffect,
+        describe: () => options.describe ?? { type: 'string' },
         run: (ctx) => {
             const stringified = toValidatorString(ctx.value);
 

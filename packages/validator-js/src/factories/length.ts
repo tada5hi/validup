@@ -8,7 +8,7 @@
 import validator from 'validator';
 import { IssueCode } from '@ebec/core';
 import { createValidupError, defineValidator } from 'validup';
-import type { ValidatorDescriptor } from 'validup';
+import type { JSONSchema, ValidatorDescriptor } from 'validup';
 import type { BaseFactoryOptions } from '../module';
 import { toValidatorString } from '../module';
 
@@ -30,6 +30,19 @@ export function isLength<C = unknown>(
     const { min, max } = options;
 
     return defineValidator<C>({
+        describe: () => {
+            const schema: JSONSchema = { type: 'string' };
+
+            if (typeof min === 'number') {
+                schema.minLength = min;
+            }
+
+            if (typeof max === 'number') {
+                schema.maxLength = max;
+            }
+
+            return schema;
+        },
         run: (ctx) => {
             const s = toValidatorString(ctx.value);
 

@@ -24,6 +24,16 @@ export function matches<C = unknown>(pattern: RegExp | string, options: BaseFact
     const patternSource = typeof pattern === 'string' ? pattern : pattern.source;
 
     return defineValidator<C>({
+        describe: () => {
+            // RegExp flags (and string `modifiers`) have no JSON Schema equivalent.
+            const flagless = typeof pattern === 'string' ?
+                !options.modifiers :
+                pattern.flags === '';
+
+            return flagless ?
+                { type: 'string', pattern: patternSource } :
+                { type: 'string' };
+        },
         run: (ctx) => {
             const s = toValidatorString(ctx.value);
             const ok = typeof pattern === 'string' ?
@@ -69,6 +79,7 @@ export function equals<C = unknown>(key: string, options: BaseFactoryOptions & {
     expectedValue?: string,
 } = {}): ValidatorDescriptor<C> {
     return defineValidator<C>({
+        describe: () => ({ type: 'string' }),
         sideEffect: typeof options.expectedValue === 'undefined',
         run: (ctx) => {
             const s = toValidatorString(ctx.value);

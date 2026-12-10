@@ -25,6 +25,9 @@ export function isEmail<C = unknown>(
     const message = options.message ?? 'The value is not a valid email address';
 
     return defineValidator<C>({
+        describe: () => (options.allow_display_name ?
+            { type: 'string' } :
+            { type: 'string', format: 'email' }),
         run: (ctx) => {
             const s = toValidatorString(ctx.value);
 
@@ -46,6 +49,7 @@ export function isURL<C = unknown>(
     const message = options.message ?? 'The value is not a valid URL';
 
     return defineValidator<C>({
+        describe: () => ({ type: 'string' }),
         run: (ctx) => {
             const s = toValidatorString(ctx.value);
 
@@ -71,6 +75,7 @@ export function isUUID<C = unknown>(
     const message = options.message ?? 'The value is not a valid UUID';
 
     return defineValidator<C>({
+        describe: () => ({ type: 'string', format: 'uuid' }),
         run: (ctx) => {
             const s = toValidatorString(ctx.value);
 
@@ -94,6 +99,17 @@ export function isIP<C = unknown>(
     const message = options.message ?? 'The value is not a valid IP address';
 
     return defineValidator<C>({
+        describe: () => {
+            const version = String(options.version ?? '');
+
+            if (version === '4') {
+                return { type: 'string', format: 'ipv4' };
+            }
+
+            return version === '6' ?
+                { type: 'string', format: 'ipv6' } :
+                { type: 'string' };
+        },
         run: (ctx) => {
             const s = toValidatorString(ctx.value);
 
@@ -115,6 +131,7 @@ export function isMACAddress<C = unknown>(
     const message = options.message ?? 'The value is not a valid MAC address';
 
     return defineValidator<C>({
+        describe: () => ({ type: 'string' }),
         run: (ctx) => {
             const s = toValidatorString(ctx.value);
 
@@ -136,6 +153,7 @@ export function isDate<C = unknown>(
     const message = options.message ?? 'The value is not a valid date';
 
     return defineValidator<C>({
+        describe: () => ({ type: 'string' }),
         run: (ctx) => {
             const s = toValidatorString(ctx.value);
 
@@ -159,6 +177,7 @@ export function isISO8601<C = unknown>(
     const message = options.message ?? 'The value is not a valid date';
 
     return defineValidator<C>({
+        describe: () => ({ type: 'string' }),
         run: (ctx) => {
             const s = toValidatorString(ctx.value);
 
@@ -180,6 +199,7 @@ export function isJSON<C = unknown>(
     const message = options.message ?? 'The value is not valid JSON';
 
     return defineValidator<C>({
+        describe: () => ({ type: 'string' }),
         run: (ctx) => {
             const s = toValidatorString(ctx.value);
 
@@ -201,6 +221,7 @@ export function isBase64<C = unknown>(
     const message = options.message ?? 'The value is not valid base64';
 
     return defineValidator<C>({
+        describe: () => ({ type: 'string' }),
         run: (ctx) => {
             const s = toValidatorString(ctx.value);
 
@@ -286,6 +307,7 @@ export function isStrongPassword<C = unknown>(
     }
 
     return defineValidator<C>({
+        describe: () => ({ type: 'string' }),
         run: (ctx) => {
             const s = toValidatorString(ctx.value);
             // validator.js mutates the options argument it receives (merging

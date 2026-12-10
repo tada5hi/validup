@@ -85,6 +85,30 @@ container.mount('captcha', equals('captcha', { expectedValue: 'expected' })); //
 
 The generic `createValidator(fn, options)` accepts an optional `sideEffect?: boolean` for the rare case where the wrapped predicate captures external state.
 
+## Describing the input
+
+Every validator carries a `describe()` schema for [`Container.describe()`](/guide/describe). Schemas are always `type: 'string'` (the runtime stringifies numbers and booleans first) and add only constraints the factory enforces:
+
+| Factory | Schema |
+|---------|--------|
+| `isEmail()` | `format: 'email'` (plain string with `allow_display_name`) |
+| `isUUID()` | `format: 'uuid'` |
+| `isIP({ version })` | `format: 'ipv4'` for `4`, `'ipv6'` for `6`, plain string otherwise |
+| `isLength({ min, max })` | `minLength` / `maxLength` |
+| `matches(re)` | `pattern: re.source`, only when the RegExp has no flags (or the string form has no `modifiers`) |
+| `isAlpha()` / `isAlphanumeric()` | `pattern` for the default `en-US` locale without `ignore` |
+| everything else | `{ type: 'string' }` |
+
+`isURL`, `isInt`, `isFloat`, `isNumeric`, `isDecimal`, `isDate` and `isISO8601` are plain strings on purpose: validator.js accepts shapes (a URL without a protocol, `1e5`, partial dates) that the matching JSON Schema `format` or `pattern` would reject. The `format: 'ipv6'` schema is stricter than validator.js, which also accepts zone ids (`fe80::1%eth0`). Pass `describe` to `createValidator` to supply your own schema:
+
+```typescript
+createValidator(validator.isCreditCard, {
+    code: 'credit_card',
+    message: 'Invalid card',
+    describe: { type: 'string', pattern: '^[0-9 -]+$' },
+});
+```
+
 ## Generic wrap: `createValidator`
 
 For validators not pre-baked (`isCreditCard`, `isJWT`, `isMobilePhone`, `isPostalCode`, …):
