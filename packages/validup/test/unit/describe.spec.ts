@@ -10,7 +10,13 @@ import { describe, expect, it } from 'vitest';
 // tooling and only used here to check that describe() output compiles.
 import Ajv2020 from 'ajv/dist/2020';
 import type { JSONSchema } from '../../src';
-import { Container, defineValidator } from '../../src';
+import {
+    Container,
+    compose,
+    defineValidator,
+    each,
+    eachValue,
+} from '../../src';
 import { describeTarget, hoistDefs, stripSchemaKeyword } from '../../src/describe/helpers';
 
 const DIALECT = 'https://json-schema.org/draft/2020-12/schema';
@@ -654,5 +660,161 @@ describe('describe: $id schema resources', () => {
 
         expect(validate({ n: { a: 'x', b: 1 } })).toBe(true);
         expect(validate({ n: { a: 'x', b: 'y' } })).toBe(false);
+    });
+});
+
+describe('describe: recursive container graphs', () => {
+    const VALID_TREE = { name: 'root', children: [{ name: 'a', children: [] }] };
+    const INVALID_TREE = { name: 'root', children: [{ children: [] }] };
+
+    function expectResolvable(schema: JSONSchema) {
+        const refs = collectRefs(schema);
+
+        expect(refs.length).toBeGreaterThan(0);
+        refs.forEach((ref) => expect(resolvePointer(schema, ref)).toBeDefined());
+    }
+
+    function compile(schema: JSONSchema) {
+        return new Ajv2020({ strict: false }).compile(schema);
+    }
+
+    it('describes a self-recursive tree through each() via $defs', () => {
+        const c = new Container();
+
+        c.mount('name', str);
+        c.mount('children', each(c));
+
+        const schema = c.describe();
+
+        expect(schema.$schema).toBe(DIALECT);
+        expect(typeof schema.$ref).toBe('string');
+
+        const body = resolvePointer(schema, schema.$ref as string);
+
+        expect(body).toEqual({
+            type: 'object',
+            properties: {
+                name: { type: 'string' },
+                children: { type: 'array', items: { $ref: schema.$ref } },
+            },
+            required: ['name', 'children'],
+        });
+        expectResolvable(schema);
+
+        const validate = compile(schema);
+
+        expect(validate(VALID_TREE)).toBe(true);
+        expect(validate(INVALID_TREE)).toBe(false);
+    });
+
+    it('describes mutual recursion A <-> B', () => {
+        const a = new Container();
+        const b = new Container();
+
+        a.mount('name', str);
+        a.mount('children', each(b));
+        b.mount('name', str);
+        b.mount('children', each(a));
+
+        for (const schema of [a.describe(), b.describe()]) {
+            expectResolvable(schema);
+
+            const validate = compile(schema);
+
+            expect(validate(VALID_TREE)).toBe(true);
+            expect(validate(INVALID_TREE)).toBe(false);
+        }
+    });
+
+    it('describes recursion through eachValue', () => {
+        const c = new Container();
+
+        c.mount('name', str);
+        c.mount('children', eachValue(c));
+
+        const schema = c.describe();
+
+        expectResolvable(schema);
+
+        const validate = compile(schema);
+
+        expect(validate({ name: 'root', children: { a: { name: 'a', children: {} } } })).toBe(true);
+        expect(validate({ name: 'root', children: { a: { children: {} } } })).toBe(false);
+    });
+
+    it('describes recursion through compose and a keyed mount of an ancestor', () => {
+        const a = new Container();
+        const b = new Container();
+
+        a.mount('name', str);
+        a.mount('child', { optional: true }, compose([b]));
+        b.mount('name', str);
+        b.mount('parent', { optional: true }, a);
+
+        const schema = a.describe();
+
+        expectResolvable(schema);
+
+        const validate = compile(schema);
+
+        expect(validate({ name: 'a', child: { name: 'b', parent: { name: 'a2' } } })).toBe(true);
+        expect(validate({ name: 'a', child: { name: 'b', parent: {} } })).toBe(false);
+    });
+
+    it('describes recursion through a keyless mount', () => {
+        const a = new Container();
+        const b = new Container();
+
+        a.mount('name', str);
+        a.mount(b);
+        b.mount('next', { optional: true }, a);
+
+        const schema = a.describe();
+
+        expectResolvable(schema);
+
+        const validate = compile(schema);
+
+        expect(validate({ name: 'a', next: { name: 'b' } })).toBe(true);
+        expect(validate({ name: 'a', next: {} })).toBe(false);
+    });
+
+    it('keeps a recursive container resolvable when nested under a parent key', () => {
+        const c = new Container();
+
+        c.mount('name', str);
+        c.mount('children', each(c));
+
+        const parent = new Container();
+
+        parent.mount('tree', c);
+        parent.mount('trees', each(c));
+
+        const schema = parent.describe();
+
+        expect(schema.$schema).toBe(DIALECT);
+        expectResolvable(schema);
+
+        const validate = compile(schema);
+
+        expect(validate({ tree: VALID_TREE, trees: [VALID_TREE] })).toBe(true);
+        expect(validate({ tree: INVALID_TREE, trees: [] })).toBe(false);
+        expect(validate({ tree: VALID_TREE, trees: [INVALID_TREE] })).toBe(false);
+    });
+
+    it('keeps the output of an unreferenced container unchanged', () => {
+        const child = new Container();
+
+        child.mount('name', str);
+
+        const c = new Container();
+
+        c.mount('a', child);
+        c.mount('b', each(child));
+
+        const schema = c.describe();
+
+        expect(schema.$ref).toBeUndefined();
+        expect(schema.$defs).toBeUndefined();
     });
 });

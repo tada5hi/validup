@@ -84,6 +84,35 @@ Only the root carries `$schema`. When a nested schema brings its own `$defs` (re
 
 A nested schema that declares `$id` is a schema resource of its own: its `#` refs resolve against it, not against the document root. Such a schema is placed unchanged, its `$defs` included, and the refs inside any subschema that declares `$id` are never rewritten.
 
+### Recursive containers
+
+A container may mount itself, directly or through other containers (`each`, `eachValue`, `compose`, keyed or keyless mounts):
+
+```typescript
+const category = new Container();
+
+category.mount('name', isString());
+category.mount('children', each(category));
+
+category.describe();
+// {
+//   $schema: 'https://json-schema.org/draft/2020-12/schema',
+//   $ref: '#/$defs/validup_container_1',
+//   $defs: {
+//     validup_container_1: {
+//       type: 'object',
+//       properties: {
+//         name: { type: 'string' },
+//         children: { type: 'array', items: { $ref: '#/$defs/validup_container_1' } },
+//       },
+//       required: ['name', 'children'],
+//     },
+//   },
+// }
+```
+
+A container that is reached again while it is being described becomes a `$ref`, and its schema moves into `$defs` under a generated `validup_container_<n>` name (stable per container instance, numbered in the order containers are first reached again). Nested under a parent mount, that definition is re-prefixed with the mount path like any other. A container that does not recur is described exactly as before, without the extra `$ref`.
+
 ## Groups
 
 Pass `group` to describe only the mounts active for that group. Selection follows exactly the same rule as [`run()`](/guide/groups): ungrouped mounts always appear, `'*'` selects every mount, and without a group only ungrouped and `'*'`-grouped mounts appear. So `describe()` without `{ group }` leaves out every mount bound to a named group, just as `run()` without a group skips them.

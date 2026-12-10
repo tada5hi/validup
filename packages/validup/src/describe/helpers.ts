@@ -246,6 +246,91 @@ export function hoistDefs(
     return { $ref: `${DEFS_REF_PREFIX}${escapePointer(rootName)}` };
 }
 
+// ----------------------------------------------------------------------------
+
+/**
+ * Containers whose `describe()` is on the call stack, with whether a nested
+ * call re-entered them. `describe()` is synchronous, so module-level state
+ * cannot interleave between two documents.
+ */
+const describing = new Map<object, { referenced: boolean }>();
+
+const defNames = new WeakMap<object, string>();
+let defCounter = 0;
+
+function containerDefName(container: object): string {
+    let name = defNames.get(container);
+
+    if (typeof name === 'undefined') {
+        name = `validup_container_${++defCounter}`;
+        defNames.set(container, name);
+    }
+
+    return name;
+}
+
+/**
+ * Run `Container.describe()`'s body with cycle detection. A container
+ * re-entered while it is being described (`c.mount('children', each(c))`,
+ * mutual recursion, an ancestor mounted below a descendant) yields
+ * `{ $ref: '#/$defs/<name>' }` instead of recursing. Enclosing `hoistDefs`
+ * calls pass that ref through as dangling. Once the re-entered container's
+ * own body is done, it is moved into `$defs` under that name and the result
+ * becomes `{ $schema, $ref, $defs }`, so the ref resolves from this root and
+ * a parent nesting the result re-prefixes the name like any other def.
+ * A container that was not re-entered returns its body unchanged.
+ */
+export function describeContainer(container: object, body: () => JSONSchema): JSONSchema {
+    const active = describing.get(container);
+
+    if (active) {
+        active.referenced = true;
+
+        return { $ref: `${DEFS_REF_PREFIX}${escapePointer(containerDefName(container))}` };
+    }
+
+    const state = { referenced: false };
+
+    describing.set(container, state);
+
+    try {
+        const output = body();
+
+        if (!state.referenced) {
+            return output;
+        }
+
+        const name = containerDefName(container);
+        const defs: Record<string, JSONSchema> = {};
+        const schema: JSONSchema = {};
+        const keys = Object.keys(output);
+
+        for (const key of keys) {
+            if (key !== '$schema' && key !== '$defs') {
+                define(schema, key, output[key]);
+            }
+        }
+
+        if (isObject(output.$defs)) {
+            const names = Object.keys(output.$defs);
+
+            for (const defName of names) {
+                define(defs, defName, (output.$defs as Record<string, JSONSchema>)[defName]);
+            }
+        }
+
+        define(defs, name, schema);
+
+        return {
+            $schema: JSON_SCHEMA_DIALECT,
+            $ref: `${DEFS_REF_PREFIX}${escapePointer(name)}`,
+            $defs: defs,
+        };
+    } finally {
+        describing.delete(container);
+    }
+}
+
 /**
  * Describe a mount target (validator descriptor or container) when it can
  * describe itself; `undefined` otherwise (bare function, descriptor without

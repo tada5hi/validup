@@ -18,7 +18,7 @@ import type {
 } from '../cache';
 import { GroupKey } from '../constants';
 import type { DescribeOptions, JSONSchema } from '../describe';
-import { describeMounts } from '../describe/helpers';
+import { describeContainer, describeMounts } from '../describe/helpers';
 import { ValidupError, isError, isValidupError } from '../error';
 import type { PathFilterResolution } from '../helpers';
 import {
@@ -963,13 +963,18 @@ export class Container<
      * contributed by keyless child containers and nested remainders are not
      * narrowed (`run()` forwards the filter to them), so the schema can be
      * stricter there. Synchronous; never touches input data.
+     *
+     * A recursive container graph (`c.mount('children', each(c))`, or
+     * containers mounting each other) is described through `$defs`: a
+     * container re-entered while it is being described becomes a `$ref`, and
+     * its schema moves into `$defs` under a generated name.
      */
     describe(options: DescribeOptions = {}): JSONSchema {
         const { pathsToInclude, pathsToExclude } = this.resolveContainerFilters({});
         const mounts = this.items.filter((item) => this.isItemGroupIncluded(item, options.group) &&
             !resolvePathFilter(pathsToInclude, pathsToExclude, item.path ?? '', item.type === 'container').skip);
 
-        return describeMounts(mounts, options, !!this.options.oneOf);
+        return describeContainer(this, () => describeMounts(mounts, options, !!this.options.oneOf));
     }
 
     /**
