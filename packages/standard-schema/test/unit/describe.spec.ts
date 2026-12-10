@@ -16,6 +16,8 @@ describe('standard-schema describe', () => {
         const schema = createValidator(z.string().min(2)).describe!({});
 
         expect(schema).toMatchObject({ type: 'string', minLength: 2 });
+        // The adapter returns the converter output as-is; the core strips it when nesting.
+        expect(schema.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
     });
 
     it('nests the described schema in a container', () => {
@@ -46,7 +48,7 @@ describe('standard-schema describe', () => {
                 validate: (value: unknown) => ({ value }),
                 jsonSchema: {
                     input: () => {
-                        throw new Error('nope'); 
+                        throw new Error('nope');
                     },
                     output: () => ({}),
                 },
@@ -54,6 +56,17 @@ describe('standard-schema describe', () => {
         } as unknown as StandardSchemaV1;
 
         expect(createValidator(throwing).describe!({})).toEqual({});
+    });
+
+    it('does not throw at create time when ~standard throws', () => {
+        const hostile = {
+            get '~standard'(): never {
+                throw new Error('boom');
+            },
+        } as unknown as StandardSchemaV1;
+
+        expect(() => createValidator(hostile)).not.toThrow();
+        expect(createValidator(hostile).describe).toBeUndefined();
     });
 
     it('leaves describe unset for a function input', () => {

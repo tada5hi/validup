@@ -19,9 +19,14 @@ import type { StandardSchemaCreateFn, StandardSchemaCreateValidatorOptions } fro
 function supportsJsonSchema(
     schema: StandardSchemaV1,
 ): schema is StandardSchemaV1 & StandardJSONSchemaV1 {
-    const { jsonSchema } = schema['~standard'] as Partial<StandardJSONSchemaV1['~standard']>;
+    try {
+        const { jsonSchema } = schema['~standard'] as Partial<StandardJSONSchemaV1['~standard']>;
 
-    return typeof jsonSchema?.input === 'function';
+        return typeof jsonSchema?.input === 'function';
+    } catch {
+        // A throwing getter means "unsupported", never a create-time error.
+        return false;
+    }
 }
 
 /**
