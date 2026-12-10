@@ -402,6 +402,11 @@ export class Container<
             let pathFailed = false;
             const branchStart = issues.length;
 
+            // One key per mount since wildcard paths were removed. The
+            // single-iteration loop is kept so its body's `continue` (filter
+            // skip) and the per-item path bookkeeping stay unchanged;
+            // unrolling it would re-indent the whole body for no behavior
+            // change.
             const keys: string[] = [item.path ?? ''];
 
             for (const key of keys) {
@@ -630,6 +635,7 @@ export class Container<
             const tasks: KeyTask[] = [];
             let syncPathCount = 0;
 
+            // Single-iteration loop, see the twin body.
             const keys: string[] = [item.path ?? ''];
 
             for (const key of keys) {
@@ -1300,6 +1306,9 @@ export class Container<
      */
     private assertPathsStrict(
         strict: boolean,
+        // Unread: mount paths are static. Kept because
+        // `safe-run-error.spec.ts` swaps this method for a probe that reads
+        // the input, its only seam for a throw outside the run loop.
         data: ContainerInput<T>,
         pathsToInclude: string[] | undefined,
         pathsToExclude: string[] | undefined,
@@ -1316,20 +1325,18 @@ export class Container<
             return;
         }
 
-        const mountKeys: { keys: string[], isContainer: boolean }[] = [];
+        const mountKeys: { key: string, isContainer: boolean }[] = [];
         let hasKeylessContainer = false;
 
         for (const item of this.items) {
-            const keys: string[] = [item.path ?? ''];
+            const key = item.path ?? '';
             const itemIsContainer = item.type === 'container';
 
-            const isKeylessContainer = itemIsContainer && keys.some((key) => key.length === 0);
-
-            if (isKeylessContainer) {
+            if (itemIsContainer && key.length === 0) {
                 hasKeylessContainer = true;
             }
 
-            mountKeys.push({ keys, isContainer: itemIsContainer });
+            mountKeys.push({ key, isContainer: itemIsContainer });
         }
 
         const isSatisfied = (path: string): boolean => {
@@ -1340,19 +1347,17 @@ export class Container<
                 return true;
             }
 
-            for (const entry of mountKeys) {
-                for (const key of entry.keys) {
-                    if (key.length === 0) {
-                        continue;
-                    }
+            for (const { key, isContainer } of mountKeys) {
+                if (key.length === 0) {
+                    continue;
+                }
 
-                    if (path === key) {
-                        return true;
-                    }
+                if (path === key) {
+                    return true;
+                }
 
-                    if (entry.isContainer && path.startsWith(`${key}.`)) {
-                        return true;
-                    }
+                if (isContainer && path.startsWith(`${key}.`)) {
+                    return true;
                 }
             }
 
