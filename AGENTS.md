@@ -20,7 +20,7 @@ npm run build
 # Run all tests
 npm run test
 
-# Typecheck the specs (validup scopes it to test/types/; see .agents/testing.md)
+# Typecheck the specs: validup (test/types/ only), standard-schema, validator-js, vue; zod has no test:types (see .agents/testing.md)
 npm run test:types
 
 # Lint
