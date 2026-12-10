@@ -56,7 +56,7 @@ import { PathsStrictViolationError } from './paths-strict-violation';
 import { isStructuralThrow } from './structural-throw';
 // Leaf module: `helpers/invoke.ts` is internal and not in the helpers barrel.
 import { isContainerIssue } from '../helpers/invoke';
-import { matchPathKey, segmentsToPath } from '../helpers/path-key';
+import { canonicalizePath, matchPathKey, segmentsToPath } from '../helpers/path-key';
 
 /**
  * Bundle of state the error path needs from the surrounding run loop.
@@ -1644,11 +1644,14 @@ export class Container<
             const defaultKeys = Object.keys(options.defaults);
 
             for (const defaultKey of defaultKeys) {
+                // Same identity as mount keys: `foo.1` fills `foo[1]`.
+                const key = canonicalizePath(defaultKey);
+
                 if (
-                    !hasOwnProperty(output, defaultKey) ||
-                    typeof output[defaultKey] === 'undefined'
+                    !hasOwnProperty(output, key) ||
+                    typeof output[key] === 'undefined'
                 ) {
-                    output[defaultKey] = (options.defaults as Record<string, any>)[defaultKey];
+                    output[key] = (options.defaults as Record<string, any>)[defaultKey];
                 }
             }
         }

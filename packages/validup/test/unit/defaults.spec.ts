@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { resolveDefaults } from '../../src';
+import { Container, resolveDefaults } from '../../src';
 
 /**
  * `resolveDefaults` slices a parent `defaults` map for one nested container
@@ -49,5 +49,73 @@ describe('resolveDefaults', () => {
     it('should preserve an undefined default value while reporting a match', () => {
         expect(resolveDefaults({ 'address.zip': undefined }, 'address'))
             .toEqual({ zip: undefined });
+    });
+});
+
+describe('defaults and mount path identity', () => {
+    const passthrough = (ctx: { value: unknown }) => ctx.value;
+
+    it('does not let a dotted-index default overwrite a populated canonical key', async () => {
+        for (const [mountPath, defaultKey] of [['foo.1', 'foo.1'], ['foo.1', 'foo[1]'], ['foo[1]', 'foo.1']]) {
+            const container = new Container();
+
+            container.mount(mountPath, passthrough);
+
+            const options = { defaults: { [defaultKey]: 'fallback' } };
+
+            await expect(container.run({ foo: ['a', 'b'] }, { ...options, flat: true })).resolves.toEqual({ 'foo[1]': 'b' });
+            expect(container.runSync({ foo: ['a', 'b'] }, { ...options, flat: true })).toEqual({ 'foo[1]': 'b' });
+
+            const nested = await container.run({ foo: ['a', 'b'] }, options);
+
+            expect(JSON.parse(JSON.stringify(nested))).toEqual({ foo: [null, 'b'] });
+            expect(JSON.parse(JSON.stringify(container.runSync({ foo: ['a', 'b'] }, options)))).toEqual({ foo: [null, 'b'] });
+        }
+    });
+
+    it('still backfills a genuinely missing value under the canonical key', async () => {
+        const container = new Container();
+
+        container.mount('foo.1', { optional: true }, passthrough);
+
+        await expect(container.run({ foo: ['a'] }, { flat: true, defaults: { 'foo.1': 'fallback' } }))
+            .resolves.toEqual({ 'foo[1]': 'fallback' });
+    });
+
+    it('keeps the leading-zero record key distinct', async () => {
+        const container = new Container();
+
+        container.mount('codes.01', passthrough);
+
+        await expect(container.run({ codes: { '01': 'x' } }, { flat: true, defaults: { 'codes.01': 'fallback' } }))
+            .resolves.toEqual({ 'codes.01': 'x' });
+    });
+
+    it('forwards a child default of either spelling into a child container', async () => {
+        const child = new Container();
+
+        child.mount('bar', { optional: true }, passthrough);
+
+        for (const mountPath of ['foo.0', 'foo[0]']) {
+            for (const defaultKey of ['foo.0.bar', 'foo[0].bar']) {
+                const container = new Container();
+
+                container.mount(mountPath, child);
+
+                const options = { defaults: { [defaultKey]: 'fallback' } };
+
+                await expect(container.run({ foo: [{ bar: 'set' }] }, { ...options, flat: true }))
+                    .resolves.toEqual({ 'foo[0].bar': 'set' });
+                await expect(container.run({ foo: [{}] }, { ...options, flat: true }))
+                    .resolves.toEqual({ 'foo[0].bar': 'fallback' });
+                expect(container.runSync({ foo: [{}] }, { ...options, flat: true }))
+                    .toEqual({ 'foo[0].bar': 'fallback' });
+            }
+        }
+    });
+
+    it('resolveDefaults matches either spelling of the mount key', () => {
+        expect(resolveDefaults({ 'foo.0.bar': 1 }, 'foo[0]')).toEqual({ bar: 1 });
+        expect(resolveDefaults({ 'foo[0].bar': 1 }, 'foo[0]')).toEqual({ bar: 1 });
     });
 });
