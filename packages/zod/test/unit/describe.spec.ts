@@ -55,14 +55,17 @@ describe('zod describe', () => {
         }
 
         // zod 4 also emits a `pattern` for `cidrv4`, so match structurally.
-        expect(new V().describe()).toMatchObject({
+        const schema = new V().describe();
+
+        expect(schema.required).toEqual(['cidrs']);
+        expect(schema).toMatchObject({
             $schema: 'https://json-schema.org/draft/2020-12/schema',
             type: 'object',
             properties: {
                 cidrs: {
-                    type: 'array', 
-                    items: { type: 'string', format: 'cidrv4' }, 
-                    minItems: 1, 
+                    type: 'array',
+                    items: { type: 'string', format: 'cidrv4' },
+                    minItems: 1,
                 },
                 invert: { type: 'boolean' },
             },
@@ -85,6 +88,16 @@ describe('zod describe', () => {
         const schema = createValidator(z.string().transform(Number)).describe!({});
 
         expect(schema).toMatchObject({ type: 'string' });
+    });
+
+    it('describes the input side: defaults and optionals are not required', () => {
+        const schema = createValidator(z.object({
+            a: z.string().default('x'),
+            b: z.string().optional(),
+            c: z.string(),
+        })).describe!({});
+
+        expect(schema.required).toEqual(['c']);
     });
 
     it('returns {} instead of throwing when zod cannot convert the schema', () => {
