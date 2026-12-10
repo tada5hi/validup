@@ -260,7 +260,9 @@ export class Container<
         if (typeof path === 'string' && path.length > 0) {
             const segments = pathToArray(path);
 
-            if (segments.some((segment) => segment === '*' || segment === '**' || segment === '[*]')) {
+            const hasWildcard = segments.some((segment) => segment === '*' || segment === '**' || segment === '[*]');
+
+            if (hasWildcard) {
                 throw new SyntaxError(`Wildcard mount paths are not supported (got "${path}"). Mount the collection key and use each() for arrays or eachValue() for records.`);
             }
 
@@ -271,11 +273,10 @@ export class Container<
             // (`codes.01` would become index 1) keeps its original form.
             const canonical = arrayToPath(segments);
             const reparsed = pathToArray(canonical);
+            const faithful = reparsed.length === segments.length &&
+                reparsed.every((segment, index) => String(segment) === String(segments[index]));
 
-            if (
-                reparsed.length === segments.length &&
-                reparsed.every((segment, index) => String(segment) === String(segments[index]))
-            ) {
+            if (faithful) {
                 path = canonical;
             }
         }

@@ -288,7 +288,7 @@ function containerDefName(container: object): ContainerDefName {
 
         name = {
             base: `validup_container_${index}`,
-            placeholder: `\u0000validup_container_${index}`,
+            placeholder: `\0validup_container_${index}`,
         };
         defNames.set(container, name);
     }
@@ -642,7 +642,11 @@ function describeMount(
     // parent: keep it, with `{}` as its schema.
     for (const key of childRequired) {
         if (typeof key === 'string' && !hasOwnProperty(properties, key)) {
-            entries.push({ path: [key], schema: {}, required });
+            entries.push({
+                path: [key],
+                schema: {},
+                required,
+            });
         }
     }
 

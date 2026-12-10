@@ -280,7 +280,11 @@ describe('each / eachValue', () => {
             enumerable: true,
         });
 
-        const record = { a: 'bad', b: 'x', c: 'y' };
+        const record = {
+            a: 'bad',
+            b: 'x',
+            c: 'y',
+        };
 
         Object.defineProperty(record, 'b', {
             get() {

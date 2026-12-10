@@ -13,7 +13,7 @@ import type { BaseFactoryOptions } from '../module';
 import { toValidatorString } from '../module';
 
 function isLengthBound(input: unknown): input is number {
-    return Number.isInteger(input) && (input as number) >= 0;
+    return Number.isSafeInteger(input) && (input as number) >= 0;
 }
 
 /**

@@ -68,7 +68,9 @@ expectTypeOf(eachValue<unknown, undefined>(() => undefined))
     .toEqualTypeOf<ValidatorDescriptor<unknown, Record<string, unknown>>>();
 
 const passThrough = defineSchema()
-    .mount('voids', each((c) => { String(c.value); }))
+    .mount('voids', each((c) => {
+        String(c.value);
+    }))
     .mount('maybe', each((c) => (c.value ? String(c.value) : undefined)))
     .mount('maybeValues', eachValue((c) => (c.value ? String(c.value) : undefined)))
     .mount('strings', each((c) => String(c.value)))

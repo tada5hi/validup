@@ -179,6 +179,7 @@ describe('module/mount-key', () => {
         };
 
         const container = new Container();
+
         container.mount('foo[1]', trim);
         container.mount('foo.1', exact);
 
@@ -186,6 +187,7 @@ describe('module/mount-key', () => {
         expect(container.runSync({ foo: ['a', ' b '] }, { flat: true })).toEqual({ 'foo[1]': 'b' });
 
         const nested = new Container();
+
         nested.mount('foo.0.bar', trim);
         nested.mount('foo[0].bar', exact);
 
@@ -195,6 +197,7 @@ describe('module/mount-key', () => {
 
     it('should keep a spelling whose canonical form would change its meaning', async () => {
         const container = new Container();
+
         container.mount('codes.01', (ctx) => ctx.value);
 
         await expect(container.run({ codes: { '01': 'x' } }, { flat: true })).resolves.toEqual({ 'codes.01': 'x' });
