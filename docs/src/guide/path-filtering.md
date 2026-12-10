@@ -54,7 +54,7 @@ Use case: re-using a server-side container on the client, where some fields (e.g
 
 ## Nested containers
 
-Both filters propagate down into nested containers. A child container receives the parent's filter (after the parent's prefix is stripped) so include/exclude lists work transparently across the tree.
+Both filters propagate down into nested containers. A child container receives the parent's filter (after the parent's prefix is stripped) so include/exclude lists work transparently across the tree. Entries match segment by segment, so `items.0.name` and `items[0].name` select the same mount.
 
 ```typescript
 const address = new Container<{ city: string; zip: string }>();
