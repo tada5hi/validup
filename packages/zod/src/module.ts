@@ -54,7 +54,11 @@ export function createValidator<
             undefined :
             () => {
                 try {
-                    return toJSONSchema(input, { io: 'input', unrepresentable: 'any' }) as JSONSchema;
+                    return toJSONSchema(input, {
+                        io: 'input',
+                        unrepresentable: 'any',
+                        override: describeUndefinedAsNever,
+                    }) as JSONSchema;
                 } catch {
                     return {};
                 }
@@ -102,3 +106,25 @@ export function createValidator<
     });
 }
 export type { ZodCreateValidatorOptions };
+
+/**
+ * `z.undefined()` / `z.void()` admit only a missing value, which JSON
+ * Schema expresses through `required`, not through a value schema. zod
+ * renders them as `{}` (accept anything), so a union member such as
+ * `z.boolean().or(z.undefined())` would make the whole union accept any
+ * value. Describe them as `{ not: {} }` instead: the member contributes
+ * nothing and key absence stays governed by `required`.
+ */
+function describeUndefinedAsNever(ctx: { zodSchema: { _zod: { def: { type: string } } }, jsonSchema: Record<string, unknown> }) {
+    const { type } = ctx.zodSchema._zod.def;
+
+    if (type !== 'undefined' && type !== 'void') {
+        return;
+    }
+
+    for (const key of Object.keys(ctx.jsonSchema)) {
+        delete ctx.jsonSchema[key];
+    }
+
+    ctx.jsonSchema.not = {};
+}

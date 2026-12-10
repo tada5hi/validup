@@ -154,4 +154,35 @@ describe('zod describe', () => {
         expect(components.allOf[0].$schema).toBeUndefined();
         expect(components.allOf[1].items.$schema).toBeUndefined();
     });
+    it('describes undefined-only union members as never (authup optional boolean pattern)', () => {
+        const container = new Container<{ invert?: boolean | null }>();
+
+        container.mount('invert', { optional: true }, createValidator(
+            z.boolean().or(z.null()).or(z.undefined()).optional(),
+        ));
+
+        const { invert } = container.describe().properties as Record<string, JSONSchema>;
+        const members = (invert.anyOf ?? [invert]) as JSONSchema[];
+
+        // No member admits everything, so `{ invert: 'banana' }` is rejected.
+        expect(members).not.toContainEqual({});
+        expect(members.every((member) => Object.keys(member).length > 0)).toBe(true);
+
+        const accepts = (value: unknown) => members.some((member) => {
+            if (Array.isArray(member.type)) {
+                return member.type.includes(value === null ? 'null' : typeof value);
+            }
+
+            return member.type === (value === null ? 'null' : typeof value);
+        });
+
+        expect(accepts('banana')).toBe(false);
+        expect(accepts(true)).toBe(true);
+        expect(accepts(null)).toBe(true);
+    });
+
+    it('describes z.undefined() and z.void() as { not: {} }', () => {
+        expect(createValidator(z.undefined()).describe!({})).toMatchObject({ not: {} });
+        expect(createValidator(z.void()).describe!({})).toMatchObject({ not: {} });
+    });
 });
