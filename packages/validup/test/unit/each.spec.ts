@@ -432,3 +432,45 @@ describe('each / eachValue: target validation', () => {
         expect(() => eachValue(new Container())).not.toThrow();
     });
 });
+
+describe('each / eachValue: a failure that carries no issues', () => {
+    const empty: Validator = () => {
+        throw new ValidupError();
+    };
+
+    it('each fails under run and runSync with one VALUE_INVALID at the element path', async () => {
+        const c = new Container();
+
+        c.mount('items', each(empty));
+
+        const items = await catchIssues(c.run({ items: [1] }));
+
+        expect(items).toHaveLength(1);
+        expect(items[0]?.code).toBe(IssueCode.VALUE_INVALID);
+        expect(items[0]?.path).toEqual(['items', 0]);
+
+        const result = c.safeRunSync({ items: [1] });
+
+        expect(result.success).toBe(false);
+        expect(result.success ? [] : flattenIssueItems(result.error.issues).map((item) => item.path))
+            .toEqual([['items', 0]]);
+    });
+
+    it('eachValue fails under run and runSync with one VALUE_INVALID at the record key', async () => {
+        const c = new Container();
+
+        c.mount('hosts', eachValue(empty));
+
+        const items = await catchIssues(c.run({ hosts: { a: 1 } }));
+
+        expect(items).toHaveLength(1);
+        expect(items[0]?.code).toBe(IssueCode.VALUE_INVALID);
+        expect(items[0]?.path).toEqual(['hosts', 'a']);
+
+        const result = c.safeRunSync({ hosts: { a: 1 } });
+
+        expect(result.success).toBe(false);
+        expect(result.success ? [] : flattenIssueItems(result.error.issues).map((item) => item.path))
+            .toEqual([['hosts', 'a']]);
+    });
+});

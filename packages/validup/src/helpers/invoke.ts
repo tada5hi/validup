@@ -6,6 +6,7 @@
  */
 
 import type { Issue } from '@ebec/core';
+import { IssueCode, defineIssueItem } from '@ebec/core';
 import type { TwinBody } from 'twinop';
 import { op } from 'twinop';
 // Leaf modules, not the `../container` barrel: the barrel re-exports
@@ -17,6 +18,8 @@ import { isValidupError } from '../error/check';
 import { isObject } from '../utils';
 import { isValidatorDescriptor } from '../validator/check';
 import type { Validator, ValidatorContext } from '../validator/types';
+import { buildErrorMessageForAttribute } from './error';
+import { errorToIssues } from './error-to-issues';
 import type { ComposeElement } from './types';
 
 /**
@@ -174,4 +177,25 @@ export function assertElement(element: unknown, label: string): void {
     const kind = element === null ? 'null' : typeof element;
 
     throw new TypeError(`${label} must be a validator function, a ValidatorDescriptor or a container, got ${kind}.`);
+}
+
+/**
+ * The issues a failed element contributes to an aggregate: `errorToIssues`,
+ * except that a failure carrying no issues (a bare `new ValidupError()`)
+ * becomes one `VALUE_INVALID` item at `path: []`. An aggregate that only
+ * counted issues would otherwise read the failed element as a success.
+ * `key` names the element in that item's message.
+ */
+export function elementFailureIssues(error: unknown, key: string): Issue[] {
+    const issues = errorToIssues(error);
+
+    if (issues.length > 0) {
+        return issues;
+    }
+
+    return [defineIssueItem({
+        code: IssueCode.VALUE_INVALID,
+        message: key ? buildErrorMessageForAttribute(key) : 'Value is invalid',
+        path: [],
+    })];
 }

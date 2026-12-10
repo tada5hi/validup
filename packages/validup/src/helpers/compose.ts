@@ -20,6 +20,7 @@ import { errorToIssues } from './error-to-issues';
 import {
     assertElement,
     carryContainerOrigin,
+    elementFailureIssues,
     elementSideEffect,
     invokeElement,
 } from './invoke';
@@ -217,8 +218,10 @@ function* composeAllBody<C>(
             // Failing stage doesn't get to mutate the threaded
             // value: `value` keeps whatever the last successful
             // stage produced. The shared `errorToIssues` cascade keeps
-            // the fold in lockstep with the any-of path.
-            for (const issue of errorToIssues(e)) {
+            // the fold in lockstep with the any-of path; a failure with no
+            // issues (an empty `ValidupError`) still contributes one, so
+            // the chain cannot fail silently.
+            for (const issue of elementFailureIssues(e, ctx.key)) {
                 issues.push(issue);
             }
         }

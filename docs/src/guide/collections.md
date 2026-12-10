@@ -46,7 +46,7 @@ A record is a plain object: a non-null, non-array object whose prototype is `Obj
 ## Behavior
 
 - **Shape check.** A value with the wrong shape fails with one `VALUE_INVALID` issue at the mount path: `Value must be an array.` for `each`, `Value must be an object.` for `eachValue` (which also rejects arrays, `null` and non-plain objects such as `Date`, `Map`, `Set` or class instances). Make the mount `optional` to accept a missing collection.
-- **Collect-all.** Every element runs, even after one fails, and every failure is reported together in one `ValidupError`.
+- **Collect-all.** Every element runs, even after one fails, and every failure is reported together in one `ValidupError`. A failed element always contributes at least one issue: a target that throws a `ValidupError` with no issues is reported as one `VALUE_INVALID` issue at the element path.
 - **Output.** The result is a new array (or record) of the per-element outputs, so a sanitizing target transforms every element. An element whose target returns `undefined` keeps its input value, the same pass-through rule as [`compose`](/guide/validator#composing-validators-compose).
 - **Array shape.** Holes in a sparse array are visited as `undefined`, and the output array is dense. Non-index properties on the input array are not preserved.
 - **Run modes.** It follows the run mode: under `runSync()` every element runs synchronously, and an element that returns a promise (or a container without `runSync`) throws a `RunSyncViolationError`.

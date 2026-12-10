@@ -965,3 +965,35 @@ describe('compose: element validation', () => {
         ])).not.toThrow();
     });
 });
+
+describe('compose: a failure that carries no issues', () => {
+    const empty: Validator = () => {
+        throw new ValidupError();
+    };
+
+    it('{ bail: false } still fails, with one VALUE_INVALID at the mount path', async () => {
+        const err = await captureFail(compose([empty], { bail: false }), 'x');
+        const items = flattenIssueItems(err.issues);
+
+        expect(items).toHaveLength(1);
+        expect(items[0]?.code).toBe(IssueCode.VALUE_INVALID);
+        expect(items[0]?.path).toEqual([]);
+
+        const container = new Container();
+
+        container.mount('name', compose([empty], { bail: false }));
+
+        const result = container.safeRunSync({ name: 'x' });
+
+        expect(result.success).toBe(false);
+        expect(result.success ? [] : flattenIssueItems(result.error.issues).map((item) => item.path))
+            .toEqual([['name']]);
+    });
+
+    it('composeOneOf counts a branch that throws an empty ValidupError as failed', async () => {
+        const err = await captureFail(composeOneOf([empty]), 'x');
+
+        expect(isIssueGroup(err.issues[0])).toBe(true);
+        expect(err.issues[0]?.code).toBe(IssueCode.ONE_OF_FAILED);
+    });
+});

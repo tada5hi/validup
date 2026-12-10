@@ -18,8 +18,12 @@ import { describeTarget, hoistDefs } from '../describe/helpers';
 import type { DescribeOptions, JSONSchema } from '../describe/types';
 import { ValidupError } from '../error';
 import type { ValidatorContext, ValidatorDescriptor } from '../validator/types';
-import { errorToIssues } from './error-to-issues';
-import { assertElement, carryContainerOrigin, invokeElement } from './invoke';
+import {
+    assertElement,
+    carryContainerOrigin,
+    elementFailureIssues,
+    invokeElement,
+} from './invoke';
 import type { EachTarget } from './types';
 
 /**
@@ -214,7 +218,9 @@ function* eachBody<C>(
                 throw e;
             }
 
-            for (const issue of errorToIssues(e)) {
+            // Never zero issues per failed element: an element that threw
+            // an empty `ValidupError` must still fail the collection.
+            for (const issue of elementFailureIssues(e, kind.elementKey(ctx.key, key))) {
                 issues.push(carryContainerOrigin(issue, prefixIssuePath(issue, [key])));
             }
         }
