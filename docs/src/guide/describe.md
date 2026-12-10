@@ -119,8 +119,9 @@ A third-party `IContainer` may implement the optional `describe()` method too; a
 | Package | Description |
 |---------|-------------|
 | `@validup/zod` | `createValidator(schema)` describes itself with `z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' })`: the input shape, so a transform describes what it accepts, not what it returns. Recursive `z.lazy` schemas stay resolvable when nested. A factory input `(ctx) => schema` depends on the run context and is described as `{}`, as is a schema zod cannot convert. |
+| `@validup/standard-schema` | `createValidator(schema)` describes itself via `schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })` when the schema implements `StandardJSONSchemaV1`. A schema without it, a factory input or a converter that throws is described as `{}`. |
 
-`@validup/standard-schema` and `@validup/validator-js` land with their own packages. Until then, their validators are described as `{}`.
+`@validup/validator-js` lands with its own package. Until then, its validators are described as `{}`.
 
 ::: tip Related
 - [Validator](/guide/validator): `defineValidator` and the descriptor shape.

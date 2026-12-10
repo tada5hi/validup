@@ -44,6 +44,10 @@ container.mount('password', { group: 'create' }, password);
 container.mount('password', { group: 'update' }, password);
 ```
 
+## Describe
+
+`createValidator(schema)` describes itself when the schema also implements [`StandardJSONSchemaV1`](https://standardschema.dev) (zod 4.2+, valibot and arktype via their converters): [`container.describe()`](/guide/describe) then reports `schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })`, the input shape. A schema without `jsonSchema`, a factory input `(ctx) => schema` and a converter that throws are described as `{}`.
+
 ## Trade-offs vs `@validup/zod`
 
 | Concern                                          | `@validup/standard-schema` | `@validup/zod` |

@@ -5,8 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { StandardSchemaV1 } from '@standard-schema/spec';
-import type { ValidatorDescriptor } from 'validup';
+import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec';
+import type { JSONSchema, ValidatorDescriptor } from 'validup';
 import { ValidupError, defineValidator } from 'validup';
 import { buildIssuesForStandardSchemaIssues } from './error';
 
@@ -15,6 +15,14 @@ import type { StandardSchemaCreateFn, StandardSchemaCreateValidatorOptions } fro
 /**
  * Options accepted by {@link createValidator}.
  */
+
+function supportsJsonSchema(
+    schema: StandardSchemaV1,
+): schema is StandardSchemaV1 & StandardJSONSchemaV1 {
+    const { jsonSchema } = schema['~standard'] as Partial<StandardJSONSchemaV1['~standard']>;
+
+    return typeof jsonSchema?.input === 'function';
+}
 
 /**
  * Wrap any Standard Schema validator (zod 3.24+, valibot, arktype,
@@ -42,6 +50,17 @@ export function createValidator<
 ): ValidatorDescriptor<C, StandardSchemaV1.InferOutput<S>> {
     return defineValidator<C, StandardSchemaV1.InferOutput<S>>({
         sideEffect: options.sideEffect,
+        // A factory input depends on the run context and a schema without
+        // `~standard.jsonSchema` cannot be converted: both leave describe unset.
+        describe: typeof input !== 'function' && supportsJsonSchema(input) ?
+            () => {
+                try {
+                    return input['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as JSONSchema;
+                } catch {
+                    return {};
+                }
+            } :
+            undefined,
         run: async (ctx) => {
             const schema = typeof input === 'function' ? input(ctx) : input;
             const result = await schema['~standard'].validate(ctx.value);

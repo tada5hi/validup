@@ -83,6 +83,10 @@ type StandardSchemaCreateFn<C = unknown> = (ctx: ValidatorContext<C>) => Standar
 container.mount('email', createValidator(asyncSchema, { sideEffect: true }));
 ```
 
+## Describe
+
+`createValidator(schema)` describes itself when the schema also implements [`StandardJSONSchemaV1`](https://standardschema.dev) (zod 4.2+, valibot and arktype via their converters): `container.describe()` then reports `schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })`, the input shape. A schema without `jsonSchema`, a factory input `(ctx) => schema` and a converter that throws are described as `{}`.
+
 ## Error Mapping
 
 When a schema's `~standard.validate` returns issues, the adapter converts each one into a validup `IssueItem` carrying the spec-portable subset:
