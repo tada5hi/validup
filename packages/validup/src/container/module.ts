@@ -11,11 +11,6 @@ import {
     pathToArray,
     setPathValue,
 } from 'pathtrace';
-import type {
-    IResultCache,
-    ResultCacheOutcome,
-    ResultCacheSnapshot,
-} from '../cache';
 import { GroupKey } from '../constants';
 import type { DescribeOptions, JSONSchema } from '../describe';
 import { describeContainer, describeMounts, useDescribeContext } from '../describe/helpers';
@@ -57,7 +52,9 @@ import {
     compilePath,
     joinPathKey,
     matchPathKey,
+    segmentsToPath,
 } from '../helpers/path-key';
+import { memo } from '../cache/memo';
 
 /**
  * Bundle of state the error path needs from the surrounding run loop.
@@ -534,41 +531,20 @@ export class Container<
                 };
             }
 
-            const snapshot: ResultCacheSnapshot = {
-                value,
-                context: options.context,
-                group: options.group,
-            };
-            const cached = this.resolveCachedOutcome(item, key, snapshot, options.cache);
+            const result = yield* memo({
+                cache: options.cache,
+                mount: item,
+                path: segmentsToPath(plan.pathAbsolute),
+                snapshot: {
+                    value,
+                    context: options.context,
+                    group: options.group,
+                },
+                eligible: item.unit.kind === 'validator' && item.unit.sideEffect !== true,
+                signal: options.signal,
+            }, () => item.unit.invoke(ctx, {}, `validator at "${key || '<root>'}"`));
 
-            if (cached) {
-                if (cached.ok) {
-                    return { type: 'ok', entries: [[key, cached.value]] };
-                }
-
-                // Replayed through the same fold so issue construction (path
-                // prefixing, optional stamping) runs with the *current*
-                // `keyParts`: the same container may be mounted under
-                // different parents across runs.
-                throw cached.error;
-            }
-
-            try {
-                const result = yield* item.unit.invoke(ctx, {}, `validator at "${key || '<root>'}"`);
-
-                this.writeCachedOutcome(item, key, snapshot, { ok: true, value: result }, options.cache, options.signal);
-
-                return { type: 'ok', entries: [[key, result]] };
-            } catch (e) {
-                // Structural violations are not validation outcomes (the
-                // validator graph is wrong, not the input), so they are never
-                // remembered and replayed on a later hit.
-                if (!isStructuralThrow(e, options.signal)) {
-                    this.writeCachedOutcome(item, key, snapshot, { ok: false, error: e }, options.cache, options.signal);
-                }
-
-                throw e;
-            }
+            return { type: 'ok', entries: [[key, result]] };
         } catch (e) {
             return {
                 type: 'fail',
@@ -859,84 +835,7 @@ export class Container<
         };
     }
 
-    /**
-     * Lookup helper for the per-mount result cache.
-     *
-     * Returns `undefined` (forcing a real run) for any of:
-     * - No `cache` supplied — caller didn't opt in.
-     * - Mount isn't a validator — container mounts run their own
-     *   inner loop, which consults the cache for their own mounts.
-     * - Validator declared `sideEffect: true` — its result depends on
-     *   inputs the snapshot doesn't capture (sibling fields, network,
-     *   global state), so caching would be unsound.
-     * - No prior entry stored for this `(mount, key)` pair.
-     * - Stored snapshot's `value` / `context` / `group` don't all match
-     *   the current invocation by `Object.is`.
-     */
-    private resolveCachedOutcome(
-        item: Mount<C>,
-        key: string,
-        snapshot: ResultCacheSnapshot,
-        cache: IResultCache | undefined,
-    ): ResultCacheOutcome | undefined {
-        if (
-            !cache ||
-            item.unit.kind !== 'validator' ||
-            item.unit.sideEffect === true
-        ) {
-            return undefined;
-        }
 
-        const entry = cache.get(item, key);
-
-        if (!entry) {
-            return undefined;
-        }
-
-        if (
-            Object.is(entry.snapshot.value, snapshot.value) &&
-            Object.is(entry.snapshot.context, snapshot.context) &&
-            Object.is(entry.snapshot.group, snapshot.group)
-        ) {
-            return entry.outcome;
-        }
-
-        return undefined;
-    }
-
-    /**
-     * Store the outcome of a fresh validator invocation. No-ops in the
-     * same cases `resolveCachedOutcome` returns `undefined` for, plus:
-     *
-     * - `signal.aborted` — the throw was caused by cancellation, not by
-     *   a validation outcome we want to remember. Caching the abort
-     *   would mean future replays surface "AbortError" as a fake
-     *   validation issue every time the same snapshot is seen, even
-     *   in fully-completed runs.
-     *
-     * `RunSyncViolationError`s are filtered out at the call site
-     * (`runSync` only) because they're structural — the validator
-     * graph is wrong, not the input.
-     */
-    private writeCachedOutcome(
-        item: Mount<C>,
-        key: string,
-        snapshot: ResultCacheSnapshot,
-        outcome: ResultCacheOutcome,
-        cache: IResultCache | undefined,
-        signal: AbortSignal | undefined,
-    ): void {
-        if (
-            !cache ||
-            item.unit.kind !== 'validator' ||
-            item.unit.sideEffect === true ||
-            signal?.aborted
-        ) {
-            return;
-        }
-
-        cache.set(item, key, { snapshot, outcome });
-    }
 
     private resolveContainerFilters(options: ContainerRunOptions<T, C>): {
         pathsToInclude: string[] | undefined,

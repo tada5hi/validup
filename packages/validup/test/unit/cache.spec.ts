@@ -10,6 +10,7 @@ import {
     Container,
     ResultCache,
     ValidupError,
+    arrayOf,
     compose,
     defineValidator,
     isResultCache,
@@ -480,6 +481,52 @@ describe('src/cache', () => {
             await container.run({ foo: 'x' }, { cache });
 
             expect(calls).toBe(1);
+        });
+    });
+
+    describe('absolute-path keys', () => {
+        function buildAddress(calls: { count: number }) {
+            const address = new Container<{ street: string }>();
+
+            address.mount('street', (ctx) => {
+                calls.count++;
+
+                return ctx.value;
+            });
+
+            return address;
+        }
+
+        it('caches one container instance mounted at two keys separately', async () => {
+            const calls = { count: 0 };
+            const address = buildAddress(calls);
+            const parent = new Container();
+
+            parent.mount('billing', address);
+            parent.mount('shipping', address);
+
+            const cache = new ResultCache();
+            const input = { billing: { street: 'a' }, shipping: { street: 'b' } };
+
+            await parent.run(input, { cache });
+            await parent.run(input, { cache });
+
+            expect(calls.count).toBe(2);
+        });
+
+        it('caches every arrayOf element separately', async () => {
+            const calls = { count: 0 };
+            const parent = new Container();
+
+            parent.mount('items', arrayOf(buildAddress(calls)));
+
+            const cache = new ResultCache();
+            const input = { items: [{ street: 'a' }, { street: 'b' }, { street: 'c' }] };
+
+            await parent.run(input, { cache });
+            await parent.run(input, { cache });
+
+            expect(calls.count).toBe(3);
         });
     });
 });

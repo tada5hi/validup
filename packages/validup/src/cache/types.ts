@@ -24,17 +24,15 @@ export type ResultCacheSnapshot = {
  * issue-path post-processing the surrounding run loop performs.
  *
  * The cache stores the validator's *return value* (success) or
- * *thrown error* (failure) — NOT the processed `Issue[]`. On replay,
+ * *thrown error* (failure), not the processed `Issue[]`. On replay,
  * the run loop rebuilds issues via `collectExecutionFailure` using
- * the current `keyParts`, so the same cache entry can be reused
- * correctly across runs where the parent `options.path` differs
- * (e.g. the same container mounted in two different parents).
+ * the current `keyParts`.
  */
 export type ResultCacheOutcome = { ok: true, value: unknown } |
     { ok: false, error: unknown };
 
 /**
- * One cache slot for a (mount, key) pair. Stores the
+ * One cache slot for a (mount, path) pair. Stores the
  * snapshot used to gate reuse and the raw outcome to replay.
  */
 export type ResultCacheEntry = {
@@ -44,27 +42,30 @@ export type ResultCacheEntry = {
 
 /**
  * Storage contract for the per-mount result cache. Treated as opaque
- * key/value storage by the run loop — comparison logic (snapshot
- * equality, side-effect bypass) lives in the container, not the cache.
+ * key/value storage by the run loop: the policy (snapshot equality,
+ * side-effect bypass, never storing a structural throw or an aborted
+ * outcome) lives in the runtime, not the cache.
  *
  * Implementations are free to add LRU eviction, TTLs, persistence,
  * etc. on top of the default Map-backed {@link ResultCache}.
  *
- * Keys are (mount, key) pairs:
- * - `mount` is the framework-internal Mount reference (treated as an
+ * Keys are (mount, path) pairs:
+ * - `mount` is the framework-internal mount reference (treated as an
  *   opaque object); use a `WeakMap` keyed on it so cache entries are
  *   GC'd alongside the owning container.
- * - `key` is the static mount key (the mount's path, or the empty
- *   string for a keyless container).
+ * - `path` is the mount's canonical absolute path for this run
+ *   (`items[2].street`, or `''` for the root). One container instance
+ *   mounted at two keys, or run once per `arrayOf` element, therefore
+ *   keeps one entry per location.
  */
 export interface IResultCache {
-    get(mount: object, key: string): ResultCacheEntry | undefined;
-    set(mount: object, key: string, entry: ResultCacheEntry): void;
+    get(mount: object, path: string): ResultCacheEntry | undefined;
+    set(mount: object, path: string, entry: ResultCacheEntry): void;
     /**
-     * Remove a single (mount, key) entry. When `key` is omitted, drop
+     * Remove a single (mount, path) entry. When `path` is omitted, drop
      * every entry for the mount (useful when a mount is being
      * structurally invalidated).
      */
-    delete(mount: object, key?: string): void;
+    delete(mount: object, path?: string): void;
     clear(): void;
 }
