@@ -1048,16 +1048,16 @@ For a container target, `Out` is the container's `T`. `CollectionElement<Out>` i
 import { defineValidatorAdapter } from 'validup';
 
 function defineValidatorAdapter<C, In, R, Out>(options: {
-    input?: In | ((ctx: ValidatorContext<C>) => In);
-    parse: (value: unknown, ctx: ValidatorContext<C>, input: In) => R | Promise<R>;
+    schema?: In | ((ctx: ValidatorContext<C>) => In); // required when In excludes undefined
+    parse: (value: unknown, ctx: ValidatorContext<C>, schema: In) => R | Promise<R>;
     toIssues: (result: R, value: unknown) => Issue[] | undefined;
     output: (result: R, value: unknown) => Out;
-    describe?: (input: In) => JSONSchema;
+    describe?: (schema: In) => JSONSchema;
     sideEffect?: boolean;
 }): Validator<C, Out>;
 ```
 
-Builds a `Validator` over an external validation library; `@validup/zod`, `@validup/standard-schema` and `@validup/validator-js` are built on it. The kit resolves a `(ctx) => schema` input per run, maps a synchronous `parse` result synchronously (so the validator works under `runSync`), raises `RunSyncViolationError` once for an async result under `runSync` without calling `parse` again, throws a `ValidupError` for a non-empty `toIssues` result, and sets `describe` only for a static `input` (a throw describes it as `{}`). See [Writing your own adapter](https://validup.tada5hi.net/integrations/#writing-your-own).
+Builds a `Validator` over an external validation library; `@validup/zod`, `@validup/standard-schema` and `@validup/validator-js` are built on it. The `schema` option is optional only for an adapter without one (`In` is `undefined`, e.g. a bare predicate). The kit resolves a `(ctx) => schema` factory per run, maps a synchronous `parse` result synchronously (so the validator works under `runSync`), raises `RunSyncViolationError` once for an async result under `runSync` without calling `parse` again, throws a `ValidupError` for a non-empty `toIssues` result, and sets `describe` only for a static `schema` (a throw describes it as `{}`). See [Writing your own adapter](https://validup.tada5hi.net/integrations/#writing-your-own).
 
 ### Type Guards
 

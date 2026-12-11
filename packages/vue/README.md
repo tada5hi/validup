@@ -466,7 +466,7 @@ function useValidup<T extends ObjectLiteral, C = unknown>(
 
 interface ComposableOptions<T, C = unknown> {
     group?: MaybeRef<string | undefined>;
-    context?: MaybeRef<C | undefined>; // forwarded as ValidatorContext.env; reactive
+    env?: MaybeRef<C | undefined>;     // forwarded as ValidatorContext.env; reactive
     debounce?: number;
     name?: string;
     stopPropagation?: boolean;  // skip inject(), still provide(); aggregation root

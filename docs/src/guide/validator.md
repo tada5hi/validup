@@ -167,8 +167,8 @@ container.mount('email', isUniqueEmail(db));
 If you'd rather thread context through the run rather than capture it in a closure, use the `Container<T, C>` second generic and read `ctx.env`:
 
 ```typescript
-const isUniqueEmail: ValidatorFn<{ db: Db }> = async ({ value, context }) => {
-    if (await context.db.users.findOne({ email: value })) {
+const isUniqueEmail: ValidatorFn<{ db: Db }> = async ({ value, env }) => {
+    if (await env.db.users.findOne({ email: value })) {
         throw new Error('Email already in use.');
     }
     return value;

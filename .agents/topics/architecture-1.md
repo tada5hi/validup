@@ -61,7 +61,7 @@ export interface IResultCache {
     delete(mount: object, path?: string): void;   // no path: every entry of the mount
     clear(): void;
 }
-// ResultCacheEntry = { snapshot: { value, context, group }, outcome: { ok: true, value } | { ok: false, error } }
+// ResultCacheEntry = { snapshot: { value, env, group }, outcome: { ok: true, value } | { ok: false, error } }
 ```
 
 `path` is `segmentsToPath(plan.pathAbsolute)` (`items[2].street`, `''` at the root), so one container instance mounted at two keys, or run once per `arrayOf` element, keeps one entry per location. `isResultCache` is duck-typed.
