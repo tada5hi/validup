@@ -196,6 +196,8 @@ import {
 } from '@ebec/core';
 import {
     buildErrorMessageForAttribute, buildErrorMessageForAttributes,
+    buildOneOfFailedGroup,
+    errorToIssues,
     stringifyPath,
 } from 'validup';
 ```
@@ -209,7 +211,9 @@ import {
 | `flattenIssueGroups(issues)`| Recurse, return only the groups                                    |
 | `prefixIssuePath(issue, prefix)` | Rebase an issue onto a parent path, recursing into groups     |
 | `formatIssue(issue, templates?)` | Re-render `message` using `data` against your templates       |
-| `buildErrorMessageForAttribute('email')` | `'Property "email" is invalid.'`                          |
+| `buildErrorMessageForAttribute('email')` | `'Property email is invalid'`                             |
+| `errorToIssues(error, { code?, path? })` | Fold any thrown value into `Issue[]`: a `ValidupError`'s issues as-is, anything else as one `IssueItem` |
+| `buildOneOfFailedGroup(issues, { path?, message? })` | Wrap every branch's failures in a `ONE_OF_FAILED` group |
 | `stringifyPath([...])`     | Render a `PropertyKey[]` as `'a.b[0].c'`                            |
 
 `prefixIssuePath` is the one you need when writing a validator that runs its own nested validation and merges the result. The children come back with paths relative to the sub-structure, and every node has to be rebased so the tree keeps its absolute-path invariant, including inside groups, which is why the function recurses:

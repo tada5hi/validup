@@ -500,6 +500,9 @@ interface ComposableOptions<T, C = unknown> {
 | `getSeverity(field)`       | `'success' \| 'warning' \| 'error' \| undefined`; optional-aware (see [Severity](#severity)) |
 | `extractResultsFromChild`  | Splice a child composable's `$model` values into one object |
 | `PARENT_INJECTION_KEY`            | The `provide`/`inject` key used for parent collectors  |
+| `createValidup(options)`          | Vue plugin that sets app-wide `optionalValue` / `optionalAs` defaults (see [Optional Validation](#optional-validation)) |
+| `VALIDUP_INSTALL_KEY`             | The `inject` key holding the plugin's options; `provide(...)` it to override them for a subtree (e.g. in tests) |
+| `ValidupError` / `isValidupError` | Re-exported from `validup` so form code can catch a thrown run without importing the core |
 
 ## Migrating from Vuelidate
 

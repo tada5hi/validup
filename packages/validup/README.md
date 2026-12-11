@@ -960,13 +960,16 @@ See [Builder API](#builder-api-compile-time-typing). Each `.mount(...)` call ret
 
 ### Issue Helpers
 
+The issue model itself (`defineIssueItem`, `defineIssueGroup`, `prefixIssuePath`, `flattenIssueItems` / `flattenIssueGroups`, `formatIssue`, `IssueCode`) is exported by [`@ebec/core`](https://github.com/tada5hi/ebec), not by `validup`; see [Issues & Errors](#issues--errors). `validup` exports the helpers that carry its own semantics:
+
 | Export                | Purpose                                              |
 |-----------------------|------------------------------------------------------|
-| `defineIssueItem`     | Construct an `IssueItem` (sets `type`, default code) |
-| `defineIssueGroup`    | Construct an `IssueGroup` (sets `type`)              |
-| `prefixIssuePath`     | Rebase an issue onto a parent path, recursing into groups. Call it when merging issues from a sub-structure into a larger tree; it is what keeps every node's `path` absolute |
 | `createValidupError`  | Build a `ValidupError` carrying one `IssueItem` (sugar for the most common single-issue failure shape). Caller throws. |
-| `IssueCode`           | Vocabulary of well-known issue codes (`VALUE_INVALID`, `REQUIRED`, `MIN_LENGTH`, …; full table above) |
+| `errorToIssues(error, { code?, path? })` | Fold any thrown value into `Issue[]`: a `ValidupError`'s issues are returned as-is, an `Error` or any other value becomes one `IssueItem` with `code` (default `VALUE_INVALID`) and `path` |
+| `buildOneOfFailedGroup(issues, { path?, message? })` | Wrap every branch's failures in the `IssueGroup` (code `ONE_OF_FAILED`) that `composeOneOf` and `oneOf` containers produce |
+| `buildErrorMessageForAttribute(key)` / `buildErrorMessageForAttributes(keys)` | Default messages (`Property email is invalid`, `Properties a, b are invalid.`) |
+| `stringifyPath(path)` | Render a `PropertyKey[]` as `'a.b[0].c'`             |
+| `VALIDUP_ERROR_INSTANCE` | The `Symbol.for('validup/ValidupError')` marker `isValidupError` matches across package copies |
 | `GroupKey`            | `WILDCARD = '*'`                                     |
 | `OptionalValue`       | `UNDEFINED` (default) / `NULL` / `EMPTY_STRING` / `ZERO` / `FALSE` / `NAN` / `FALSY` (each atom matches exactly one value; `FALSY` is the composite; arrays compose multiple atoms) |
 
@@ -1067,9 +1070,15 @@ Builds a `Validator` over an external validation library; `@validup/zod`, `@vali
 | `isError(e)`          | `e is Error & {[key: string]: any}`                  |
 | `isContainer(x)`      | `x is IContainer` (duck-typed)                       |
 | `isValidator(x)`      | `x is Validator` (`run` function, no `safeRun`)      |
-| `isIssue(x)`          | `x is Issue`                                         |
-| `isIssueItem(x)`      | `x is IssueItem`                                     |
-| `isIssueGroup(x)`     | `x is IssueGroup`                                    |
+| `isPathsStrictViolation(e)` | `e is PathsStrictViolationError` (duck-typed)  |
+| `isResultCache(x)`    | `x is IResultCache` (duck-typed: `get` / `set` / `delete` / `clear`) |
+| `isOptionalValue(value, optionalValue?)` | `boolean`: whether `value` counts as missing under an `OptionalValue` input (default `'undefined'`) |
+| `isObject(x)`         | `x is Record<string, any>`                           |
+| `hasOwnProperty(obj, key)` | `obj is X & Record<key, unknown>`               |
+
+The issue guards (`isIssue`, `isIssueItem`, `isIssueGroup`) are exported by `@ebec/core`.
+
+`resolveDefaults` and `resolvePathFilter` are also exported: they are the per-mount steps a container uses to forward `defaults` and `pathsToInclude` / `pathsToExclude` into a nested container, exposed for custom container implementations.
 
 ## Integrations
 
