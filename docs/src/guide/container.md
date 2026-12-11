@@ -25,7 +25,7 @@ const c = new Container<{ name: string; email: string }>(/* options? */);
 | `optionalValue`   | `OptionalValue \| OptionalValue[]` | Container-wide default for `MountOptions.optionalValue`. See [Optional Values](/guide/optional). |
 | `optionalAs`      | `unknown`                     | Container-wide default for `MountOptions.optionalAs`. Activation is presence-not-value.  |
 
-The second generic, `C`, is the type of `ctx.context`, the caller-supplied context that flows unchanged into every nested container's mounts.
+The second generic, `C`, is the type of `ctx.env`, the caller-supplied context that flows unchanged into every nested container's mounts.
 
 ## `mount(...)`
 
@@ -98,7 +98,7 @@ type ContainerRunOptions<T, C> = {
     pathsToExclude?: string[];
     pathsStrict?: boolean;         // throw PathsStrictViolationError if a filter path matches no mount
     defaults?: Partial<T>;         // filled in for missing/undefined keys before return
-    context?: C;                   // becomes ctx.context for every validator
+    env?: C;                   // becomes ctx.env for every validator
     signal?: AbortSignal;          // cancellation
     parallel?: boolean;            // start every mount at once (see Run Modes)
     cache?: IResultCache;          // per-mount result cache (see Caching)
@@ -140,7 +140,7 @@ user.mount('address', address);
 
 When the parent runs, it calls `address.run(data.address, { flat: true, path: ['address'], ... })` and merges the flat output back into the parent. Issue paths from the nested run are prefixed with the parent's mount key. The child is always invoked through its public `run` / `runSync`, so a subclass that overrides them is honored.
 
-A child inherits `group`, `context`, `signal`, `cache`, `parallel`, `optionalValue` and `optionalAs` from the run, plus the `pathsToInclude` / `pathsToExclude` / `defaults` entries below its key and (for a keyed child) `pathsStrict`. A container reached through `compose`, `arrayOf` or `recordOf` inherits the same run-level settings, but not the per-key filters, `defaults` or `pathsStrict`.
+A child inherits `group`, `env`, `signal`, `cache`, `parallel`, `optionalValue` and `optionalAs` from the run, plus the `pathsToInclude` / `pathsToExclude` / `defaults` entries below its key and (for a keyed child) `pathsStrict`. A container reached through `compose`, `arrayOf` or `recordOf` inherits the same run-level settings, but not the per-key filters, `defaults` or `pathsStrict`.
 
 ## Subclassing
 

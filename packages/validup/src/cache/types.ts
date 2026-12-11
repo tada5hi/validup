@@ -15,7 +15,7 @@
  */
 export type ResultCacheSnapshot = {
     value: unknown,
-    context: unknown,
+    env: unknown,
     group: string | undefined,
 };
 

@@ -38,7 +38,7 @@ function contextFor(value: unknown, data: Record<string, unknown> = {}): Validat
         path: ['field'],
         value,
         data: { ...data, field: value },
-        context: undefined,
+        env: undefined,
     };
 }
 

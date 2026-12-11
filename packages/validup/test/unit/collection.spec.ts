@@ -151,14 +151,14 @@ describe('arrayOf / recordOf', () => {
             path: ['items'],
             value: ['a', 'b'],
             data: {},
-            context: undefined,
+            env: undefined,
         });
         await recordOf(spy).run({
             key: '',
             path: [],
             value: { x: 1 },
             data: {},
-            context: undefined,
+            env: undefined,
         });
 
         expect(seen).toEqual([
@@ -475,7 +475,7 @@ describe('arrayOf / recordOf', () => {
             path: ['items'],
             value: sparse,
             data: {},
-            context: undefined,
+            env: undefined,
         });
 
         expect(output).toEqual(['a', 'hole', 'c']);

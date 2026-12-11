@@ -67,6 +67,22 @@ const unique: Validator = defineValidator({ sideEffect: true, run: checkUnique }
 
 `defineValidator`, `compose`, `arrayOf`, `recordOf` and every adapter's `createValidator` return a `Validator`.
 
+### `context` is now `env`
+
+The caller-supplied value is called `env` everywhere: the run option, the validator context field, the `@validup/vue` option and `ResultCacheSnapshot`. The generic `C` keeps its meaning.
+
+```typescript
+// 2.x
+await container.run(input, { context: { db, userId } });
+const unique: ValidatorFn<AppEnv> = (ctx) => ctx.context.db.isFree(ctx.value);
+useValidup(container, state, { context: { db, userId } });
+
+// 3.0
+await container.run(input, { env: { db, userId } });
+const unique: ValidatorFn<AppEnv> = (ctx) => ctx.env.db.isFree(ctx.value);
+useValidup(container, state, { env: { db, userId } });
+```
+
 ### Mount internals are private: use `MountTarget` and `MountOptions`
 
 `Mount`, `ValidatorMount`, `ContainerMount` and `BaseMount` are no longer exported, and `Container.items` is `private` (it was `protected`). A subclass that read `this.items` has no replacement on purpose: describe the container with [`describe()`](/guide/describe) or keep your own list next to the `mount()` calls.
@@ -107,7 +123,7 @@ interface TypedContainer<T extends Record<string, any>, C = unknown> extends ICo
 
 ### Element containers inherit `optionalValue`, `optionalAs` and `parallel`
 
-A container reached through `compose`, `composeOneOf`, `arrayOf` or `recordOf` now inherits the run-level `optionalValue`, `optionalAs` and `parallel`, as a directly mounted child always did. Before, it only received `path`, `group`, `context`, `signal` and `cache`. Filters, `defaults`, `pathsStrict` and `flat` are still not inherited: the parent narrows those per mount key, which an element does not have.
+A container reached through `compose`, `composeOneOf`, `arrayOf` or `recordOf` now inherits the run-level `optionalValue`, `optionalAs` and `parallel`, as a directly mounted child always did. Before, it only received `path`, `group`, `env`, `signal` and `cache`. Filters, `defaults`, `pathsStrict` and `flat` are still not inherited: the parent narrows those per mount key, which an element does not have.
 
 ```typescript
 const item = new Container<{ name: string; note?: string }>();
@@ -145,7 +161,7 @@ const checkAddress: ValidatorFn = (ctx) => address.run(ctx.value as Address, {
 const checkAddress: ValidatorFn = (ctx) => address.run(ctx.value as Address, {
     group: ctx.group,
     path: ctx.path,
-    context: ctx.context,
+    env: ctx.env,
     signal: ctx.signal,
     cache: ctx.cache,
     optionalValue: ctx.optionalValue,

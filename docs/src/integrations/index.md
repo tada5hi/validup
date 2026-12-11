@@ -72,7 +72,7 @@ export function createValidator<C = unknown>(
     options: { sideEffect?: boolean } = {},
 ): Validator<C> {
     return defineValidatorAdapter({
-        input,
+        schema: input,
         sideEffect: options.sideEffect,
         // Return the result synchronously when the library can, a promise otherwise.
         parse: (value, ctx, schema) => {
@@ -104,18 +104,18 @@ export function createValidator<C = unknown>(
 
 | Option       | Purpose                                                                                                   |
 |--------------|-----------------------------------------------------------------------------------------------------------|
-| `input`      | The schema, or a factory `(ctx) => schema` evaluated on every run. Optional (a bare predicate needs none). |
-| `parse`      | `(value, ctx, input) => result`, synchronously or as a promise.                                           |
+| `schema`     | The schema, or a factory `(ctx) => schema` evaluated on every run. Optional (a bare predicate needs none). |
+| `parse`      | `(value, ctx, schema) => result`, synchronously or as a promise.                                           |
 | `toIssues`   | `(result, value) => Issue[] \| undefined`: the issues of a failed result, `undefined` or `[]` on success. |
 | `output`     | `(result, value) => output`: the validator's output for a successful result.                              |
-| `describe`   | `(input) => JSONSchema`, used by [`container.describe()`](/guide/describe). Only for a static `input`; a throw describes the validator as `{}`. |
+| `describe`   | `(schema) => JSONSchema`, used by [`container.describe()`](/guide/describe). Only for a static `schema`; a throw describes the validator as `{}`. |
 | `sideEffect` | Forwarded to the returned `Validator`, see [Caching](/guide/caching).                                     |
 
 What the kit guarantees:
 
 - **Run modes.** A synchronous `parse` result is mapped synchronously, so the validator works under `runSync()`. An async result under `runSync()` raises `RunSyncViolationError` once (structural, not an issue), its rejection is owned (never reported as unhandled), and `parse` is not called a second time. Pick the library's sync entry point from `ctx.sync` when it has one.
 - **Failures.** A non-empty `toIssues` result is thrown as a `ValidupError`; the container prefixes the mount path. Build the issues with `defineIssueItem` / `defineIssueGroup` from `@ebec/core`, never as object literals.
-- **Describe.** `describe` is set only when `input` is not a function, since a per-run schema has no static shape.
+- **Describe.** `describe` is set only when `schema` is not a function, since a per-run schema has no static shape.
 
 Contract points for the public factory:
 

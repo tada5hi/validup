@@ -13,7 +13,7 @@ export type StandardSchemaCreateValidatorOptions = {
      * calls, sibling-field reads, observable state) so the framework
      * never caches its outcome. Default `false` — most Standard
      * Schema validators (regex / length / enum / type checks) are
-     * deterministic and safe to cache by `(ctx.value, ctx.context,
+     * deterministic and safe to cache by `(ctx.value, ctx.env,
      * ctx.group)`. Set to `true` for schemas that resolve against
      * external state.
      */

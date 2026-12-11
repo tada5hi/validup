@@ -235,11 +235,11 @@ For the atomic vocabulary (`'undefined'`, `'null'`, `'empty_string'`, `'zero'`, 
 
 ## Result Caching (automatic)
 
-`useValidup` owns one [`ResultCache`](https://validup.tada5hi.net/guide/caching) per composable scope and passes it on every `safeRun` call. Cross-keystroke runs reuse the cached outcome of any mount whose `(value, context, group)` snapshot didn't change; `$validate()` at submit time skips validators that the per-keystroke runs already proved fresh, so async checks (uniqueness, captcha) don't refire when their inputs haven't changed.
+`useValidup` owns one [`ResultCache`](https://validup.tada5hi.net/guide/caching) per composable scope and passes it on every `safeRun` call. Cross-keystroke runs reuse the cached outcome of any mount whose `(value, env, group)` snapshot didn't change; `$validate()` at submit time skips validators that the per-keystroke runs already proved fresh, so async checks (uniqueness, captcha) don't refire when their inputs haven't changed.
 
 The cache is cleared automatically on `$reset()` and when the container reference swaps; in both cases any pending or in-flight `safeRun` is invalidated first so it can't repopulate the cache or `internalIssues` after the clear.
 
-Mark a validator `sideEffect: true` (via `defineValidator` or an adapter's `{ sideEffect: true }` option) whenever its result is NOT a pure function of `(ctx.value, ctx.context, ctx.group)`: the cache snapshot only captures those three inputs, so anything else the validator reads goes stale silently. That includes:
+Mark a validator `sideEffect: true` (via `defineValidator` or an adapter's `{ sideEffect: true }` option) whenever its result is NOT a pure function of `(ctx.value, ctx.env, ctx.group)`: the cache snapshot only captures those three inputs, so anything else the validator reads goes stale silently. That includes:
 
 - **Cross-field validators** that read `ctx.data.otherField` (`@validup/validator-js`'s `equals(key)` without `expectedValue` does this automatically).
 - **Network-dependent validators**: uniqueness checks against an API, captcha verifications, server-side rules where the answer can change between calls.
@@ -466,7 +466,7 @@ function useValidup<T extends ObjectLiteral, C = unknown>(
 
 interface ComposableOptions<T, C = unknown> {
     group?: MaybeRef<string | undefined>;
-    context?: MaybeRef<C | undefined>; // forwarded as ValidatorContext.context; reactive
+    context?: MaybeRef<C | undefined>; // forwarded as ValidatorContext.env; reactive
     debounce?: number;
     name?: string;
     stopPropagation?: boolean;  // skip inject(), still provide(); aggregation root
@@ -550,7 +550,7 @@ What's covered by semver:
 
 - **Public exports**: `useValidup`, `getSeverity`, `extractResultsFromChild`, `PARENT_INJECTION_KEY`, and the `Composable` / `FieldState` / `ComposableOptions` / `Severity` types.
 - **`Composable<T>` shape**: every documented member in the [API Reference](#api-reference) table, including the `$crossCuttingErrors` / `$groupErrors` accessors and the `setExternalIssues` / `$validate` / `$getResultsForChild` methods.
-- **Options contract**: `group`, `context`, `debounce`, `name`, `stopPropagation`, `detached`, `lazy`, `autoDirty`, `scope`. New options will be additive within a major.
+- **Options contract**: `group`, `env`, `debounce`, `name`, `stopPropagation`, `detached`, `lazy`, `autoDirty`, `scope`. New options will be additive within a major.
 - **Parent / child collector protocol**: `PARENT_INJECTION_KEY` and per-scope `Symbol.for('validup:parent:<scope>')` are the wire format. Third-party composables can `provide` / `inject` the same key to participate.
 - **Dirty / external-issue semantics**: `$model` writes flip dirty + auto-clear external issues at the same path; `$reset` clears dirty + external but leaves internal issues (which reflect current state); `setExternalIssues` tags entries with `meta.external = true`.
 

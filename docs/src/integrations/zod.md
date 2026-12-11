@@ -39,7 +39,7 @@ container.mount('opt',   { optional: true },  createValidator(z.number()));
 
 ## Result caching (`sideEffect`)
 
-The descriptor returned by `createValidator` participates in validup's [result cache](/guide/caching) by default. Most zod schemas (`z.string().email()`, length / regex / enum checks) are deterministic, so the framework can replay a cached `(ctx.value, ctx.context, ctx.group)` snapshot without re-running the schema:
+The descriptor returned by `createValidator` participates in validup's [result cache](/guide/caching) by default. Most zod schemas (`z.string().email()`, length / regex / enum checks) are deterministic, so the framework can replay a cached `(ctx.value, ctx.env, ctx.group)` snapshot without re-running the schema:
 
 ```typescript
 import { ResultCache } from 'validup';
@@ -76,7 +76,7 @@ container.mount('password', { group: 'update' }, password);
 type ZodCreateFn<C = unknown> = (ctx: ValidatorContext<C>) => ZodType;
 ```
 
-`createValidator<C>(...)` is generic over the validup context, so factories can read typed `ctx.context` when the parent declares one (`Container<T, C>`).
+`createValidator<C>(...)` is generic over the validup context, so factories can read typed `ctx.env` when the parent declares one (`Container<T, C>`).
 
 ## Describe
 

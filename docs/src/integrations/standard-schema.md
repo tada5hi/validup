@@ -28,7 +28,7 @@ The adapter returns whatever `~standard.validate` returns: a synchronous result 
 
 ## Result caching (`sideEffect`)
 
-`createValidator` returns a cache-eligible descriptor by default: the [validup result cache](/guide/caching) will replay results when `(ctx.value, ctx.context, ctx.group)` is unchanged. Pass `{ sideEffect: true }` to bypass the cache for schemas that read external state:
+`createValidator` returns a cache-eligible descriptor by default: the [validup result cache](/guide/caching) will replay results when `(ctx.value, ctx.env, ctx.group)` is unchanged. Pass `{ sideEffect: true }` to bypass the cache for schemas that read external state:
 
 ```typescript
 container.mount('email', createValidator(asyncSchema, { sideEffect: true }));

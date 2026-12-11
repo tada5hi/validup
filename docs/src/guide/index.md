@@ -28,7 +28,7 @@ type ValidatorContext<C = unknown> = {
     value: unknown;         // the value to validate
     data: Record<string, any>; // input of the current container
     group?: string;
-    context: C;             // caller-supplied context; flows into nested containers unchanged
+    env: C;             // caller-supplied context; flows into nested containers unchanged
     signal?: AbortSignal;   // run-level cancellation signal
     sync?: boolean;         // true under runSync / safeRunSync, false otherwise
     optionalValue?: OptionalValue | OptionalValue[]; // run-level optionalValue, when set

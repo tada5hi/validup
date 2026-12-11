@@ -56,7 +56,7 @@ userValidator.mount('age',   createValidator(type('number > 0')));
 
 ## Per-Context Schemas
 
-Pass a function instead of a schema to build the schema lazily from the validator context (e.g. depending on the active group, sibling values, or `ctx.context`):
+Pass a function instead of a schema to build the schema lazily from the validator context (e.g. depending on the active group, sibling values, or `ctx.env`):
 
 ```typescript
 container.mount(
@@ -73,7 +73,7 @@ The factory receives the full `ValidatorContext`:
 type StandardSchemaCreateFn<C = unknown> = (ctx: ValidatorContext<C>) => StandardSchemaV1;
 ```
 
-`createValidator<C>(...)` is generic over the validup context type, so factories can read typed `ctx.context` when the parent container declares one (`Container<T, C>`).
+`createValidator<C>(...)` is generic over the validup context type, so factories can read typed `ctx.env` when the parent container declares one (`Container<T, C>`).
 
 ## Run Modes
 

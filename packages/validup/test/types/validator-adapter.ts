@@ -14,17 +14,17 @@ type Schema = { parse(value: unknown): string };
 
 const schema: Schema = { parse: (value) => String(value) };
 
-// A schema-typed adapter must be given its input.
+// A schema-typed adapter must be given its schema.
 defineValidatorAdapter<unknown, Schema, string, string>({
-    input: schema,
-    parse: (value, _ctx, input) => input.parse(value),
+    schema,
+    parse: (value, _ctx, schema) => schema.parse(value),
     toIssues: () => undefined,
     output: (result) => result,
 });
 
-// @ts-expect-error `input` is required when `In` excludes `undefined`.
+// @ts-expect-error `schema` is required when `In` excludes `undefined`.
 defineValidatorAdapter<unknown, Schema, string, string>({
-    parse: (value, _ctx, input) => input.parse(value),
+    parse: (value, _ctx, schema) => schema.parse(value),
     toIssues: () => undefined,
     output: (result) => result,
 });

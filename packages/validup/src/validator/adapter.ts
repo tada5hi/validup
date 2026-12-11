@@ -13,14 +13,14 @@ import type { Validator, ValidatorAdapterOptions, ValidatorContext } from './typ
 /**
  * Build a {@link Validator} over an external validation library. The
  * adapter supplies how to parse a value and how to read the result; the
- * kit owns everything else: resolving a per-run `input` factory, keeping
+ * kit owns everything else: resolving a per-run `schema` factory, keeping
  * a synchronous parse synchronous (so the validator works under
  * `runSync`), owning an async parse that `runSync` abandons, turning
  * issues into a thrown `ValidupError`, and guarding `describe`.
  *
  * @example
  * const validator = defineValidatorAdapter({
- *     input: schema,
+ *     schema,
  *     parse: (value, ctx, schema) => schema.safeParse(value),
  *     toIssues: (result) => (result.success ? undefined : toValidupIssues(result.error)),
  *     output: (result) => result.data,
@@ -30,7 +30,7 @@ import type { Validator, ValidatorAdapterOptions, ValidatorContext } from './typ
 export function defineValidatorAdapter<C = unknown, In = undefined, R = unknown, Out = unknown>(
     options: ValidatorAdapterOptions<C, In, R, Out>,
 ): Validator<C, Out> {
-    const { input, describe } = options;
+    const { schema, describe } = options;
 
     const map = (result: R, value: unknown): Out => {
         const issues = options.toIssues(result, value);
@@ -46,10 +46,10 @@ export function defineValidatorAdapter<C = unknown, In = undefined, R = unknown,
     // a literal `defineValidator({ describe, sideEffect, run })` has.
     const validator = {} as Validator<C, Out>;
 
-    if (describe && typeof input !== 'function') {
+    if (describe && typeof schema !== 'function') {
         validator.describe = (): JSONSchema => {
             try {
-                return describe(input as In);
+                return describe(schema as In);
             } catch {
                 return {};
             }
@@ -61,9 +61,9 @@ export function defineValidatorAdapter<C = unknown, In = undefined, R = unknown,
     }
 
     validator.run = (ctx: ValidatorContext<C>) => {
-        const resolved = typeof input === 'function' ?
-            (input as (ctx: ValidatorContext<C>) => In)(ctx) :
-            input as In;
+        const resolved = typeof schema === 'function' ?
+            (schema as (ctx: ValidatorContext<C>) => In)(ctx) :
+            schema as In;
 
         const result = options.parse(ctx.value, ctx, resolved);
 

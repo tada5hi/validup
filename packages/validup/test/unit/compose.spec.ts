@@ -73,7 +73,7 @@ async function run(validator: Validator, value: unknown): Promise<unknown> {
         path: [],
         value,
         data: {},
-        context: undefined,
+        env: undefined,
     });
 }
 
@@ -418,7 +418,7 @@ describe('compose with { oneOf: true } — any-of', () => {
                 path: [],
                 value: 'x',
                 data: {},
-                context: undefined,
+                env: undefined,
                 signal: controller.signal,
             }),
         ).rejects.toThrow('cancelled mid-branch');
@@ -641,7 +641,7 @@ describe('compose — structural throws are not folded into issues', () => {
         path: [],
         value: { foo: 'x' },
         data: {},
-        context: undefined,
+        env: undefined,
     }) as any;
 
     it('should propagate a strict-paths violation out of compose({ bail: false })', async () => {
@@ -758,14 +758,14 @@ describe('compose as a sync-aware, self-describing descriptor', () => {
             path: [],
             value: ' a ',
             data: {},
-            context: undefined,
+            env: undefined,
         })).toBe('a');
         expect(descriptor.run({
             key: '',
             path: [],
             value: ' a ',
             data: {},
-            context: undefined,
+            env: undefined,
             sync: true,
         })).toBe('a');
     });

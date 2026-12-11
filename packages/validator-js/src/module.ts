@@ -52,7 +52,7 @@ export { toValidatorString };
  * The returned descriptor participates in the validup result cache by
  * default — validator.js's `ValidatorJsFn` signature is synchronous
  * and only inspects the stringified value, so the outcome is a pure
- * function of `(ctx.value, ctx.context, ctx.group)`. If the wrapped
+ * function of `(ctx.value, ctx.env, ctx.group)`. If the wrapped
  * predicate captures external state and the caller knowingly opts
  * into that, pass `sideEffect: true` to bypass the cache.
  */

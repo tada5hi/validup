@@ -41,7 +41,7 @@ export type ValidatorContext<C = unknown> = {
      * Useful for request-scoped data (current user, locale, DB connection,
      * request id) that validators need but isn't part of the validated value.
      */
-    context: C,
+    env: C,
 
     /**
      * Cancellation signal forwarded from `ContainerRunOptions.signal`.
@@ -133,13 +133,13 @@ export type ValidatorFn<C = unknown, Out = unknown> = (ctx: ValidatorContext<C>)
 export type Validator<C = unknown, Out = unknown> = {
     /**
      * `true` declares that the validator's output is NOT a pure function of
-     * `(ctx.value, ctx.context, ctx.group)` — it may read sibling fields
+     * `(ctx.value, ctx.env, ctx.group)` — it may read sibling fields
      * from `ctx.data`, hit the network, observe global state, etc. The
      * framework will never cache its result; the validator runs on every
      * invocation, including per-keystroke runs.
      *
      * `false` (or omitted — the default) declares that the validator's
-     * output is fully determined by `(value, context, group)`. When the
+     * output is fully determined by `(value, env, group)`. When the
      * caller supplies a `ContainerRunOptions.cache`, the framework will
      * reuse the prior result whenever those three inputs match by identity
      * (Object.is for primitives, reference equality for objects).
@@ -176,19 +176,21 @@ export type Validator<C = unknown, Out = unknown> = {
  * @typeParam R   - The raw result `parse` produces.
  * @typeParam Out - The validator's output type.
  */
-export type ValidatorAdapterOptions<C = unknown, In = undefined, R = unknown, Out = unknown> =
-    ValidatorAdapterBaseOptions<C, In, R, Out> & ([undefined] extends [In] ? {
-        /**
-         * Omitted when the adapter needs no input (e.g. a bare predicate).
-         */
-        input?: In | ((ctx: ValidatorContext<C>) => In),
-    } : {
-        /**
-         * The schema, or a factory `(ctx) => schema` evaluated on every run.
-         * Required: `parse` receives it.
-         */
-        input: In | ((ctx: ValidatorContext<C>) => In),
-    });
+type ValidatorAdapterSchemaOption<C, In> = [undefined] extends [In] ? {
+    /**
+     * Omitted when the adapter needs no schema (e.g. a bare predicate).
+     */
+    schema?: In | ((ctx: ValidatorContext<C>) => In),
+} : {
+    /**
+     * The schema, or a factory `(ctx) => schema` evaluated on every run.
+     * Required: `parse` receives it.
+     */
+    schema: In | ((ctx: ValidatorContext<C>) => In),
+};
+
+export type ValidatorAdapterOptions<C = unknown, In = undefined, R = unknown, Out = unknown> = ValidatorAdapterBaseOptions<C, In, R, Out> &
+    ValidatorAdapterSchemaOption<C, In>;
 
 type ValidatorAdapterBaseOptions<C, In, R, Out> = {
     /**
@@ -196,7 +198,7 @@ type ValidatorAdapterBaseOptions<C, In, R, Out> = {
      * a promise. A synchronous result keeps the validator usable under
      * `runSync`; a promise there raises `RunSyncViolationError`.
      */
-    parse: (value: unknown, ctx: ValidatorContext<C>, input: In) => R | Promise<R>,
+    parse: (value: unknown, ctx: ValidatorContext<C>, schema: In) => R | Promise<R>,
 
     /**
      * The issues for a failed result, or `undefined` / `[]` on success.
@@ -213,7 +215,7 @@ type ValidatorAdapterBaseOptions<C, In, R, Out> = {
      * since a per-run schema cannot be described statically. A throw
      * describes the validator as `{}`.
      */
-    describe?: (input: In) => JSONSchema,
+    describe?: (schema: In) => JSONSchema,
 
     /**
      * Forwarded to {@link Validator.sideEffect}. The key is omitted from

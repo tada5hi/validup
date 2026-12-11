@@ -130,15 +130,15 @@ type AppContext = { userId: string };
 
 const schema = defineSchema<AppContext>()
     .mount('slug', async (ctx) => {
-        // ctx.context is typed as AppContext
-        await assertSlugAvailable(ctx.value, ctx.context.userId);
+        // ctx.env is typed as AppContext
+        await assertSlugAvailable(ctx.value, ctx.env.userId);
         return ctx.value;
     })
     .mount('inner', defineSchema<AppContext>()
-        .mount('whoami', (ctx) => ctx.context.userId))
+        .mount('whoami', (ctx) => ctx.env.userId))
     .build();
 
-await schema.run(input, { context: { userId: 'u-42' } });
+await schema.run(input, { env: { userId: 'u-42' } });
 ```
 
 ## Nesting

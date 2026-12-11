@@ -117,7 +117,7 @@ type ValidatorContext<C = unknown> = {
     value: unknown;         // the value to validate
     data: Record<string, any>; // input of the current container
     group?: string;         // active execution group, if any
-    context: C;             // caller-supplied context (see [Context](#context))
+    env: C;             // caller-supplied context (see [Context](#context))
     signal?: AbortSignal;   // cancellation signal (see [Cancellation](#cancellation))
     sync?: boolean;         // true under runSync / safeRunSync, false under run / safeRun / parallel
     cache?: IResultCache;   // the run's result cache, if any
@@ -140,7 +140,7 @@ A validator's **return value** becomes the output for that path, so validators d
 ```typescript
 import { defineValidator } from 'validup';
 
-// Cache-eligible (default): same (value, context, group) → reuse result.
+// Cache-eligible (default): same (value, env, group) → reuse result.
 const isPositive = defineValidator({
     run: (ctx) => {
         if (typeof ctx.value !== 'number' || ctx.value <= 0) {
@@ -262,13 +262,13 @@ type AppContext = { userId: string };
 
 const schema = defineSchema<AppContext>()
     .mount('slug', async (ctx) => {
-        // ctx.context is typed as AppContext
-        await assertSlugAvailable(ctx.value, ctx.context.userId);
+        // ctx.env is typed as AppContext
+        await assertSlugAvailable(ctx.value, ctx.env.userId);
         return ctx.value;
     })
     .build();
 
-await schema.run(input, { context: { userId: 'u-42' } });
+await schema.run(input, { env: { userId: 'u-42' } });
 ```
 
 When to reach for which API:
@@ -337,7 +337,7 @@ const valid = await user.run({
 });
 ```
 
-The child runs through its public `run` / `runSync` (so a subclass override applies) and inherits the run's `group`, `context`, `signal`, `cache`, `parallel`, `optionalValue` and `optionalAs`, plus the path filters and `defaults` below its key. Containers inside `compose`, `arrayOf` and `recordOf` inherit the same run-level settings.
+The child runs through its public `run` / `runSync` (so a subclass override applies) and inherits the run's `group`, `env`, `signal`, `cache`, `parallel`, `optionalValue` and `optionalAs`, plus the path filters and `defaults` below its key. Containers inside `compose`, `arrayOf` and `recordOf` inherit the same run-level settings.
 
 A validator that runs a container itself should forward them from its context:
 
@@ -345,7 +345,7 @@ A validator that runs a container itself should forward them from its context:
 const checkAddress: ValidatorFn = (ctx) => address.run(ctx.value as Address, {
     group: ctx.group,
     path: ctx.path,
-    context: ctx.context,
+    env: ctx.env,
     signal: ctx.signal,
     cache: ctx.cache,
     optionalValue: ctx.optionalValue,
@@ -597,7 +597,7 @@ await parent.run({}, {
 
 ## Context
 
-Pass request-scoped data (current user, locale, DB connection, request id) to your validators without going through closures or globals. The `context` flows through every nested container unchanged.
+Pass request-scoped data (current user, locale, DB connection, request id) to your validators without going through closures or globals. Pass it as the `env` run option: it reaches every validator as `ctx.env` and flows through every nested container unchanged.
 
 ```typescript
 type AppContext = { userId: string };
@@ -605,15 +605,15 @@ type AppContext = { userId: string };
 const container = new Container<{ slug: string }, AppContext>();
 
 container.mount('slug', async (ctx) => {
-    // ctx.context is typed as AppContext
-    const exists = await db.slugExists(ctx.value, ctx.context.userId);
+    // ctx.env is typed as AppContext
+    const exists = await db.slugExists(ctx.value, ctx.env.userId);
     if (exists) {
         throw new Error('Slug already taken');
     }
     return ctx.value;
 });
 
-await container.run({ slug: 'my-post' }, { context: { userId: 'u-42' } });
+await container.run({ slug: 'my-post' }, { env: { userId: 'u-42' } });
 ```
 
 The `C` parameter on `Container<T, C>`, `ValidatorFn<C>`, and `ValidatorContext<C>` defaults to `unknown`, so existing code without a context type compiles unchanged.
@@ -637,7 +637,7 @@ try {
 
 ## Result Caching
 
-`Container.run` (and every other run variant) accepts an optional `cache: ResultCache`. When supplied, validator mounts whose `(ctx.value, ctx.context, ctx.group)` snapshot matches a prior invocation are skipped: their cached outcome is replayed instead of re-running the validator. Particularly valuable for forms with slow async validators (network round-trips, regex-heavy schemas): submit-time validation doesn't pay the cost of re-running mounts whose inputs the per-keystroke runs already proved fresh.
+`Container.run` (and every other run variant) accepts an optional `cache: ResultCache`. When supplied, validator mounts whose `(ctx.value, ctx.env, ctx.group)` snapshot matches a prior invocation are skipped: their cached outcome is replayed instead of re-running the validator. Particularly valuable for forms with slow async validators (network round-trips, regex-heavy schemas): submit-time validation doesn't pay the cost of re-running mounts whose inputs the per-keystroke runs already proved fresh.
 
 ```typescript
 import { Container, ResultCache, defineValidator } from 'validup';
@@ -937,7 +937,7 @@ class Container<
 | `pathsToExclude`          | `ContainerOptions`, `ContainerRunOptions` | Mount paths in this list are skipped           |
 | `pathsStrict`             | `ContainerOptions`, `ContainerRunOptions` | Throw `PathsStrictViolationError` when an include/exclude path matches no mount |
 | `defaults`                | `ContainerRunOptions`  | Fallback values for missing/`undefined` keys                      |
-| `context`                 | `ContainerRunOptions`  | Caller-supplied value surfaced on `ValidatorContext.context`      |
+| `env`                     | `ContainerRunOptions`  | Caller-supplied value surfaced on `ValidatorContext.env`      |
 | `signal`                  | `ContainerRunOptions`  | `AbortSignal`, checked between mounts and forwarded to `ctx.signal` |
 | `parallel`                | `ContainerRunOptions`  | Run mounts concurrently (forwarded into nested containers)        |
 | `cache`                   | `ContainerRunOptions`  | `IResultCache` for per-mount result memoization (see [Result Caching](#result-caching)) |

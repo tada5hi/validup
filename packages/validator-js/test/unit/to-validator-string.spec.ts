@@ -103,7 +103,7 @@ describe('toValidatorString: the consequence for equals()', () => {
             path: ['passwordConfirm'],
             value,
             data,
-            context: undefined,
+            env: undefined,
         };
 
         try {

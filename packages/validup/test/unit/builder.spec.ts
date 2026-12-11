@@ -243,9 +243,9 @@ describe('src/builder', () => {
         type AppCtx = { user: string };
 
         const validator: ValidatorFn<AppCtx, string> = (ctx) => {
-            assertType<AppCtx>(ctx.context);
+            assertType<AppCtx>(ctx.env);
 
-            return ctx.context.user;
+            return ctx.env.user;
         };
 
         const schema = defineSchema<AppCtx>()
@@ -254,7 +254,7 @@ describe('src/builder', () => {
                 .mount('whoami', validator))
             .build();
 
-        const out = await schema.run({}, { context: { user: 'peter' } });
+        const out = await schema.run({}, { env: { user: 'peter' } });
 
         expect(out).toEqual({
             whoami: 'peter',

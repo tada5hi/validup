@@ -34,7 +34,7 @@ function supportsJsonSchema(
  *
  * Pass a function instead of a schema to build per-context schemas
  * (e.g. depending on the active group, sibling values, or
- * `ctx.context`).
+ * `ctx.env`).
  *
  * The returned descriptor infers its `Out` type from the schema's
  * `StandardSchemaV1.InferOutput<S>`, so the builder API
@@ -51,7 +51,7 @@ export function createValidator<
     options: StandardSchemaCreateValidatorOptions = {},
 ): Validator<C, StandardSchemaV1.InferOutput<S>> {
     return defineValidatorAdapter<C, S, StandardSchemaV1.Result<unknown>, StandardSchemaV1.InferOutput<S>>({
-        input,
+        schema: input,
         sideEffect: options.sideEffect,
         // `validate` may answer synchronously or with a promise; returned
         // as-is so a synchronous schema also runs under `runSync`.

@@ -142,7 +142,7 @@ export type ContainerRunOptions<
      * unchanged into nested container `run()` calls so the entire tree shares
      * the same value.
      */
-    context?: C,
+    env?: C,
 
     /**
      * Cancellation signal. The container checks `signal.aborted` between
@@ -175,7 +175,7 @@ export type ContainerRunOptions<
     /**
      * Per-mount result cache. When supplied, validator mounts that have
      * NOT declared `sideEffect: true` (via `defineValidator`) will be
-     * skipped whenever the cached snapshot `(ctx.value, ctx.context,
+     * skipped whenever the cached snapshot `(ctx.value, ctx.env,
      * ctx.group)` matches the current invocation — replaying the prior
      * issues and output without re-running the validator.
      *

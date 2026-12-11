@@ -537,7 +537,7 @@ export class Container<
                 path: segmentsToPath(plan.pathAbsolute),
                 snapshot: {
                     value,
-                    context: options.context,
+                    env: options.env,
                     group: options.group,
                 },
                 eligible: item.unit.kind === 'validator' && item.unit.sideEffect !== true,
@@ -826,7 +826,7 @@ export class Container<
             value,
             data: data as Record<string, any>,
             group: options.group,
-            context: options.context as C,
+            env: options.env as C,
             signal: options.signal,
             cache: options.cache,
             sync,

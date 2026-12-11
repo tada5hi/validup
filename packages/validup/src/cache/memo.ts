@@ -15,7 +15,7 @@ import type { IResultCache, ResultCacheSnapshot } from './types';
  *
  * - Bypassed when there is no `cache` or the mount is not `eligible` (a
  *   container, or a validator declaring `sideEffect: true`).
- * - A stored entry whose snapshot matches (`Object.is` on value, context
+ * - A stored entry whose snapshot matches (`Object.is` on value, env
  *   and group) is replayed: its value returned, its error rethrown.
  * - Otherwise `body` runs. Its outcome is stored, except a structural throw
  *   (the validator graph is wrong, not the input) and anything settling
@@ -52,7 +52,7 @@ export function* memo<T>(
     if (
         entry &&
         Object.is(entry.snapshot.value, snapshot.value) &&
-        Object.is(entry.snapshot.context, snapshot.context) &&
+        Object.is(entry.snapshot.env, snapshot.env) &&
         Object.is(entry.snapshot.group, snapshot.group)
     ) {
         if (entry.outcome.ok) {

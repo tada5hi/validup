@@ -105,11 +105,11 @@ The factory receives the full `ValidatorContext`:
 type ZodCreateFn<C = unknown> = (ctx: ValidatorContext<C>) => ZodType;
 ```
 
-`createValidator<C>(...)` is generic over the validup context type, so factories can read typed `ctx.context` when the parent container declares one (`Container<T, C>`).
+`createValidator<C>(...)` is generic over the validup context type, so factories can read typed `ctx.env` when the parent container declares one (`Container<T, C>`).
 
 ## Result Caching
 
-`createValidator` returns a `Validator` (interchangeable with a bare `ValidatorFn` at the mount site). It participates in validup's [result cache](https://validup.tada5hi.net/guide/caching) by default: most zod schemas (`z.string().email()`, length / regex / enum) are deterministic, so cached `(value, context, group)` snapshots replay without re-running the schema.
+`createValidator` returns a `Validator` (interchangeable with a bare `ValidatorFn` at the mount site). It participates in validup's [result cache](https://validup.tada5hi.net/guide/caching) by default: most zod schemas (`z.string().email()`, length / regex / enum) are deterministic, so cached `(value, env, group)` snapshots replay without re-running the schema.
 
 ```typescript
 container.mount('email', createValidator(z.string().email()));                              // cached

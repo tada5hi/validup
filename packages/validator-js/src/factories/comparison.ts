@@ -85,7 +85,7 @@ export function matches<C = unknown>(pattern: RegExp | string, options: BaseFact
  * validator is a pure function of `ctx.value` and participates in the
  * result cache like every other factory. When `expectedValue` is
  * omitted the validator reads `ctx.data[key]` — a sibling field —
- * which the cache's `(value, context, group)` snapshot does NOT
+ * which the cache's `(value, env, group)` snapshot does NOT
  * capture. The factory therefore stamps `sideEffect: true` in that
  * branch so the framework re-runs it on every invocation; otherwise a
  * `passwordConfirm` check would stay stale after `password` changes.

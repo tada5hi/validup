@@ -1,6 +1,6 @@
 # Caching
 
-`Container.run` (and every other run variant) accepts an opt-in `cache` option that memoizes per-mount results. Pass a `ResultCache` instance and the framework will skip any mount whose `(value, context, group)` snapshot matches a prior invocation, replaying the cached outcome instead of calling the validator again.
+`Container.run` (and every other run variant) accepts an opt-in `cache` option that memoizes per-mount results. Pass a `ResultCache` instance and the framework will skip any mount whose `(value, env, group)` snapshot matches a prior invocation, replaying the cached outcome instead of calling the validator again.
 
 The optimization is most visible for forms with slow async validators (network round-trips, regex-heavy schemas): submit (`$validate()`) no longer pays the cost of re-running validators whose inputs the per-keystroke runs already proved fresh.
 
@@ -35,10 +35,10 @@ Three fields make up the snapshot:
 | Field          | Equality      | Notes                                                                                       |
 |----------------|---------------|---------------------------------------------------------------------------------------------|
 | `ctx.value`    | `Object.is`   | Primitives by value; objects/arrays/functions by reference. A fresh literal misses.         |
-| `ctx.context`  | `Object.is`   | Same: a new `context` object invalidates every mount under it.                              |
+| `ctx.env`  | `Object.is`   | Same: a new `env` object invalidates every mount under it.                              |
 | `ctx.group`    | `Object.is`   | `string \| undefined`; switching groups always misses.                                      |
 
-`ctx.data` is **not** part of the snapshot. A `sideEffect: false` mount declares it doesn't read sibling fields, only `value`, `context`, `group`. If your validator reads `ctx.data.password` from a `passwordConfirm` mount, mark it `sideEffect: true` (see below).
+`ctx.data` is **not** part of the snapshot. A `sideEffect: false` mount declares it doesn't read sibling fields, only `value`, `env`, `group`. If your validator reads `ctx.data.password` from a `passwordConfirm` mount, mark it `sideEffect: true` (see below).
 
 ## Entries are per mount and location
 

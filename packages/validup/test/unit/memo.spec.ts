@@ -31,7 +31,7 @@ function run<T>(cache: ResultCache, options: {
         path: 'a',
         snapshot: {
             value: options.value ?? 1,
-            context: undefined,
+            env: undefined,
             group: undefined,
         },
         eligible: options.eligible ?? true,

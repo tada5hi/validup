@@ -13,7 +13,7 @@ type ValidatorContext<C = unknown> = {
     value: unknown;         // the value to validate
     data: Record<string, any>; // input of the current container
     group?: string;
-    context: C;
+    env: C;
     signal?: AbortSignal;
     cache?: IResultCache;
     sync?: boolean;
@@ -60,7 +60,7 @@ A bare function works, but for richer contracts use `defineValidator({ run, ... 
 ```typescript
 import { defineValidator } from 'validup';
 
-// Default: cache-eligible; same (value, context, group) → reuse result.
+// Default: cache-eligible; same (value, env, group) → reuse result.
 const isPositiveInt = defineValidator({
     run: ({ value, key }) => {
         if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
@@ -129,7 +129,7 @@ The result is a `Validator`, not a function:
 - It follows the run mode. Under `runSync()` every element runs synchronously, and an element that returns a promise (or a container without `runSync`) throws a `RunSyncViolationError`; under `run()` it awaits each element.
 - It describes itself for [`container.describe()`](/guide/describe): `{ allOf: [...] }` for `compose`, `{ anyOf: [...] }` for `composeOneOf`, when every element can describe itself. Otherwise it is `{}`.
 - It is `sideEffect: true` (never cached) when any element is a container or a side-effecting descriptor.
-- A container element (or a `defineSchema()` builder, built when `compose` is called) runs through its public `run` / `runSync`, so a subclass override applies. It inherits the run's `path`, `group`, `context`, `signal`, `cache`, `optionalValue`, `optionalAs` and `parallel`; path filters, `defaults`, `pathsStrict` and `flat` stay with the mount.
+- A container element (or a `defineSchema()` builder, built when `compose` is called) runs through its public `run` / `runSync`, so a subclass override applies. It inherits the run's `path`, `group`, `env`, `signal`, `cache`, `optionalValue`, `optionalAs` and `parallel`; path filters, `defaults`, `pathsStrict` and `flat` stay with the mount.
 - An element that is not a function, a descriptor, a container or a builder throws a `TypeError` when `compose` is called, not when it runs.
 
 To call a composed validator yourself, use its `run` method: `compose([...]).run(ctx)`.
@@ -138,7 +138,7 @@ To validate every element of an array or record, see [Collections](/guide/collec
 
 ## Lazy / context-aware validators
 
-The integration adapters (`@validup/zod`, `@validup/standard-schema`) accept either a schema or a function `(ctx) => schema`. The function form lets you build a per-call schema from `ctx.group`, `ctx.context`, or `ctx.data`. `@validup/validator-js` factories aren't lazy by default: they bind their options at factory-build time; wrap them in a closure if you need per-context configuration.
+The integration adapters (`@validup/zod`, `@validup/standard-schema`) accept either a schema or a function `(ctx) => schema`. The function form lets you build a per-call schema from `ctx.group`, `ctx.env`, or `ctx.data`. `@validup/validator-js` factories aren't lazy by default: they bind their options at factory-build time; wrap them in a closure if you need per-context configuration.
 
 Every adapter returns a `Validator` (interchangeable with a bare `ValidatorFn` at the mount site), so the cache integration is end-to-end. The schema adapters (`@validup/zod`, `@validup/standard-schema`) accept a `{ sideEffect: true }` option on their `createValidator(schema, options?)` factory for opting out of caching per call:
 
@@ -164,7 +164,7 @@ const isUniqueEmail = (db: Db): ValidatorFn => async ({ value }) => {
 container.mount('email', isUniqueEmail(db));
 ```
 
-If you'd rather thread context through the run rather than capture it in a closure, use the `Container<T, C>` second generic and read `ctx.context`:
+If you'd rather thread context through the run rather than capture it in a closure, use the `Container<T, C>` second generic and read `ctx.env`:
 
 ```typescript
 const isUniqueEmail: ValidatorFn<{ db: Db }> = async ({ value, context }) => {
@@ -177,7 +177,7 @@ const isUniqueEmail: ValidatorFn<{ db: Db }> = async ({ value, context }) => {
 const c = new Container<{ email: string }, { db: Db }>();
 c.mount('email', isUniqueEmail);
 
-await c.run({ email: 'peter@example.com' }, { context: { db } });
+await c.run({ email: 'peter@example.com' }, { env: { db } });
 ```
 
 ## Sync vs async
@@ -205,7 +205,7 @@ const checkAddress = defineValidator({ sideEffect: true, run: (ctx) => {
     const options = {
         group: ctx.group,
         path: ctx.path,              // absolute issue paths and per-location cache entries
-        context: ctx.context,
+        env: ctx.env,
         signal: ctx.signal,
         cache: ctx.cache,
         optionalValue: ctx.optionalValue,

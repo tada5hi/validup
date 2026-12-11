@@ -15,7 +15,7 @@ export type ValidatorContext<C = unknown> = {
     value: unknown,         // the value to validate
     data: Record<string, any>, // input of the current container
     group?: string,         // active execution group (if any)
-    context: C,             // caller-supplied context; flows unchanged into nested containers
+    env: C,             // caller-supplied context; flows unchanged into nested containers
     signal?: AbortSignal,   // run-level cancellation signal
     cache?: IResultCache,   // run-level result cache, for orchestrating validators (compose)
     sync?: boolean,         // true under runSync / safeRunSync, false under run / safeRun / parallel
@@ -69,7 +69,7 @@ export interface IResultCache {
 The whole policy is the barrel-excluded twin generator `memo(options, body)` (`cache/memo.ts`), which `mountStep` wraps around a validator unit's `invoke`:
 
 - **Bypass** without a cache or for an ineligible mount. Eligible means `unit.kind === 'validator' && unit.sideEffect !== true`; a container mount is never cached at the parent level, the cache threads into the child's own run instead.
-- **Hit** when the entry's `value`, `context` and `group` all match by `Object.is`. A success outcome is returned; a failure outcome is re-thrown, so `collectExecutionFailure` rebuilds the issues with the current run's path and optional context.
+- **Hit** when the entry's `value`, `env` and `group` all match by `Object.is`. A success outcome is returned; a failure outcome is re-thrown, so `collectExecutionFailure` rebuilds the issues with the current run's path and optional context.
 - **Write** after the body settles, unless the signal is aborted. A failure is not written when `isStructuralThrow(e, signal)` holds.
 
 Storing the raw outcome rather than `Issue[]` is what keeps replays correctly attributed. Being a twin body, `memo` is the one cache site for `run`, `runSync` and parallel; `memo.spec.ts` tests it directly. `@validup/vue` creates one `ResultCache` per composable scope (cleared on `$reset()` and on container-ref swaps).
@@ -89,7 +89,7 @@ type Unit<C> = {
 
 - A **container** unit passes `isObject(ctx.value) ? ctx.value : {}` and `options` to the container's **public** `run` / `runSync`, so a subclass override applies; a missing `runSync` is a `RunSyncViolationError` naming `location`.
 - A **validator** unit calls the function (or the `Validator`'s `run`) with `ctx`. Its sync side goes through `assertSyncOutcome`, which owns a thenable's rejection before throwing `RunSyncViolationError`, because nothing else will await it (`run-sync.spec.ts` → "should not leak an unhandled rejection from a rejected thenable").
-- **`inheritRunOptions(source, path)`** is the single source of what any nested container inherits: `path`, `group`, `context`, `signal`, `cache`, plus `parallel`, `optionalValue` and `optionalAs` (by presence) when set. `source` is the run options or a `ValidatorContext`, which is why the context carries those three. `Container.buildChildRunOptions` adds what only a direct mount gets: `flat: true`, the stripped filters, `defaults` below the key and, for a keyed child, `pathsStrict`.
+- **`inheritRunOptions(source, path)`** is the single source of what any nested container inherits: `path`, `group`, `env`, `signal`, `cache`, plus `parallel`, `optionalValue` and `optionalAs` (by presence) when set. `source` is the run options or a `ValidatorContext`, which is why the context carries those three. `Container.buildChildRunOptions` adds what only a direct mount gets: `flat: true`, the stripped filters, `defaults` below the key and, for a keyed child, `pathsStrict`.
 
 The internal mount record is `Mount<C> = { unit, options, path, segments }` (`unit/types.ts`); `Container.items` is private.
 

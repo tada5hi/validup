@@ -74,7 +74,7 @@ Every factory takes a single flat options object: the validup-side `message` ove
 
 ## Result caching
 
-Every factory returns a validup `Validator`, so factories participate in the [result cache](/guide/caching) automatically; no opt-in flag required. All shipped factories are deterministic functions of `ctx.value`, so cached `(value, context, group)` snapshots replay without re-running validator.js.
+Every factory returns a validup `Validator`, so factories participate in the [result cache](/guide/caching) automatically; no opt-in flag required. All shipped factories are deterministic functions of `ctx.value`, so cached `(value, env, group)` snapshots replay without re-running validator.js.
 
 **Exception: `equals(key)` without `expectedValue`.** When `expectedValue` is omitted the comparison target is read from `ctx.data[key]`, a sibling field the cache snapshot does NOT capture. The factory therefore stamps `sideEffect: true` automatically in that branch so the framework re-runs it on every invocation; otherwise a `passwordConfirm` mount would stay stale after `password` changes. When `expectedValue` IS supplied, `equals` is pure and participates in the cache like the rest.
 

@@ -125,7 +125,7 @@ export function inheritRunOptions<C>(
     return {
         path,
         group: source.group,
-        context: source.context as C,
+        env: source.env as C,
         signal: source.signal,
         cache: source.cache,
         ...(source.parallel ? { parallel: true } : {}),

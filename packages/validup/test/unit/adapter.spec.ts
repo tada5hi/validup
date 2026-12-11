@@ -144,10 +144,10 @@ describe('src/validator/adapter', () => {
         expect(validator.run({ value: 'bar' } as ValidatorContext)).toEqual('bar!');
     });
 
-    it('should call an input factory with the context and pass the result to parse', () => {
+    it('should call a schema factory with the context and pass the result to parse', () => {
         const seen: unknown[] = [];
         const validator = defineValidatorAdapter<{ suffix: string }, string, Outcome>({
-            input: (ctx) => ctx.context.suffix,
+            schema: (ctx) => ctx.env.suffix,
             parse: (value, ctx, input) => {
                 seen.push(ctx, input);
 
@@ -157,7 +157,7 @@ describe('src/validator/adapter', () => {
             output,
         });
 
-        const ctx = { value: 'a', context: { suffix: '?' } } as ValidatorContext<{ suffix: string }>;
+        const ctx = { value: 'a', env: { suffix: '?' } } as ValidatorContext<{ suffix: string }>;
 
         expect(validator.run(ctx)).toEqual('a?');
         expect(seen).toEqual([ctx, '?']);
@@ -165,7 +165,7 @@ describe('src/validator/adapter', () => {
 
     it('should describe a static input', () => {
         const validator = defineValidatorAdapter({
-            input: 'string',
+            schema: 'string',
             parse: isFoo,
             toIssues,
             output,
@@ -177,7 +177,7 @@ describe('src/validator/adapter', () => {
 
     it('should leave describe unset for a factory input', () => {
         const validator = defineValidatorAdapter({
-            input: () => 'string',
+            schema: () => 'string',
             parse: isFoo,
             toIssues,
             output,

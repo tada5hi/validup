@@ -26,7 +26,7 @@ describe('src/cache', () => {
             cache.set(mountA, 'foo', {
                 snapshot: {
                     value: 1,
-                    context: undefined,
+                    env: undefined,
                     group: undefined,
                 },
                 outcome: { ok: true, value: 1 },
@@ -45,7 +45,7 @@ describe('src/cache', () => {
             cache.set(mount, 'foo', {
                 snapshot: {
                     value: 1,
-                    context: undefined,
+                    env: undefined,
                     group: undefined,
                 },
                 outcome: { ok: true, value: 1 },
@@ -53,7 +53,7 @@ describe('src/cache', () => {
             cache.set(mount, 'bar', {
                 snapshot: {
                     value: 2,
-                    context: undefined,
+                    env: undefined,
                     group: undefined,
                 },
                 outcome: { ok: true, value: 2 },
@@ -74,7 +74,7 @@ describe('src/cache', () => {
             cache.set(mount, 'foo', {
                 snapshot: {
                     value: 1,
-                    context: undefined,
+                    env: undefined,
                     group: undefined,
                 },
                 outcome: { ok: true, value: 1 },
@@ -154,8 +154,8 @@ describe('src/cache', () => {
             const cache = new ResultCache();
             const data = { foo: 'bar' };
 
-            await container.run(data, { cache, context: { tenant: 'a' } });
-            await container.run(data, { cache, context: { tenant: 'a' } });
+            await container.run(data, { cache, env: { tenant: 'a' } });
+            await container.run(data, { cache, env: { tenant: 'a' } });
             // New `context` object — different identity, so cache misses.
             expect(calls).toBe(2);
         });

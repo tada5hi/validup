@@ -49,7 +49,7 @@ export function createValidator<
     type Outcome = ReturnType<Z['safeParse']>;
 
     return defineValidatorAdapter<C, Z, Outcome, ZodOutput<Z>>({
-        input,
+        schema: input,
         sideEffect: options.sideEffect,
         parse: (value, ctx, zod) => {
             if (!ctx.sync) {
@@ -74,7 +74,7 @@ export function createValidator<
             undefined :
             buildIssuesForZodError(outcome.error, value)),
         output: (outcome) => outcome.data as ZodOutput<Z>,
-        // Only consulted for a static schema: a factory input leaves
+        // Only consulted for a static schema: a factory schema leaves
         // describe unset.
         describe: (zod) => toJSONSchema(zod, {
             io: 'input',
