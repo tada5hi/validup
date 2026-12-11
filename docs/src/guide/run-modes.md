@@ -23,7 +23,7 @@ container.mount('name', isString);     // sees the trimmed value
 
 ## `runSync()`
 
-Literally the same loop without `await`: `run()` and `runSync()` are two drivers over **one** shared mount-resolution body, not two implementations. Every mount option (groups, `optional` / `optionalValue` / `optionalAs`, path filters, `defaults`, `pathsStrict`, `cache`) resolves identically in both, including the sequential sibling chain-read above, so a sync run cannot silently drift from its async twin.
+Literally the same loop without `await`: `run()`, `runSync()` and `run({ parallel: true })` are drivers over **one** shared mount step, not separate implementations. Every mount option (groups, `optional` / `optionalValue` / `optionalAs`, path filters, `defaults`, `pathsStrict`, `cache`) resolves identically in all three, and `run()` / `runSync()` share the sequential sibling chain-read above, so a sync run cannot silently drift from its async twin.
 
 Validators can tell the two apart through `ctx.sync`, which is `true` under `runSync()` / `safeRunSync()` (nested containers and `compose` elements included) and `false` under `run()`, `safeRun()` and `parallel: true`.
 
@@ -37,13 +37,15 @@ Pick this when you're driving a reactive UI and an `await` flicker would cause t
 
 ## Parallel `run({ parallel: true })`
 
-Eagerly kicks off every mount's promise, then awaits via `Promise.allSettled`. Issues are merged in mount-registration order regardless of which validator rejects first.
+Starts every mount at once, waits until all of them settled, then merges their results in mount-registration order: output keys, issue order and `oneOf` branch indices are the same as in a sequential run, regardless of which validator finishes first.
 
 ```typescript
 await container.run(input, { parallel: true });
 ```
 
 **Trade-off:** parallel mode reads `value` from the input data only; it does **not** read sibling output. Sanitize-then-validate chains (where one mount transforms a value the next mount reads) only work in sequential mode.
+
+The flag is inherited by nested containers, including containers reached through `compose`, `arrayOf` and `recordOf`, and validators see it as `ctx.parallel`.
 
 Use parallel mode when:
 
@@ -85,7 +87,7 @@ Abort errors and `RunSyncViolationError`s are **not** wrapped: they propagate ve
 
 ## `cache`
 
-Every run variant accepts an optional `cache?: IResultCache`. When provided, non-side-effect validator mounts whose `(value, context, group)` snapshot matches a prior invocation are skipped: their cached outcome is replayed instead of calling the validator again. Useful for forms with slow async validators, especially under `@validup/vue` where per-keystroke runs would otherwise re-invoke every mount.
+Every run variant accepts an optional `cache?: IResultCache`. When provided, non-side-effect validator mounts whose `(value, env, group)` snapshot matches a prior invocation are skipped: their cached outcome is replayed instead of calling the validator again. Useful for forms with slow async validators, especially under `@validup/vue` where per-keystroke runs would otherwise re-invoke every mount.
 
 ```typescript
 import { ResultCache } from 'validup';

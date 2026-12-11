@@ -7,7 +7,12 @@
 
 import { describe, expect, it } from 'vitest';
 import type { ValidatorFn } from '../../src';
-import { Container, ValidupError, arrayOf } from '../../src';
+import {
+    Container,
+    ResultCache,
+    ValidupError,
+    arrayOf,
+} from '../../src';
 
 describe('Container.run parallel mode', () => {
     it('should run independent async validators concurrently', async () => {
@@ -301,5 +306,26 @@ describe('Container.run parallel mode', () => {
             expect(e).toBeInstanceOf(ValidupError);
             expect((e as ValidupError).issues[0].path).toEqual(['tags', 1]);
         }
+    });
+
+    it('should reject with the abort reason and write nothing to the cache when aborted mid-run', async () => {
+        const controller = new AbortController();
+        const cache = new ResultCache();
+        const container = new Container<{ a: string, b: string }>();
+
+        container.mount('a', (ctx) => {
+            controller.abort(new Error('STOP'));
+
+            return ctx.value;
+        });
+        container.mount('b', (ctx) => ctx.value);
+
+        await expect(container.run({ a: 'x', b: 'y' }, {
+            parallel: true,
+            cache,
+            signal: controller.signal,
+        })).rejects.toThrow('STOP');
+
+        expect((cache as any).store.size).toBe(0);
     });
 });

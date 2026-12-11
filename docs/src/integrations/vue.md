@@ -131,13 +131,13 @@ type ComposableOptions<T, C> = {
     lazy?: boolean;               // skip the on-mount probe; first $model write triggers validation
     autoDirty?: boolean;          // mark every state key dirty whenever state changes
     scope?: string;               // scoped parent/child injection key
-    context?: MaybeRef<C>;
+    env?: MaybeRef<C>;
 };
 ```
 
 ## Cancellation, debounce, and `$validate`
 
-- Each scheduled run owns an `AbortController`. When state, group, or context changes, the in-flight controller aborts and a new one starts.
+- Each scheduled run owns an `AbortController`. When state, group, or env changes, the in-flight controller aborts and a new one starts.
 - `debounce` collapses rapid keystrokes into one run (using the latest state).
 - `$validate()` deliberately runs **without a signal** so a submit-time check can't be aborted by an intervening keystroke.
 
@@ -145,7 +145,7 @@ type ComposableOptions<T, C> = {
 
 `useValidup` owns a [`ResultCache`](/guide/caching) per composable scope and passes it on every `safeRun` call. The practical effect:
 
-- **Per-keystroke runs** only invoke mounts whose `(value, context, group)` snapshot changed. A user editing the `name` field doesn't re-run `email`, `password`, etc.; their cached outcomes replay.
+- **Per-keystroke runs** only invoke mounts whose `(value, env, group)` snapshot changed. A user editing the `name` field doesn't re-run `email`, `password`, etc.; their cached outcomes replay.
 - **Submit (`$validate()`)** reuses everything the scheduled runs already proved fresh, so async validators (uniqueness checks, captcha verifies) don't fire again unless their inputs actually changed.
 
 The cache is cleared automatically when:

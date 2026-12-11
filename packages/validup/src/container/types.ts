@@ -13,7 +13,8 @@ import type { ValidupError } from '../error';
 import type {
     ObjectLiteral,
 } from '../types';
-import type { ValidatorFn } from '../validator';
+import type { IBuilder } from '../builder/types';
+import type { Validator, ValidatorFn } from '../validator';
 
 export type ContainerOptions<T> = {
     /**
@@ -141,7 +142,7 @@ export type ContainerRunOptions<
      * unchanged into nested container `run()` calls so the entire tree shares
      * the same value.
      */
-    context?: C,
+    env?: C,
 
     /**
      * Cancellation signal. The container checks `signal.aborted` between
@@ -174,7 +175,7 @@ export type ContainerRunOptions<
     /**
      * Per-mount result cache. When supplied, validator mounts that have
      * NOT declared `sideEffect: true` (via `defineValidator`) will be
-     * skipped whenever the cached snapshot `(ctx.value, ctx.context,
+     * skipped whenever the cached snapshot `(ctx.value, ctx.env,
      * ctx.group)` matches the current invocation — replaying the prior
      * issues and output without re-running the validator.
      *
@@ -389,55 +390,15 @@ export interface IContainer<T extends ObjectLiteral = ObjectLiteral, C = unknown
     describe?(options?: DescribeOptions): JSONSchema
 }
 
-export type BaseMount = {
-    options: MountOptions,
-    /**
-     * Mount path expressed in dot/bracket notation (e.g. `foo.bar`,
-     * `items[0].name`). Path segments are joined and split on `.` throughout
-     * the runtime, so keys that contain a *literal* dot (e.g. an object keyed
-     * `data['user.email']`) are not addressable as a single mount segment and
-     * will produce ambiguous flat output when merged. Use bracketed/array
-     * shapes instead for inputs that contain literal-dot keys.
-     */
-    path?: string,
-};
-
-export type ContainerMount = BaseMount & {
-    type: 'container',
-    // Child containers carry their own context type; the parent's context
-    // value is forwarded unchanged at run time. We don't constrain the child's
-    // C parameter here — variance through the discriminated union is awkward
-    // and the practical contract is "whatever the parent has, pass it through".
-    data: IContainer<any, any>,
-};
-
-export type ValidatorMount<C = unknown> = BaseMount & {
-    type: 'validator',
-    data: ValidatorFn<C>,
-    /**
-     * Resolved at mount time from a `Validator.sideEffect`
-     * declaration. `true` means the framework will never cache this
-     * mount's result; `false` / `undefined` means the result is
-     * cache-eligible when the caller supplies
-     * `ContainerRunOptions.cache`.
-     *
-     * Bare-function mounts always land here as `undefined` — the
-     * bare-function shape has no place to declare side effects, so
-     * the framework defaults them to cache-eligible (the same
-     * default as a `defineValidator` call without `sideEffect`).
-     * Wrap with `defineValidator({ sideEffect: true, run: fn })` to
-     * opt out.
-     */
-    sideEffect?: boolean,
-
-    /**
-     * Copied at mount time from `Validator.describe`. Unset for
-     * bare-function mounts, which `Container.describe()` reports as `{}`.
-     */
-    describe?: (options: DescribeOptions) => JSONSchema,
-};
-
-export type Mount<C = unknown> = ContainerMount | ValidatorMount<C>;
+/**
+ * Anything `Container.mount` (and `Builder.mount`) accepts: a bare
+ * `ValidatorFn`, a `Validator` (an adapter's `createValidator`, `compose`,
+ * `arrayOf`, ...), a container, or a builder (built on mount).
+ */
+export type MountTarget<C = unknown> = ValidatorFn<C, any> |
+    Validator<C, any> |
+    IContainer<any, any> |
+    IBuilder<any, C>;
 
 export type PathsStrictViolationInput = {
     pathsToInclude?: string[],

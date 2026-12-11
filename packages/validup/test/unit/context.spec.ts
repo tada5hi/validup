@@ -17,24 +17,24 @@ describe('container context propagation', () => {
 
         const container = new Container<{ foo: string }, AppContext>();
         const validator: ValidatorFn<AppContext> = (ctx) => {
-            seen.push(ctx.context);
+            seen.push(ctx.env);
 
             return ctx.value;
         };
 
         container.mount('foo', validator);
 
-        await container.run({ foo: 'bar' }, { context: { userId: 'u-1' } });
+        await container.run({ foo: 'bar' }, { env: { userId: 'u-1' } });
 
         expect(seen).toEqual([{ userId: 'u-1' }]);
     });
 
-    it('should default ctx.context to undefined when no context is passed', async () => {
+    it('should default ctx.env to undefined when no context is passed', async () => {
         const seen: unknown[] = [];
 
         const container = new Container<{ foo: string }>();
         const validator: ValidatorFn = (ctx) => {
-            seen.push(ctx.context);
+            seen.push(ctx.env);
 
             return ctx.value;
         };
@@ -51,7 +51,7 @@ describe('container context propagation', () => {
 
         const child = new Container<{ inner: string }, AppContext>();
         const childValidator: ValidatorFn<AppContext> = (ctx) => {
-            seen.push(ctx.context);
+            seen.push(ctx.env);
 
             return ctx.value;
         };
@@ -66,7 +66,7 @@ describe('container context propagation', () => {
 
         await parent.run(
             { nested: { inner: 'value' } },
-            { context: ctx },
+            { env: ctx },
         );
 
         expect(seen).toEqual([ctx]);
@@ -77,7 +77,7 @@ describe('container context propagation', () => {
 
         const container = new Container<{ foo: string }, AppContext>();
         const validator: ValidatorFn<AppContext> = (ctx) => {
-            seen.push(ctx.context);
+            seen.push(ctx.env);
 
             return ctx.value;
         };
@@ -86,7 +86,7 @@ describe('container context propagation', () => {
 
         const result = await container.safeRun(
             { foo: 'bar' },
-            { context: { userId: 'u-3' } },
+            { env: { userId: 'u-3' } },
         );
 
         expect(result.success).toBe(true);

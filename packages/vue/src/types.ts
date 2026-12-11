@@ -203,7 +203,7 @@ export type ComposableOptions<T extends ObjectLiteral, C = unknown> = {
      * user, locale, feature flags) that validators need but isn't part of the
      * validated state.
      */
-    context?: MaybeRef<C | undefined>;
+    env?: MaybeRef<C | undefined>;
 
     /** Debounce window in ms for re-running validation on state change. Default: 0. */
     debounce?: number;

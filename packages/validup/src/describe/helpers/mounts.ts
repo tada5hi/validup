@@ -5,15 +5,14 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { pathToArray } from 'pathtrace';
-import type { Mount } from '../../container/types';
+import { describeUnit } from '../../container/unit/module';
+import type { Mount } from '../../container/unit/types';
 import { hasOwnProperty, isObject } from '../../utils';
 import type { DescribeOptions, JSONSchema } from '../types';
 import { JSON_SCHEMA_DIALECT } from './constants';
 import type { HoistScope } from './types';
-import { createHoistScope, hoistDefs, stripSchemaKeyword } from './hoist';
+import { createHoistScope, hoistDefs } from './hoist';
 import { define } from './pointer';
-import { describeTarget } from './target';
 
 /**
  * One schema placed below the object being built. `path: []` places it on
@@ -194,16 +193,11 @@ function describeMount(
     options: DescribeOptions,
     scope: HoistScope,
 ): DescribeEntry[] {
-    const path = item.path ? normalizeSegments(pathToArray(item.path)) : [];
+    const path = normalizeSegments(item.segments);
     const required = !item.options.optional;
 
-    let schema: JSONSchema | undefined;
+    let schema: JSONSchema | undefined = describeUnit(item.unit, options);
 
-    if (item.type === 'container') {
-        schema = describeTarget(item.data, options);
-    } else if (typeof item.describe === 'function') {
-        schema = stripSchemaKeyword(item.describe(options));
-    }
 
     if (typeof schema === 'undefined') {
         // A keyless child that cannot describe itself contributes nothing;

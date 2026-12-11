@@ -7,10 +7,10 @@
 
 import validator from 'validator';
 import { IssueCode } from '@ebec/core';
-import { createValidupError, defineValidator } from 'validup';
-import type { Validator } from 'validup';
+import { createValidupError } from 'validup';
+import type { Validator, ValidupError } from 'validup';
 import type { BaseFactoryOptions } from '../module';
-import { toValidatorString } from '../module';
+import { defineStringCheck } from '../check';
 
 /**
  * Factory: validator.js `isAlpha`. Emits `IssueCode.ALPHA` on failure.
@@ -25,18 +25,16 @@ export function isAlpha<C = unknown>(
 ): Validator<C> {
     const message = options.message ?? 'The value is not alphabetical';
 
-    return defineValidator<C>({
+    return defineStringCheck<C>({
         describe: () => ((options.locale ?? 'en-US') === 'en-US' && !options.ignore ?
             { type: 'string', pattern: '^[A-Za-z]+$' } :
             { type: 'string' }),
-        run: (ctx) => {
-            const s = toValidatorString(ctx.value);
-
+        check: (s, ctx) => {
             if (validator.isAlpha(s, options.locale, options)) {
-                return ctx.value;
+                return undefined;
             }
 
-            throw createValidupError(ctx.value, IssueCode.ALPHA, message);
+            return createValidupError(ctx.value, IssueCode.ALPHA, message);
         },
     });
 }
@@ -51,18 +49,16 @@ export function isAlphanumeric<C = unknown>(
 ): Validator<C> {
     const message = options.message ?? 'The value must be alphanumeric';
 
-    return defineValidator<C>({
+    return defineStringCheck<C>({
         describe: () => ((options.locale ?? 'en-US') === 'en-US' && !options.ignore ?
             { type: 'string', pattern: '^[A-Za-z0-9]+$' } :
             { type: 'string' }),
-        run: (ctx) => {
-            const s = toValidatorString(ctx.value);
-
+        check: (s, ctx) => {
             if (validator.isAlphanumeric(s, options.locale, options)) {
-                return ctx.value;
+                return undefined;
             }
 
-            throw createValidupError(ctx.value, IssueCode.ALPHA_NUM, message);
+            return createValidupError(ctx.value, IssueCode.ALPHA_NUM, message);
         },
     });
 }
@@ -75,16 +71,14 @@ export function isNumeric<C = unknown>(
 ): Validator<C> {
     const message = options.message ?? 'The value must be numeric';
 
-    return defineValidator<C>({
+    return defineStringCheck<C>({
         describe: () => ({ type: 'string' }),
-        run: (ctx) => {
-            const s = toValidatorString(ctx.value);
-
+        check: (s, ctx) => {
             if (validator.isNumeric(s, options)) {
-                return ctx.value;
+                return undefined;
             }
 
-            throw createValidupError(ctx.value, IssueCode.NUMERIC, message);
+            return createValidupError(ctx.value, IssueCode.NUMERIC, message);
         },
     });
 }
@@ -97,16 +91,14 @@ export function isDecimal<C = unknown>(
 ): Validator<C> {
     const message = options.message ?? 'The value must be a decimal number';
 
-    return defineValidator<C>({
+    return defineStringCheck<C>({
         describe: () => ({ type: 'string' }),
-        run: (ctx) => {
-            const s = toValidatorString(ctx.value);
-
+        check: (s, ctx) => {
             if (validator.isDecimal(s, options)) {
-                return ctx.value;
+                return undefined;
             }
 
-            throw createValidupError(ctx.value, IssueCode.DECIMAL, message);
+            return createValidupError(ctx.value, IssueCode.DECIMAL, message);
         },
     });
 }
@@ -125,8 +117,8 @@ type NumericRangeOptions = {
 };
 
 /**
- * Shared range ladder for {@link isInt} / {@link isFloat}. Throws the first
- * violated bound and returns `void` when every bound holds.
+ * Shared range ladder for {@link isInt} / {@link isFloat}. Returns the failure
+ * for the first violated bound and `undefined` when every bound holds.
  *
  * The bounds are checked first-match-wins in `min`, `gt`, `max`, `lt` order,
  * and the emitted codes are deliberately coarser than the option names:
@@ -146,11 +138,11 @@ type NumericRangeOptions = {
  * localized input that `Number()` can't parse, while `isInt` reaches it only
  * after `validator.isInt` returned true.
  */
-function assertNumericRange(
+function checkNumericRange(
     received: unknown,
     numeric: number,
     options: NumericRangeOptions,
-): void {
+): ValidupError | undefined {
     const {
         min,
         max,
@@ -159,7 +151,7 @@ function assertNumericRange(
     } = options;
 
     if (typeof min === 'number' && numeric < min) {
-        throw createValidupError(
+        return createValidupError(
             received,
             IssueCode.MIN_VALUE,
             options.message ?? `The value must be greater than or equal to ${min}`,
@@ -168,7 +160,7 @@ function assertNumericRange(
     }
 
     if (typeof gt === 'number' && numeric <= gt) {
-        throw createValidupError(
+        return createValidupError(
             received,
             IssueCode.MIN_VALUE,
             options.message ?? `The value must be greater than ${gt}`,
@@ -177,7 +169,7 @@ function assertNumericRange(
     }
 
     if (typeof max === 'number' && numeric > max) {
-        throw createValidupError(
+        return createValidupError(
             received,
             IssueCode.MAX_VALUE,
             options.message ?? `The value must be less than or equal to ${max}`,
@@ -186,13 +178,15 @@ function assertNumericRange(
     }
 
     if (typeof lt === 'number' && numeric >= lt) {
-        throw createValidupError(
+        return createValidupError(
             received,
             IssueCode.MAX_VALUE,
             options.message ?? `The value must be less than ${lt}`,
             { max: lt },
         );
     }
+
+    return undefined;
 }
 
 /**
@@ -210,37 +204,40 @@ function assertNumericRange(
 export function isInt<C = unknown>(
     options: BaseFactoryOptions & validator.IsIntOptions = {},
 ): Validator<C> {
-    return defineValidator<C>({
+    return defineStringCheck<C>({
         describe: () => ({ type: 'string' }),
-        run: (ctx) => {
-            const s = toValidatorString(ctx.value);
+        check: (s, ctx) => {
             // Type check first — strip range bounds so a non-integer always
             // surfaces as INTEGER instead of being swallowed by a range failure.
             const isInteger = validator.isInt(s, { allow_leading_zeroes: options.allow_leading_zeroes });
 
             if (!isInteger) {
-                throw createValidupError(
+                return createValidupError(
                     ctx.value,
                     IssueCode.INTEGER,
                     options.message ?? 'The value must be an integer',
                 );
             }
 
-            assertNumericRange(ctx.value, Number(s), options);
+            const rangeFailure = checkNumericRange(ctx.value, Number(s), options);
+
+            if (rangeFailure) {
+                return rangeFailure;
+            }
 
             // Defensive final pass — catches any remaining option we didn't
             // model explicitly (currently none beyond min/max/lt/gt and
             // allow_leading_zeroes). If this fires the failure is a true type
             // mismatch.
             if (!validator.isInt(s, options)) {
-                throw createValidupError(
+                return createValidupError(
                     ctx.value,
                     IssueCode.INTEGER,
                     options.message ?? 'The value must be an integer',
                 );
             }
 
-            return ctx.value;
+            return undefined;
         },
     });
 }
@@ -265,16 +262,14 @@ export function isInt<C = unknown>(
 export function isFloat<C = unknown>(
     options: BaseFactoryOptions & validator.IsFloatOptions = {},
 ): Validator<C> {
-    return defineValidator<C>({
+    return defineStringCheck<C>({
         describe: () => ({ type: 'string' }),
-        run: (ctx) => {
-            const s = toValidatorString(ctx.value);
-
+        check: (s, ctx) => {
             // Pre-check honours `locale` so localized floats (e.g. '123,45' for
             // 'de-DE') aren't rejected by the type gate before the range checks
             // get a chance to run.
             if (!validator.isFloat(s, { locale: options.locale })) {
-                throw createValidupError(
+                return createValidupError(
                     ctx.value,
                     IssueCode.DECIMAL,
                     options.message ?? 'The value must be a decimal number',
@@ -286,23 +281,27 @@ export function isFloat<C = unknown>(
             // NaN from a localized input skips the explicit range checks — see
             // the JSDoc above for the resulting code-vs-message trade-off. The
             // guard stays at THIS call site rather than moving into
-            // `assertNumericRange`: `isInt` reaches the ladder only after
+            // `checkNumericRange`: `isInt` reaches the ladder only after
             // `validator.isInt` returned true, so hoisting it would bake in an
             // invariant that a future locale-aware `isInt` could silently break
             // into a wrong-pass.
-            if (!Number.isNaN(numeric)) {
-                assertNumericRange(ctx.value, numeric, options);
+            const rangeFailure = Number.isNaN(numeric) ?
+                undefined :
+                checkNumericRange(ctx.value, numeric, options);
+
+            if (rangeFailure) {
+                return rangeFailure;
             }
 
             if (!validator.isFloat(s, options)) {
-                throw createValidupError(
+                return createValidupError(
                     ctx.value,
                     IssueCode.DECIMAL,
                     options.message ?? 'The value must be a decimal number',
                 );
             }
 
-            return ctx.value;
+            return undefined;
         },
     });
 }

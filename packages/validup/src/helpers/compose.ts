@@ -12,16 +12,16 @@ import { runTwinAsync, runTwinSync } from 'twinop';
 // container barrel re-exports `container/module.ts`, which imports from
 // `../helpers`.
 import { isStructuralThrow } from '../container/structural-throw';
-import { createHoistScope, describeTarget, hoistDefs } from '../describe/helpers';
+import type { Unit } from '../container/unit';
+import { describeUnit, toUnit, unitSideEffect } from '../container/unit';
+import { createHoistScope, hoistDefs } from '../describe/helpers';
 import type { DescribeOptions, JSONSchema } from '../describe/types';
 import { ValidupError } from '../error';
 import type { Validator, ValidatorContext } from '../validator/types';
 import { errorToIssues } from './error-to-issues';
 import {
-    assertElement,
     carryContainerOrigin,
     elementFailureIssues,
-    elementSideEffect,
     invokeElement,
 } from './invoke';
 import { buildOneOfFailedGroup } from './one-of-failed';
@@ -105,15 +105,15 @@ export function compose<C = unknown>(
     // the others.
     const snapshot = [...elements];
 
-    snapshot.forEach((element, index) => assertElement(element, `compose: element ${index}`));
+    const units = snapshot.map((element, index) => toUnit<C>(element, `compose: element ${index}`));
 
     if (options.oneOf === true) {
-        return buildDescriptor(snapshot, (ctx) => composeAnyOfBody(snapshot, ctx), 'anyOf');
+        return buildDescriptor(units, (ctx) => composeAnyOfBody(units, ctx), 'anyOf');
     }
 
     const bail = options.bail ?? true;
 
-    return buildDescriptor(snapshot, (ctx) => composeAllBody(snapshot, ctx, bail), 'allOf');
+    return buildDescriptor(units, (ctx) => composeAllBody(units, ctx, bail), 'allOf');
 }
 
 /**
@@ -128,7 +128,7 @@ export function composeOneOf<C = unknown>(
 }
 
 function buildDescriptor<C>(
-    elements: ComposeElement<C>[],
+    elements: Unit<C>[],
     body: (ctx: ValidatorContext<C>) => TwinBody<unknown>,
     keyword: 'allOf' | 'anyOf',
 ): Validator<C> {
@@ -137,7 +137,7 @@ function buildDescriptor<C>(
         describe: (describeOptions) => describeElements(elements, describeOptions, keyword),
     };
 
-    const sideEffect = elements.some((element) => elementSideEffect(element) === true);
+    const sideEffect = elements.some((unit) => unitSideEffect(unit) === true);
 
     if (sideEffect) {
         descriptor.sideEffect = true;
@@ -154,7 +154,7 @@ function buildDescriptor<C>(
  * re-hoisted by whichever document nests it.
  */
 function describeElements(
-    elements: ComposeElement<any>[],
+    elements: Unit<any>[],
     options: DescribeOptions,
     keyword: 'allOf' | 'anyOf',
 ): JSONSchema {
@@ -168,7 +168,7 @@ function describeElements(
     const schemas: JSONSchema[] = [];
 
     for (const [index, element] of elements.entries()) {
-        const schema = describeTarget(element, options);
+        const schema = describeUnit(element, options);
 
         if (typeof schema === 'undefined') {
             return {};
@@ -190,7 +190,7 @@ function describeElements(
  * The all-strategy chain as a twin body.
  */
 function* composeAllBody<C>(
-    elements: ComposeElement<C>[],
+    elements: Unit<C>[],
     ctx: ValidatorContext<C>,
     bail: boolean,
 ): TwinBody<unknown> {
@@ -248,7 +248,7 @@ function* composeAllBody<C>(
  * pass-through rule stays symmetric with the all-strategy path.
  */
 function* composeAnyOfBody<C>(
-    elements: ComposeElement<C>[],
+    elements: Unit<C>[],
     ctx: ValidatorContext<C>,
 ): TwinBody<unknown> {
     const branchIssues: Issue[] = [];

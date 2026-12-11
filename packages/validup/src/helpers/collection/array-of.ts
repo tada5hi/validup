@@ -22,7 +22,6 @@ const ARRAY: CollectionKind = {
     keyword: 'items',
     type: 'array',
     defsPrefix: 'items_',
-    elementKey: (parent, index) => `${parent}[${String(index)}]`,
     create: () => [],
 };
 

@@ -84,7 +84,7 @@ Precedence (highest → lowest) for both `optionalValue` and `optionalAs`:
 3. **`ContainerOptions`**: `new Container({ optionalValue, optionalAs })`
 4. **Core default**: `optionalValue: 'undefined'`, no `optionalAs`
 
-`optionalValue` and the run-level `optionalAs` are forwarded into nested container `run()` calls, so the entire sub-tree picks them up unless a child mount overrides. `optionalAs` activation is governed by property **presence** (via `hasOwnProperty`), so `{ optionalAs: undefined }` at any layer is a meaningful directive ("emit `undefined`") and differs from omitting the option.
+`optionalValue` and the run-level `optionalAs` are forwarded into nested container `run()` calls, including containers reached through `compose`, `arrayOf` and `recordOf`, so the entire sub-tree picks them up unless a child mount overrides. This only changes what counts as empty for `optional: true` mounts: a required mount inside a nested container stays required. A validator that runs a container by hand reads both from its context (`ctx.optionalValue`, `ctx.optionalAs`) and forwards them; see [Running a container by hand](/guide/validator#running-a-container-by-hand). `optionalAs` activation is governed by property **presence** (via `hasOwnProperty`), so `{ optionalAs: undefined }` at any layer is a meaningful directive ("emit `undefined`") and differs from omitting the option.
 
 ::: tip @validup/vue layers
 Vue users get two extra layers slotted between `ContainerOptions` and the core default: `ComposableOptions` (per `useValidup`) and install options (per `app.use(createValidup(...))`). See the [Vue integration page](/integrations/vue#optional-validation).

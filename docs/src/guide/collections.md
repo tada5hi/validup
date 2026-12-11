@@ -53,8 +53,9 @@ A record is a plain object: a non-null, non-array object whose prototype is `Obj
 - **Output.** The result is a new array (or record) of the per-element outputs, so a sanitizing target transforms every element. An element whose target returns `undefined` keeps its input value, the same pass-through rule as [`compose`](/guide/validator#composing-validators-compose).
 - **Array shape.** Holes in a sparse array are visited as `undefined`, and the output array is dense. Non-index properties on the input array are not preserved.
 - **Run modes.** It follows the run mode: under `runSync()` every element runs synchronously, and an element that returns a promise (or a container without `runSync`) throws a `RunSyncViolationError`.
+- **Container targets.** A container target runs through its public `run` / `runSync` (a subclass override applies) and inherits the run's `group`, `env`, `signal`, `cache`, `optionalValue`, `optionalAs` and `parallel`, like a directly mounted child. Path filters, `defaults` and `pathsStrict` are not forwarded into elements.
 - **Cancellation.** The `AbortSignal` is checked before each element; an aborted run rejects with the signal's reason, never with a validation issue.
-- **Caching.** `arrayOf` and `recordOf` are always `sideEffect: true`, whatever the target. The result cache compares a mount's value by identity, and a collection mutated in place (`data.tags[1] = 5`) keeps its identity, so a cached verdict would go stale. A container target's own mounts still use the run's cache.
+- **Caching.** `arrayOf` and `recordOf` are always `sideEffect: true`, whatever the target. The result cache compares a mount's value by identity, and a collection mutated in place (`data.tags[1] = 5`) keeps its identity, so a cached verdict would go stale. A container target's own mounts still use the run's cache, with one entry per element (`items[0].name`, `items[1].name`, ...).
 - **Describe.** For [`container.describe()`](/guide/describe), `arrayOf(x)` is `{ type: 'array', items: <x> }` and `recordOf(x)` is `{ type: 'object', additionalProperties: <x> }`. A target that cannot describe itself contributes `{}`.
 
 ## Issue paths
@@ -70,7 +71,7 @@ try {
 }
 ```
 
-Record keys are kept verbatim as one segment: a failure under `hosts['a.example']` has the path `['hosts', 'a.example']`. A validator inside an element sees `ctx.path` extended the same way and `ctx.key` as `items[0]` (arrays) or `hosts.a.example` (records).
+Record keys are kept verbatim as one segment: a failure under `hosts['a.example']` has the path `['hosts', 'a.example']`. A validator inside an element sees `ctx.path` extended the same way and `ctx.key` as the canonical path of the element: `items[0]` for an array, `hosts.b` for a record key. A dot inside a record key is escaped (`hosts.a\.example`), so the key stays one segment.
 
 With [`@validup/vue`](/integrations/vue), avoid record keys that contain dots: the issue path keeps `a.example` as one segment, but the composable's dotted field codec cannot address it (`fields.at('hosts.a.example')` resolves `hosts.a.example` as three nested keys).
 
@@ -100,7 +101,7 @@ container.mount('components', compose([
 
 ## Migrating from wildcard mount paths
 
-As of validup 3.0.0, wildcard mount paths (`*`, `**`, `[*]`) are rejected at `mount()` with a `SyntaxError`. Replace them as follows:
+As of validup 3.0.0 (see [Migrating to 3.0](/guide/migration-3)), wildcard mount paths (`*`, `**`, `[*]`) are rejected at `mount()` with a `SyntaxError`. Replace them as follows:
 
 | Before                                | After                                                          |
 |---------------------------------------|----------------------------------------------------------------|

@@ -1,10 +1,9 @@
-import type { IContainer } from '../container/types';
+import type { MountTarget } from '../container/types';
 import { ValidupError } from '../error';
 import type { IssueCode, IssueGroup } from '@ebec/core';
 
 
 
-import type { Validator, ValidatorFn } from '../validator';
 import type { compose } from './compose';
 
 
@@ -13,11 +12,11 @@ import type { compose } from './compose';
 import type { OptionalValue } from '../constants';
 
 /**
- * One element of `compose` / `composeOneOf`: a bare validator function, a
- * `Validator` (what every adapter's `createValidator` returns), or
- * a container. `IContainer<any, any>` keeps the array heterogeneous.
+ * One element of `compose` / `composeOneOf`: anything `Container.mount`
+ * accepts (a bare validator function, a `Validator`, a container or a
+ * builder).
  */
-export type ComposeElement<C = unknown> = ValidatorFn<C> | Validator<C> | IContainer<any, any>;
+export type ComposeElement<C = unknown> = MountTarget<C>;
 
 export type ComposeOptions = {
     /**

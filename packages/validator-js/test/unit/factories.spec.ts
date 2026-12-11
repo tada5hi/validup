@@ -41,7 +41,7 @@ async function fail(descriptor: Validator, value: unknown): Promise<ReturnType<t
             path: [],
             value,
             data: {},
-            context: undefined,
+            env: undefined,
         });
     } catch (e) {
         if (e instanceof ValidupError) {
@@ -58,7 +58,7 @@ async function pass(descriptor: Validator, value: unknown): Promise<unknown> {
         path: [],
         value,
         data: {},
-        context: undefined,
+        env: undefined,
     });
 }
 
@@ -558,7 +558,7 @@ describe('equals', () => {
             path: ['passwordConfirm'],
             value: 'hunter2',
             data: { password: 'hunter2', passwordConfirm: 'hunter2' },
-            context: undefined,
+            env: undefined,
         });
 
         expect(result).toBe('hunter2');
@@ -570,7 +570,7 @@ describe('equals', () => {
                 path: ['passwordConfirm'],
                 value: 'hunter2',
                 data: { password: 'other', passwordConfirm: 'hunter2' },
-                context: undefined,
+                env: undefined,
             });
         } catch (e) {
             if (e instanceof ValidupError) {

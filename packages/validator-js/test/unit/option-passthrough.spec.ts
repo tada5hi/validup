@@ -56,7 +56,7 @@ function verdictOf(descriptor: Validator, value: unknown): Verdict {
             path: ['field'],
             value,
             data: { field: value },
-            context: undefined,
+            env: undefined,
         });
 
         return 'pass';
@@ -317,7 +317,7 @@ describe('option pass-through: the string-pattern overload carries the same data
                 path: ['field'],
                 value: 'zzz',
                 data: {},
-                context: undefined,
+                env: undefined,
             });
 
             throw new Error('expected the validator to throw');
@@ -339,7 +339,7 @@ describe('option pass-through: the string-pattern overload carries the same data
             path: ['field'],
             value: 'abbbc',
             data: {},
-            context: undefined,
+            env: undefined,
         });
 
         expect(out).toBe('abbbc');
@@ -357,7 +357,7 @@ function codeOf(descriptor: Validator, value: unknown): string | undefined {
             path: ['field'],
             value,
             data: { field: value },
-            context: undefined,
+            env: undefined,
         });
 
         return undefined;
@@ -431,7 +431,7 @@ describe('assertNumericRange: the bound ladder order decides data, not just code
                 path: ['field'],
                 value,
                 data: { field: value },
-                context: undefined,
+                env: undefined,
             });
 
             return undefined;

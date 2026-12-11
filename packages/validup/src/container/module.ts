@@ -11,11 +11,6 @@ import {
     pathToArray,
     setPathValue,
 } from 'pathtrace';
-import type {
-    IResultCache,
-    ResultCacheOutcome,
-    ResultCacheSnapshot,
-} from '../cache';
 import { GroupKey } from '../constants';
 import type { DescribeOptions, JSONSchema } from '../describe';
 import { describeContainer, describeMounts, useDescribeContext } from '../describe/helpers';
@@ -32,31 +27,42 @@ import {
 } from '../helpers';
 import { hasOwnProperty, isObject } from '../utils';
 import type { TwinBody } from 'twinop';
-import { op, runTwinAsync, runTwinSync } from 'twinop';
-import type {
-    Validator,
-    ValidatorContext,
-    ValidatorFn,
-} from '../validator';
-import { isValidator } from '../validator';
-import { isContainer } from './check';
+import { runTwinAsync, runTwinSync } from 'twinop';
+import type { IBuilder } from '../builder/types';
+import type { ValidatorContext } from '../validator';
 import type {
     ContainerInput,
     ContainerOptions,
     ContainerRunOptions,
     IContainer,
-    Mount,
     MountOptions,
+    MountTarget,
     Result,
 } from './types';
+import type { Mount } from './unit';
+import {
+    inheritRunOptions,
+    invokeUnit,
+    isContainerUnit,
+    isMountTarget,
+    isValidatorUnit,
+    toUnit,
+    unitSideEffect,
+} from './unit';
 import type { Issue } from '@ebec/core';
 import { defineIssueGroup, defineIssueItem, prefixIssuePath } from '@ebec/core';
-import { RunSyncViolationError, assertSyncOutcome } from './run-sync-violation';
 import { PathsStrictViolationError } from './paths-strict-violation';
 import { isStructuralThrow } from './structural-throw';
 // Leaf module: `helpers/invoke.ts` is internal and not in the helpers barrel.
 import { isContainerIssue } from '../helpers/invoke';
-import { canonicalizePath, matchPathKey, segmentsToPath } from '../helpers/path-key';
+import {
+    canonicalizePath,
+    compilePath,
+    joinPathKey,
+    matchPathKey,
+    segmentsToPath,
+} from '../helpers/path-key';
+import { memo } from '../cache/memo';
 
 /**
  * Bundle of state the error path needs from the surrounding run loop.
@@ -107,6 +113,49 @@ type MountKeyPlan = {
 };
 
 /**
+ * One run's container-level settings, resolved once before any mount.
+ */
+type RunScope = {
+    pathsToInclude: string[] | undefined,
+    pathsToExclude: string[] | undefined,
+    pathsStrict: boolean,
+};
+
+/**
+ * What one mount contributed. `filtered` mounts do not count toward
+ * `oneOf`'s item count; `ok` carries the output entries to write; `fail`
+ * carries the error and the attribution the fold needs.
+ */
+type MountOutcome = { type: 'filtered' } |
+    { type: 'ok', entries: [string, unknown][] } |
+    {
+        type: 'fail',
+        error: unknown,
+        value: unknown,
+        keyParts: PropertyKey[],
+        pathRelative: PropertyKey | undefined,
+    };
+
+/**
+ * The accumulator both drivers fold outcomes into.
+ */
+type FoldState = {
+    output: Record<string, any>,
+    issues: Issue[],
+    itemCount: number,
+    errorCount: number,
+};
+
+function createFoldState(): FoldState {
+    return {
+        output: {},
+        issues: [],
+        itemCount: 0,
+        errorCount: 0,
+    };
+}
+
+/**
  * Outcome of the optional gate for one `(mount, value)` pair.
  *
  * - `skip: false` — the mount runs normally.
@@ -130,7 +179,7 @@ export class Container<
 > implements IContainer<T, C> {
     protected options : ContainerOptions<T>;
 
-    protected items : Mount<C>[];
+    private items : Mount<C>[];
 
     // ----------------------------------------------
 
@@ -143,22 +192,22 @@ export class Container<
 
     // ----------------------------------------------
 
-    mount(container: IContainer<any, any>) : void;
+    mount(container: IContainer<any, any> | IBuilder<any, any>) : void;
 
     mount(
         options: MountOptions,
-        container: IContainer<any, any>
+        container: IContainer<any, any> | IBuilder<any, any>
     ): void;
 
     mount(
         key: Path<T> | (string & {}),
-        data: IContainer<any, any> | ValidatorFn<C> | Validator<C>
+        target: MountTarget<C>
     ) : void;
 
     mount(
         key: Path<T> | (string & {}),
         options: MountOptions,
-        data: IContainer<any, any> | ValidatorFn<C> | Validator<C>
+        target: MountTarget<C>
     ) : void;
 
     mount(...args: any[]) : void {
@@ -173,12 +222,8 @@ export class Container<
         let path : string | undefined;
         let pathSeen = false;
 
-        let data: IContainer<any, any> | ValidatorFn<C> | Validator<C> | undefined;
-        let dataSeen = false;
-        // Tracked separately so we don't re-detect on store — `isContainer` /
-        // `isValidator` walk the value once each here, then the
-        // result is consulted directly when we push onto `this.items`.
-        let dataKind: 'container' | 'validator' | 'descriptor' | undefined;
+        let target: unknown;
+        let targetSeen = false;
 
         let options: MountOptions = {};
         let optionsSeen = false;
@@ -195,43 +240,15 @@ export class Container<
                 continue;
             }
 
-            if (typeof arg === 'function') {
-                if (dataSeen) {
+            // Checked before the generic options branch: every mount target
+            // except a bare function is an object too.
+            if (isMountTarget(arg)) {
+                if (targetSeen) {
                     throw new SyntaxError('mount() received multiple validator/container arguments.');
                 }
 
-                dataSeen = true;
-                data = arg;
-                dataKind = 'validator';
-
-                continue;
-            }
-
-            if (isContainer(arg)) {
-                if (dataSeen) {
-                    throw new SyntaxError('mount() received multiple validator/container arguments.');
-                }
-
-                dataSeen = true;
-                data = arg;
-                dataKind = 'container';
-
-                continue;
-            }
-
-            // Descriptor check goes BEFORE the generic `isObject` branch:
-            // a `Validator` is an object that happens to carry
-            // a `run` function but lacks `safeRun`, distinguishing it from
-            // both `MountOptions` (no `run`) and `IContainer` (has both
-            // `run` and `safeRun`).
-            if (isValidator(arg)) {
-                if (dataSeen) {
-                    throw new SyntaxError('mount() received multiple validator/container arguments.');
-                }
-
-                dataSeen = true;
-                data = arg;
-                dataKind = 'descriptor';
+                targetSeen = true;
+                target = arg;
 
                 continue;
             }
@@ -246,67 +263,32 @@ export class Container<
             }
         }
 
+        if (!targetSeen) {
+            throw new SyntaxError('No container/validator could be extracted from the fn arguments.');
+        }
+
+        const unit = toUnit<C>(target, 'mount() target');
+
         if (
-            dataKind !== 'container' &&
+            !isContainerUnit(unit) &&
             (typeof path === 'undefined' || path.length === 0)
         ) {
             throw new SyntaxError('Only a container can be mounted without a key.');
         }
 
-        if (typeof data === 'undefined' || typeof dataKind === 'undefined') {
-            throw new SyntaxError('No container/validator could be extracted from the fn arguments.');
-        }
-
-        if (typeof path === 'string' && path.length > 0) {
-            const segments = pathToArray(path);
-
-            const hasWildcard = segments.some((segment) => segment === '*' || segment === '**' || segment === '[*]');
-
-            if (hasWildcard) {
-                throw new SyntaxError(`Wildcard mount paths are not supported (got "${path}"). Mount the collection key and use arrayOf() for arrays or recordOf() for records.`);
-            }
-
-            // One canonical spelling per location (`foo.1` and `foo[1]` both
-            // become `foo[1]`), so output reads/writes, cache keys, issue
-            // paths and describe() agree on its identity. Path filters match
-            // segment by segment (`matchPathKey`), so either spelling works
-            // there too.
-            path = segmentsToPath(segments);
-        }
-
-        if (dataKind === 'container') {
-            this.items.push({
-                options,
-                data: data as IContainer<any, any>,
-                path,
-                type: 'container',
-            });
-
-            return;
-        }
-
-        if (dataKind === 'descriptor') {
-            const descriptor = data as Validator<C>;
-
-            this.items.push({
-                options,
-                data: descriptor.run,
-                path,
-                type: 'validator',
-                sideEffect: descriptor.sideEffect,
-                // Bound so a method-style `describe` keeps its `this`, matching
-                // the bound call `describeTarget` makes on a descriptor.
-                ...(typeof descriptor.describe === 'function' ? { describe: descriptor.describe.bind(descriptor) } : {}),
-            });
-
-            return;
-        }
+        // Parsed and validated once, here: one canonical spelling per
+        // location (`foo.1` and `foo[1]` both become `foo[1]`), so output
+        // reads/writes, cache keys, issue paths and describe() agree on its
+        // identity, and a path that could never resolve fails at mount time.
+        const compiled = typeof path === 'string' && path.length > 0 ?
+            compilePath(path) :
+            { key: '', segments: [] };
 
         this.items.push({
+            unit,
             options,
-            data: data as ValidatorFn<C>,
-            path,
-            type: 'validator',
+            path: compiled.key,
+            segments: compiled.segments,
         });
     }
 
@@ -352,55 +334,28 @@ export class Container<
     }
 
     /**
-     * The single mount-resolution loop behind {@link Container.run} and
-     * {@link Container.runSync}.
+     * The sequential driver behind {@link Container.run} and
+     * {@link Container.runSync}: one {@link Container.mountStep} per mount,
+     * folded in registration order.
      *
-     * Written as a **twin body** (the `twinop` package): the two impure edges,
-     * invoking a validator and descending into a nested container, are yielded
-     * as `op(asyncThunk, syncThunk)` pairs, and the driver chosen by the public
-     * method (`runTwinAsync` / `runTwinSync`) executes the matching side. Effect
-     * errors are thrown back in at the `yield` site, so the cache-write and
-     * issue-collection `try`/`catch` blocks below run identically in both
-     * variants, with no second copy of the loop to keep in lockstep.
-     *
-     * The sync thunks own the two structural probes that only `runSync` needs:
-     * a nested container that doesn't implement `runSync`, and a validator that
-     * returned a thenable. Both throw `RunSyncViolationError`, which the async
-     * side cannot produce.
-     *
-     * `runParallel` deliberately does NOT share this body — a generator is
-     * sequential by construction, and expressing "launch every mount, then
-     * settle" through it would mean yielding batches and giving up the
-     * chain-read. It shares the extracted per-key helpers instead
-     * (`prepareMountKey` / `resolveOptionalDirective` / `buildChildRunOptions` /
-     * `buildValidatorContext`).
-     *
-     * `sync` names the driver so validators can see it on
-     * `ValidatorContext.sync`. It is a driver fact rather than a run option:
-     * a nested container inherits it because the sync thunk calls
-     * `child.runSync`, which passes `true` again.
+     * Written as a **twin body** (the `twinop` package): the impure edges are
+     * yielded as `op(asyncThunk, syncThunk)` pairs inside each step, and the
+     * driver chosen by the public method (`runTwinAsync` / `runTwinSync`)
+     * executes the matching side. `sync` names the driver so validators can
+     * see it on `ValidatorContext.sync`; a nested container inherits it
+     * because the sync side calls `child.runSync`.
      */
     private * runBody(
         data: ContainerInput<T>,
         options: ContainerRunOptions<T, C>,
         sync: boolean,
     ): TwinBody<T> {
-        const { pathsToInclude, pathsToExclude } = this.resolveContainerFilters(options);
-        const pathsStrict = this.resolvePathsStrict(options);
-
-        // Structural pre-flight — throws before any validator runs.
-        this.assertPathsStrict(pathsStrict, data, pathsToInclude, pathsToExclude, options.path);
-
-        const output: Record<string, any> = {};
-        const issues: Issue[] = [];
-
-        let itemCount = 0;
-        let errorCount = 0;
+        const scope = this.resolveRunScope(options);
+        const state = createFoldState();
 
         for (let i = 0; i < this.items.length; i++) {
-            // Pre-mount abort check — cheap and short-circuits cleanly without
-            // entering the per-mount try/catch (so aborts don't get rewritten
-            // into validation issues).
+            // Pre-mount abort check: short-circuits cleanly without entering
+            // the step (so aborts don't get rewritten into validation issues).
             options.signal?.throwIfAborted();
 
             const item = this.items[i];
@@ -409,230 +364,32 @@ export class Container<
                 continue;
             }
 
-            let pathCount = 0;
-            let pathFailed = false;
-            const branchStart = issues.length;
+            const outcome = yield* this.mountStep(item, data, state.output, options, scope, sync);
 
-            // One key per mount since wildcard paths were removed. The
-            // single-iteration loop is kept so its body's `continue` (filter
-            // skip) and the per-item path bookkeeping stay unchanged;
-            // unrolling it would re-indent the whole body for no behavior
-            // change.
-            const keys: string[] = [item.path ?? ''];
-
-            for (const key of keys) {
-                // Declared outside the `try` so the catch can attribute a
-                // pre-dispatch throw: `plan` is `undefined` when
-                // `prepareMountKey` itself threw, and `value` is whatever the
-                // read managed to produce.
-                let plan: MountKeyPlan | undefined;
-                let value: unknown;
-
-                try {
-                    plan = this.prepareMountKey(item, key, options, pathsToInclude, pathsToExclude);
-
-                    if (key.length > 0) {
-                        value = hasOwnProperty(output, key) ?
-                            output[key] :
-                            getPathValue(data, key);
-                    } else {
-                        value = data;
-                    }
-
-                    if (plan.filter.skip) {
-                        continue;
-                    }
-
-                    const optional = this.resolveOptionalDirective(item, value, options);
-
-                    if (optional.skip) {
-                        if (optional.write) {
-                            output[key] = optional.value;
-                        }
-                    } else if (item.type === 'container') {
-                        const child = item.data;
-                        const childInput = isObject(value) ? value : {};
-                        const childOptions = this.buildChildRunOptions(options, key, plan, pathsStrict);
-
-                        const tmp: Record<string, any> = yield* op(
-                            () => child.run(childInput, childOptions),
-                            () => {
-                                const childRunSync = (
-                                    child as IContainer<any, any> & {
-                                        runSync?: (...args: any[]) => any
-                                    }
-                                ).runSync;
-
-                                if (typeof childRunSync !== 'function') {
-                                    throw new RunSyncViolationError(`runSync: nested container at "${key || '<root>'}" does not implement runSync`);
-                                }
-
-                                return childRunSync.call(child, childInput, childOptions);
-                            },
-                        );
-
-                        const tmpKeys = Object.keys(tmp);
-
-                        for (const tmpKey of tmpKeys) {
-                            output[this.mergePaths(key, tmpKey)] = tmp[tmpKey];
-                        }
-                    } else if (item.type === 'validator') {
-                        const snapshot: ResultCacheSnapshot = {
-                            value,
-                            context: options.context,
-                            group: options.group,
-                        };
-                        const cached = this.resolveCachedOutcome(item, key, snapshot, options.cache);
-
-                        if (cached) {
-                            if (cached.ok) {
-                                output[key] = cached.value;
-                            } else {
-                                // Replay the prior error through the same outer-catch
-                                // path so issue construction (path prefixing, optional
-                                // stamping) runs with the *current* `keyParts` — vital
-                                // when the same container is mounted under different
-                                // parents across runs.
-                                throw cached.error;
-                            }
-                        } else {
-                            const validator = item.data;
-                            const ctx = this.buildValidatorContext(key, plan, value, data, options, sync);
-
-                            try {
-                                const result = yield* op(
-                                    () => validator(ctx),
-                                    () => assertSyncOutcome(
-                                        validator(ctx),
-                                        `runSync: validator at "${key || '<root>'}" returned a Promise`,
-                                    ),
-                                );
-
-                                output[key] = result;
-                                this.writeCachedOutcome(
-                                    item,
-                                    key,
-                                    snapshot,
-                                    { ok: true, value: result },
-                                    options.cache,
-                                    options.signal,
-                                );
-                            } catch (e) {
-                                // Structural throws are graph-level errors, not
-                                // validation outcomes — don't pollute the cache with
-                                // one the next run might reach through different
-                                // mounts.
-                                //
-                                // Pinned by `cache.spec.ts` → "does not cache a
-                                // RunSyncViolationError": drop this guard and a
-                                // failed `runSync` poisons the slot, so the next
-                                // *async* `run()` replays the violation through
-                                // `collectExecutionFailure` — which rethrows it
-                                // structurally — instead of succeeding. The same
-                                // now holds for `PathsStrictViolationError`, which a
-                                // validator driving its own strict child container
-                                // can raise and which used to be cached here.
-                                //
-                                // `runParallel`'s cache-write catch applies the
-                                // identical guard — the two sites must agree, or a
-                                // shared `ResultCache` handed to both run modes
-                                // would replay entries one of them refuses to write.
-                                if (!isStructuralThrow(e, options.signal)) {
-                                    this.writeCachedOutcome(
-                                        item,
-                                        key,
-                                        snapshot,
-                                        { ok: false, error: e },
-                                        options.cache,
-                                        options.signal,
-                                    );
-                                }
-
-                                throw e;
-                            }
-                        }
-                    }
-                } catch (e) {
-                    const attribution = plan || this.describeKey(key);
-
-                    this.collectExecutionFailure({
-                        error: e,
-                        item,
-                        value,
-                        keyParts: attribution.keyParts,
-                        pathRelative: attribution.pathRelative,
-                        issues,
-                        signal: options.signal,
-                    });
-                    pathFailed = true;
-                }
-
-                pathCount++;
-            }
-
-            if (pathCount > 0) {
-                itemCount++;
-
-                if (pathFailed) {
-                    errorCount++;
-                    this.wrapBranchForOneOf(issues, branchStart, item, i);
-                }
-            }
+            this.foldOutcome(state, outcome, item, i, options);
         }
 
-        return this.finalizeOutput(output, options, issues, errorCount, itemCount);
+        return this.finalizeOutput(state.output, options, state.issues, state.errorCount, state.itemCount);
     }
 
     /**
-     * Parallel-execution variant of `run()`. All mounts kick off their
-     * promises eagerly and the results are merged after `Promise.allSettled`.
-     * See `ContainerRunOptions.parallel` for the trade-off note.
-     *
-     * Shares every per-key helper with the sequential twin body
-     * (`prepareMountKey` / `resolveOptionalDirective` / `buildChildRunOptions` /
-     * `buildValidatorContext` / the cache pair) but keeps its own scheduling
-     * loop — see the note on {@link Container.runBody} for why it can't be a
-     * third twin driver.
+     * The parallel driver: starts every mount's step at once, then folds the
+     * outcomes in registration order, exactly as {@link Container.runBody}
+     * does. Each step reads `data` only: a sibling's output may not exist yet,
+     * so the sequential chain-read is not available here.
      */
     private async runParallel(
         data: ContainerInput<T>,
         options: ContainerRunOptions<T, C>,
     ): Promise<T> {
-        const { pathsToInclude, pathsToExclude } = this.resolveContainerFilters(options);
-        const pathsStrict = this.resolvePathsStrict(options);
+        const scope = this.resolveRunScope(options);
+        const state = createFoldState();
 
-        // Structural pre-flight — throws before any mount's promise is created.
-        this.assertPathsStrict(pathsStrict, data, pathsToInclude, pathsToExclude, options.path);
-
-        const output: Record<string, any> = {};
-        const issues: Issue[] = [];
-
-        type KeyTask = {
-            key: string,
-            keyParts: PropertyKey[],
-            pathRelative: PropertyKey | undefined,
-            // Retained for `collectExecutionFailure` so it can re-evaluate
-            // predicate-optional mounts at error time.
-            value: unknown,
-            promise: Promise<unknown>,
-            kind: 'container' | 'validator',
-        };
-
-        type ItemGroup = {
-            item: Mount<C>,
-            // Original registration index in `this.items`. Tracked separately
-            // from the position in `itemGroups` because group-filtered mounts
-            // are dropped from `itemGroups` — without this, `data.branch`
-            // emitted by `wrapBranchForOneOf` would not match the
-            // registration order seen by the consumer.
-            mountIndex: number,
-            tasks: KeyTask[],
-            // optional/skip paths that completed inline still count toward
-            // the per-item pathCount used for oneOf / errorCount tracking.
-            syncPathCount: number,
-        };
-
-        const itemGroups: ItemGroup[] = [];
+        const scheduled: {
+            item: Mount<C>, 
+            index: number, 
+            outcome: Promise<MountOutcome> 
+        }[] = [];
 
         for (let i = 0; i < this.items.length; i++) {
             options.signal?.throwIfAborted();
@@ -643,262 +400,182 @@ export class Container<
                 continue;
             }
 
-            const tasks: KeyTask[] = [];
-            let syncPathCount = 0;
-
-            // Single-iteration loop, see the twin body.
-            const keys: string[] = [item.path ?? ''];
-
-            for (const key of keys) {
-                // See the twin body's copy of this block: `plan` stays
-                // `undefined` when `prepareMountKey` itself threw, and the
-                // catch below turns any pre-dispatch throw into a rejected
-                // task instead of letting it escape the scheduling loop.
-                let plan: MountKeyPlan | undefined;
-                let value: unknown;
-                let promise: Promise<unknown>;
-
-                try {
-                    plan = this.prepareMountKey(item, key, options, pathsToInclude, pathsToExclude);
-
-                    if (key.length > 0) {
-                        // Parallel mode reads `data` only — `output[key]` from a
-                        // sibling mount is intentionally NOT consulted (the
-                        // sibling may not have completed yet).
-                        value = getPathValue(data, key);
-                    } else {
-                        value = data;
-                    }
-
-                    if (plan.filter.skip) {
-                        continue;
-                    }
-
-                    const optional = this.resolveOptionalDirective(item, value, options);
-
-                    if (optional.skip) {
-                        if (optional.write) {
-                            output[key] = optional.value;
-                        }
-
-                        syncPathCount++;
-
-                        continue;
-                    }
-
-                    promise = this.ownRejection(
-                        this.dispatchParallelMount(item, key, plan, value, data, options, pathsStrict),
-                    );
-                } catch (e) {
-                    // Materialized as a rejected task so the single merge loop
-                    // below folds pre-dispatch and validator failures through
-                    // the same `collectExecutionFailure` path, preserving both
-                    // registration order and the sibling mounts' issues.
-                    promise = this.ownRejection(Promise.reject(e));
-                }
-
-                const attribution = plan || this.describeKey(key);
-
-                tasks.push({
-                    key,
-                    keyParts: attribution.keyParts,
-                    pathRelative: attribution.pathRelative,
-                    value,
-                    promise,
-                    kind: item.type,
-                });
-            }
-
-            if (tasks.length > 0 || syncPathCount > 0) {
-                itemGroups.push({
-                    item,
-                    mountIndex: i,
-                    tasks,
-                    syncPathCount,
-                });
-            }
+            scheduled.push({
+                item,
+                index: i,
+                outcome: this.ownRejection(runTwinAsync(this.mountStep(item, data, undefined, options, scope, false))),
+            });
         }
 
-        // Wait for all groups concurrently. Promises were already kicked off
-        // eagerly above; this just collects their settled state.
-        const settledByGroup = await Promise.all(itemGroups.map(
-            (group) => Promise.allSettled(group.tasks.map((t) => t.promise)),
-        ));
+        const outcomes = await Promise.all(scheduled.map((entry) => entry.outcome));
 
-        // Re-check the abort signal after settling. Sequential `run`/`runSync`
-        // probe between every mount; the parallel variant can only check here
-        // and before `finalizeOutput`. Without this, validators that ignore
-        // `ctx.signal` would let an aborted run resolve to a successful result.
+        // Sequential runs probe between every mount; the parallel variant can
+        // only check once everything settled. Without this, validators that
+        // ignore `ctx.signal` would let an aborted run resolve successfully.
         options.signal?.throwIfAborted();
 
-        let itemCount = 0;
-        let errorCount = 0;
-
-        for (const [i, {
-            item,
-            mountIndex,
-            tasks,
-            syncPathCount,
-        }] of itemGroups.entries()) {
-            const settled = settledByGroup[i];
-
-            let pathFailed = false;
-            const branchStart = issues.length;
-
-            for (const [j, task] of tasks.entries()) {
-                const result = settled[j];
-
-                if (result.status === 'fulfilled') {
-                    if (task.kind === 'container') {
-                        const tmp = result.value as Record<string, any>;
-                        const tmpKeys = Object.keys(tmp);
-
-                        for (const tmpKey of tmpKeys) {
-                            output[this.mergePaths(task.key, tmpKey)] = tmp[tmpKey];
-                        }
-                    } else {
-                        output[task.key] = result.value;
-                    }
-                } else {
-                    this.collectExecutionFailure({
-                        error: result.reason,
-                        item,
-                        value: task.value,
-                        keyParts: task.keyParts,
-                        pathRelative: task.pathRelative,
-                        issues,
-                        signal: options.signal,
-                    });
-                    pathFailed = true;
-                }
-            }
-
-            if (tasks.length + syncPathCount > 0) {
-                itemCount++;
-
-                if (pathFailed) {
-                    errorCount++;
-                    // Use the original registration index so `data.branch`
-                    // matches the registration order regardless of group
-                    // filtering — sequential `run()` / `runSync()` already
-                    // pass the registration index directly.
-                    this.wrapBranchForOneOf(issues, branchStart, item, mountIndex);
-                }
-            }
+        for (const [i, entry] of scheduled.entries()) {
+            this.foldOutcome(state, outcomes[i], entry.item, entry.index, options);
         }
 
-        // Final guard before returning a (potentially successful) value — if
-        // the run was aborted after the post-settle check but before the merge
-        // loop finished, propagate the abort instead of returning stale data.
         options.signal?.throwIfAborted();
 
-        return this.finalizeOutput(output, options, issues, errorCount, itemCount);
+        return this.finalizeOutput(state.output, options, state.issues, state.errorCount, state.itemCount);
     }
 
     /**
-     * Claim ownership of a scheduled mount's rejection.
+     * Resolve one run's container-level settings once, before any mount.
+     * The strict pre-flight throws here, before anything runs.
+     */
+    private resolveRunScope(options: ContainerRunOptions<T, C>): RunScope {
+        const { pathsToInclude, pathsToExclude } = this.resolveContainerFilters(options);
+        const pathsStrict = this.resolvePathsStrict(options);
+
+        this.assertPathsStrict(pathsStrict, pathsToInclude, pathsToExclude, options.path);
+
+        return {
+            pathsToInclude, 
+            pathsToExclude, 
+            pathsStrict, 
+        };
+    }
+
+    /**
+     * Apply one mount's outcome. Both drivers call this in registration
+     * order, so output keys, issue order and oneOf branch indices agree.
+     */
+    private foldOutcome(
+        state: FoldState,
+        outcome: MountOutcome,
+        item: Mount<C>,
+        index: number,
+        options: ContainerRunOptions<T, C>,
+    ): void {
+        if (outcome.type === 'filtered') {
+            return;
+        }
+
+        state.itemCount++;
+
+        if (outcome.type === 'ok') {
+            for (const [key, value] of outcome.entries) {
+                state.output[key] = value;
+            }
+
+            return;
+        }
+
+        const branchStart = state.issues.length;
+
+        this.collectExecutionFailure({
+            error: outcome.error,
+            item,
+            value: outcome.value,
+            keyParts: outcome.keyParts,
+            pathRelative: outcome.pathRelative,
+            issues: state.issues,
+            signal: options.signal,
+        });
+
+        state.errorCount++;
+        this.wrapBranchForOneOf(state.issues, branchStart, item, index);
+    }
+
+    /**
+     * Resolve and run one mount, as a twin body. Never throws: every failure,
+     * including one raised before dispatch (the value read, the optional
+     * predicate), becomes a `fail` outcome attributed to the mount, so a
+     * sibling's collected issues are never discarded. Structural throws are
+     * re-raised by {@link Container.collectExecutionFailure} when folded.
      *
-     * `runParallel` creates every mount's promise eagerly and only attaches
-     * `Promise.allSettled` after the whole scheduling loop has run. Any
-     * rejection settling in that window — or, worse, any throw that escapes
-     * the loop before `allSettled` is reached at all — is unowned, and Node's
-     * default `--unhandled-rejections=throw` (this package requires Node >=
-     * 24) terminates the process.
-     *
-     * The no-op subscriber below is a *second* consumer, discarded
-     * immediately; the original promise is returned unchanged, so
-     * `Promise.allSettled` still observes the real settlement and no outcome
-     * is swallowed.
+     * `output` is the sequential driver's accumulated output, consulted first
+     * so a mount sees a previous mount's result for the same key; the
+     * parallel driver passes `undefined` and reads `data` only.
+     */
+    private * mountStep(
+        item: Mount<C>,
+        data: ContainerInput<T>,
+        output: Record<string, any> | undefined,
+        options: ContainerRunOptions<T, C>,
+        scope: RunScope,
+        sync: boolean,
+    ): TwinBody<MountOutcome> {
+        const key = item.path;
+        const plan = this.prepareMountKey(item, options, scope.pathsToInclude, scope.pathsToExclude);
+
+        if (plan.filter.skip) {
+            return { type: 'filtered' };
+        }
+
+        let value: unknown;
+
+        try {
+            if (key.length > 0) {
+                value = output && hasOwnProperty(output, key) ?
+                    output[key] :
+                    getPathValue(data, key);
+            } else {
+                value = data;
+            }
+
+            const optional = this.resolveOptionalDirective(item, value, options);
+
+            if (optional.skip) {
+                return { type: 'ok', entries: optional.write ? [[key, optional.value]] : [] };
+            }
+
+            const ctx = this.buildValidatorContext(key, plan, value, data, options, sync);
+
+            if (isContainerUnit(item.unit)) {
+                const tmp = (yield* invokeUnit(
+                    item.unit,
+                    ctx,
+                    this.buildChildRunOptions(options, key, plan, scope.pathsStrict),
+                    `nested container at "${key || '<root>'}"`,
+                )) as Record<string, any>;
+
+                return {
+                    type: 'ok',
+                    entries: Object.entries(tmp).map(([tmpKey, tmpValue]) => [joinPathKey(key, tmpKey), tmpValue]),
+                };
+            }
+
+            const result = yield* memo({
+                cache: options.cache,
+                mount: item,
+                path: segmentsToPath(plan.pathAbsolute),
+                snapshot: {
+                    value,
+                    env: options.env,
+                    group: options.group,
+                },
+                eligible: isValidatorUnit(item.unit) && unitSideEffect(item.unit) !== true,
+                signal: options.signal,
+            }, () => invokeUnit(item.unit, ctx, {}, `validator at "${key || '<root>'}"`));
+
+            return { type: 'ok', entries: [[key, result]] };
+        } catch (e) {
+            return {
+                type: 'fail',
+                error: e,
+                value,
+                keyParts: plan.keyParts,
+                pathRelative: plan.pathRelative,
+            };
+        }
+    }
+
+    /**
+     * Claim ownership of a scheduled step's rejection. A step never rejects
+     * by design, but `runParallel` only awaits after the whole scheduling
+     * loop: an unexpected rejection in that window would otherwise be
+     * unowned, and Node's default `--unhandled-rejections=throw` terminates
+     * the process. The original promise is returned unchanged.
      */
     private ownRejection<P extends Promise<unknown>>(promise: P): P {
-        promise.catch(() => { /* ownership only — see doc comment */ });
+        promise.catch(() => { /* ownership only */ });
 
         return promise;
-    }
-
-    /**
-     * Create the in-flight promise for one scheduled mount. Extracted from
-     * `runParallel`'s scheduling loop so the loop body reads as
-     * "resolve, gate, dispatch" and the pre-dispatch `try` stays legible.
-     */
-    private dispatchParallelMount(
-        item: Mount<C>,
-        key: string,
-        plan: MountKeyPlan,
-        value: unknown,
-        data: ContainerInput<T>,
-        options: ContainerRunOptions<T, C>,
-        pathsStrict: boolean,
-    ): Promise<unknown> {
-        if (item.type === 'container') {
-            return item.data.run(
-                isObject(value) ? value : {},
-                this.buildChildRunOptions(options, key, plan, pathsStrict, true),
-            );
-        }
-
-        const snapshot: ResultCacheSnapshot = {
-            value,
-            context: options.context,
-            group: options.group,
-        };
-
-        const cached = this.resolveCachedOutcome(item, key, snapshot, options.cache);
-
-        if (cached) {
-            // Materialize cached outcomes as already-settled promises
-            // so the existing `Promise.allSettled` merge loop handles
-            // them identically to fresh runs — no parallel-specific
-            // replay code path.
-            return cached.ok ?
-                Promise.resolve(cached.value) :
-                Promise.reject(cached.error);
-        }
-
-        // Wrap sync validators in a microtask so the surrounding
-        // `Promise.allSettled` always sees a thenable. Cache writes happen
-        // inside the wrapper so the entry is persisted before the promise
-        // settles.
-        const validator = item.data;
-        const ctx = this.buildValidatorContext(key, plan, value, data, options, false);
-
-        return (async () => {
-            try {
-                const result = await validator(ctx);
-
-                this.writeCachedOutcome(
-                    item,
-                    key,
-                    snapshot,
-                    { ok: true, value: result },
-                    options.cache,
-                    options.signal,
-                );
-
-                return result;
-            } catch (e) {
-                // Structural violations are not validation outcomes — the
-                // validator graph is wrong, not the input — so they must not
-                // be remembered and replayed on a later hit. The twin body
-                // carves out the same class of throw at its own cache-write
-                // site; this one previously had no filter at all, so a
-                // `RunSyncViolationError` or `PathsStrictViolationError`
-                // raised by a validator driving its own child container was
-                // cached and replayed.
-                if (!isStructuralThrow(e, options.signal)) {
-                    this.writeCachedOutcome(
-                        item,
-                        key,
-                        snapshot,
-                        { ok: false, error: e },
-                        options.cache,
-                        options.signal,
-                    );
-                }
-
-                throw e;
-            }
-        })();
     }
 
     async safeRun(input: ContainerInput<T> = {}, options: ContainerRunOptions<T, C> = {}): Promise<Result<T>> {
@@ -983,7 +660,7 @@ export class Container<
     describe(options: DescribeOptions = {}): JSONSchema {
         const { pathsToInclude, pathsToExclude } = this.resolveContainerFilters({});
         const mounts = this.items.filter((item) => this.isItemGroupIncluded(item, options.group) &&
-            !resolvePathFilter(pathsToInclude, pathsToExclude, item.path ?? '', item.type === 'container').skip);
+            !resolvePathFilter(pathsToInclude, pathsToExclude, item.path, isContainerUnit(item.unit)).skip);
 
         const { context, options: nested } = useDescribeContext(options);
 
@@ -995,17 +672,17 @@ export class Container<
      * dispatch: the split path parts, the absolute path handed to validators
      * and child containers, and the include/exclude verdict.
      *
-     * Shared verbatim by the twin body and `runParallel`. The mount's input
+     * Called by `mountStep` for both drivers. The mount's input
      * `value` is deliberately NOT read here — see {@link MountKeyPlan}.
      */
     private prepareMountKey(
         item: Mount<C>,
-        key: string,
         options: ContainerRunOptions<T, C>,
         pathsToInclude: string[] | undefined,
         pathsToExclude: string[] | undefined,
     ): MountKeyPlan {
-        const keyParts = key ? pathToArray(key) : [];
+        // Copied per run: issue paths are built from it and handed to callers.
+        const keyParts = [...item.segments];
 
         return {
             keyParts,
@@ -1017,8 +694,8 @@ export class Container<
             filter: resolvePathFilter(
                 pathsToInclude,
                 pathsToExclude,
-                key,
-                item.type === 'container',
+                item.path,
+                isContainerUnit(item.unit),
             ),
         };
     }
@@ -1111,22 +788,6 @@ export class Container<
         return item.options.optional === true;
     }
 
-    /**
-     * Attribution fallback for a throw raised before a {@link MountKeyPlan}
-     * exists — path expansion, key preparation, or the mount's value read.
-     *
-     * Produces the same `keyParts` / `pathRelative` pair `prepareMountKey`
-     * would have, so a pre-dispatch failure is attributed to the mount that
-     * caused it rather than surfacing path-less.
-     */
-    private describeKey(key: string): {
-        keyParts: PropertyKey[],
-        pathRelative: PropertyKey | undefined,
-    } {
-        const keyParts: PropertyKey[] = key ? pathToArray(key) : [];
-
-        return { keyParts, pathRelative: keyParts.at(-1) };
-    }
 
     /**
      * Build the option bag forwarded into a nested container's `run` /
@@ -1138,12 +799,12 @@ export class Container<
         key: string,
         plan: MountKeyPlan,
         pathsStrict: boolean,
-        parallel = false,
     ): ContainerRunOptions<any, C> {
         return {
-            group: options.group,
+            ...inheritRunOptions(options, plan.pathAbsolute),
+            // Narrowing only a direct mount gets: an element of `compose` /
+            // `arrayOf` / `recordOf` has no mount key to narrow by.
             flat: true,
-            path: plan.pathAbsolute,
             pathsToInclude: plan.filter.pathsToInclude,
             pathsToExclude: plan.filter.pathsToExclude,
             // Not forwarded into keyless (`key === ''`) children: they share
@@ -1153,15 +814,6 @@ export class Container<
             // spot.
             ...(pathsStrict && key.length > 0 ? { pathsStrict: true } : {}),
             defaults: resolveDefaults(options.defaults, key),
-            context: options.context,
-            signal: options.signal,
-            cache: options.cache,
-            ...(parallel ? { parallel: true } : {}),
-            optionalValue: options.optionalValue,
-            // Presence, not value — see `resolveOptionalDirective`. The child
-            // must see the layer's intent (emit-undefined vs. not-set) verbatim.
-            ...(hasOwnProperty(options, 'optionalAs') ?
-                { optionalAs: options.optionalAs } : {}),
         };
     }
 
@@ -1183,91 +835,17 @@ export class Container<
             value,
             data: data as Record<string, any>,
             group: options.group,
-            context: options.context as C,
+            env: options.env as C,
             signal: options.signal,
             cache: options.cache,
             sync,
+            ...(options.parallel && !sync ? { parallel: true } : {}),
+            ...(typeof options.optionalValue !== 'undefined' ? { optionalValue: options.optionalValue } : {}),
+            ...(hasOwnProperty(options, 'optionalAs') ? { optionalAs: options.optionalAs } : {}),
         };
     }
 
-    /**
-     * Lookup helper for the per-mount result cache.
-     *
-     * Returns `undefined` (forcing a real run) for any of:
-     * - No `cache` supplied — caller didn't opt in.
-     * - Mount isn't a validator — container mounts run their own
-     *   inner loop, which consults the cache for their own mounts.
-     * - Validator declared `sideEffect: true` — its result depends on
-     *   inputs the snapshot doesn't capture (sibling fields, network,
-     *   global state), so caching would be unsound.
-     * - No prior entry stored for this `(mount, key)` pair.
-     * - Stored snapshot's `value` / `context` / `group` don't all match
-     *   the current invocation by `Object.is`.
-     */
-    private resolveCachedOutcome(
-        item: Mount<C>,
-        key: string,
-        snapshot: ResultCacheSnapshot,
-        cache: IResultCache | undefined,
-    ): ResultCacheOutcome | undefined {
-        if (
-            !cache ||
-            item.type !== 'validator' ||
-            item.sideEffect === true
-        ) {
-            return undefined;
-        }
 
-        const entry = cache.get(item, key);
-
-        if (!entry) {
-            return undefined;
-        }
-
-        if (
-            Object.is(entry.snapshot.value, snapshot.value) &&
-            Object.is(entry.snapshot.context, snapshot.context) &&
-            Object.is(entry.snapshot.group, snapshot.group)
-        ) {
-            return entry.outcome;
-        }
-
-        return undefined;
-    }
-
-    /**
-     * Store the outcome of a fresh validator invocation. No-ops in the
-     * same cases `resolveCachedOutcome` returns `undefined` for, plus:
-     *
-     * - `signal.aborted` — the throw was caused by cancellation, not by
-     *   a validation outcome we want to remember. Caching the abort
-     *   would mean future replays surface "AbortError" as a fake
-     *   validation issue every time the same snapshot is seen, even
-     *   in fully-completed runs.
-     *
-     * `RunSyncViolationError`s are filtered out at the call site
-     * (`runSync` only) because they're structural — the validator
-     * graph is wrong, not the input.
-     */
-    private writeCachedOutcome(
-        item: Mount<C>,
-        key: string,
-        snapshot: ResultCacheSnapshot,
-        outcome: ResultCacheOutcome,
-        cache: IResultCache | undefined,
-        signal: AbortSignal | undefined,
-    ): void {
-        if (
-            !cache ||
-            item.type !== 'validator' ||
-            item.sideEffect === true ||
-            signal?.aborted
-        ) {
-            return;
-        }
-
-        cache.set(item, key, { snapshot, outcome });
-    }
 
     private resolveContainerFilters(options: ContainerRunOptions<T, C>): {
         pathsToInclude: string[] | undefined,
@@ -1327,10 +905,6 @@ export class Container<
      */
     private assertPathsStrict(
         strict: boolean,
-        // Unread: mount paths are static. Kept because
-        // `safe-run-error.spec.ts` swaps this method for a probe that reads
-        // the input, its only seam for a throw outside the run loop.
-        data: ContainerInput<T>,
         pathsToInclude: string[] | undefined,
         pathsToExclude: string[] | undefined,
         parentPath: PropertyKey[] | undefined,
@@ -1350,8 +924,8 @@ export class Container<
         let hasKeylessContainer = false;
 
         for (const item of this.items) {
-            const key = item.path ?? '';
-            const itemIsContainer = item.type === 'container';
+            const key = item.path;
+            const itemIsContainer = isContainerUnit(item.unit);
 
             if (itemIsContainer && key.length === 0) {
                 hasKeylessContainer = true;
@@ -1534,7 +1108,7 @@ export class Container<
                 // validator returning a nested `IssueGroup` tags leaves too.
                 // For child Container runs, leave the bubbled tree alone —
                 // see comment above.
-                childIssues.push(item.type === 'validator' ? markOptionalDeep(prefixed, error.issues[i]) : prefixed);
+                childIssues.push(isValidatorUnit(item.unit) ? markOptionalDeep(prefixed, error.issues[i]) : prefixed);
             }
         } else if (isError(error)) {
             childIssues.push(markOptional(defineIssueItem({
@@ -1555,7 +1129,7 @@ export class Container<
         }
 
         if (pathRelative) {
-            if (item.type === 'container' || childIssues.length > 1) {
+            if (isContainerUnit(item.unit) || childIssues.length > 1) {
                 // The wrapping group is itself an emission of *this* mount —
                 // stamp it (shallow) so a tree-walking consumer can read the
                 // optional signal at the group level. The leaves inside
@@ -1745,30 +1319,6 @@ export class Container<
         return true;
     }
 
-    /**
-     * Join flat-output keys with `.` separators, preserving any pre-existing
-     * leading dot on the right-hand side. Note: keys containing a *literal*
-     * dot collide with the dotted-path syntax used for nested-output
-     * expansion (see `setPathValue` in `pathtrace`) and will produce
-     * ambiguous output when re-expanded — avoid mounting/returning such keys.
-     */
-    private mergePaths(...args: (string | undefined)[]) {
-        let output : string = '';
-
-        for (const arg of args) {
-            if (!arg || arg.length === 0) {
-                continue;
-            }
-
-            if (arg.at(0) === '.') {
-                output += arg;
-            } else {
-                output += output.length > 0 ? `.${arg}` : arg;
-            }
-        }
-
-        return output;
-    }
 
     protected initialize() : void {
 

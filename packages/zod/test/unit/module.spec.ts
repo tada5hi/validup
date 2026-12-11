@@ -233,7 +233,7 @@ describe('src/module', () => {
             path: ['name'],
             value,
             data: { name: value },
-            context: undefined,
+            env: undefined,
             sync,
         });
 

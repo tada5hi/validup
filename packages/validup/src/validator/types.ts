@@ -5,7 +5,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { Issue } from '@ebec/core';
 import type { IResultCache } from '../cache';
+import type { OptionalValue } from '../constants';
 import type { DescribeOptions, JSONSchema } from '../describe';
 
 export type ValidatorContext<C = unknown> = {
@@ -39,7 +41,7 @@ export type ValidatorContext<C = unknown> = {
      * Useful for request-scoped data (current user, locale, DB connection,
      * request id) that validators need but isn't part of the validated value.
      */
-    context: C,
+    env: C,
 
     /**
      * Cancellation signal forwarded from `ContainerRunOptions.signal`.
@@ -80,6 +82,27 @@ export type ValidatorContext<C = unknown> = {
      * so a value cached by `run` is replayed by `runSync` and vice versa.
      */
     sync?: boolean,
+
+    /**
+     * The run-level `optionalValue`, when the run set one. A container
+     * reached through `compose` / `arrayOf` / `recordOf` inherits it, so
+     * its `optional: true` mounts treat the same values as empty as the
+     * parent does. Forward it when running a nested container by hand.
+     */
+    optionalValue?: `${OptionalValue}` | readonly `${OptionalValue}`[],
+
+    /**
+     * The run-level `optionalAs`. Present as an own property only when the
+     * run set it (even to `undefined`), mirroring the run option's
+     * presence semantics. Inherited like `optionalValue`.
+     */
+    optionalAs?: unknown,
+
+    /**
+     * `true` when the run was started with `parallel: true`. Inherited by
+     * containers reached through `compose` / `arrayOf` / `recordOf`.
+     */
+    parallel?: boolean,
 };
 
 /**
@@ -110,13 +133,13 @@ export type ValidatorFn<C = unknown, Out = unknown> = (ctx: ValidatorContext<C>)
 export type Validator<C = unknown, Out = unknown> = {
     /**
      * `true` declares that the validator's output is NOT a pure function of
-     * `(ctx.value, ctx.context, ctx.group)` — it may read sibling fields
+     * `(ctx.value, ctx.env, ctx.group)` — it may read sibling fields
      * from `ctx.data`, hit the network, observe global state, etc. The
      * framework will never cache its result; the validator runs on every
      * invocation, including per-keystroke runs.
      *
      * `false` (or omitted — the default) declares that the validator's
-     * output is fully determined by `(value, context, group)`. When the
+     * output is fully determined by `(value, env, group)`. When the
      * caller supplies a `ContainerRunOptions.cache`, the framework will
      * reuse the prior result whenever those three inputs match by identity
      * (Object.is for primitives, reference equality for objects).
@@ -142,4 +165,61 @@ export type Validator<C = unknown, Out = unknown> = {
      * `$defs` are hoisted into the root document.
      */
     describe?: (options: DescribeOptions) => JSONSchema,
+};
+
+/**
+ * Options for {@link defineValidatorAdapter}: the seam between validup and
+ * an external validation library.
+ *
+ * @typeParam C   - Caller-supplied context type.
+ * @typeParam In  - The adapter input (typically the foreign schema).
+ * @typeParam R   - The raw result `parse` produces.
+ * @typeParam Out - The validator's output type.
+ */
+type ValidatorAdapterSchemaOption<C, In> = [undefined] extends [In] ? {
+    /**
+     * Omitted when the adapter needs no schema (e.g. a bare predicate).
+     */
+    schema?: In | ((ctx: ValidatorContext<C>) => In),
+} : {
+    /**
+     * The schema, or a factory `(ctx) => schema` evaluated on every run.
+     * Required: `parse` receives it.
+     */
+    schema: In | ((ctx: ValidatorContext<C>) => In),
+};
+
+export type ValidatorAdapterOptions<C = unknown, In = undefined, R = unknown, Out = unknown> = ValidatorAdapterBaseOptions<C, In, R, Out> &
+    ValidatorAdapterSchemaOption<C, In>;
+
+type ValidatorAdapterBaseOptions<C, In, R, Out> = {
+    /**
+     * Parse / validate `value`. May return the result synchronously or as
+     * a promise. A synchronous result keeps the validator usable under
+     * `runSync`; a promise there raises `RunSyncViolationError`.
+     */
+    parse: (value: unknown, ctx: ValidatorContext<C>, schema: In) => R | Promise<R>,
+
+    /**
+     * The issues for a failed result, or `undefined` / `[]` on success.
+     */
+    toIssues: (result: R, value: unknown) => Issue[] | undefined,
+
+    /**
+     * The validator's output for a successful result.
+     */
+    output: (result: R, value: unknown) => Out,
+
+    /**
+     * JSON Schema for a static `input`. Ignored when `input` is a function,
+     * since a per-run schema cannot be described statically. A throw
+     * describes the validator as `{}`.
+     */
+    describe?: (schema: In) => JSONSchema,
+
+    /**
+     * Forwarded to {@link Validator.sideEffect}. The key is omitted from
+     * the validator when this is `undefined`.
+     */
+    sideEffect?: boolean,
 };

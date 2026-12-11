@@ -4,7 +4,7 @@ validup keeps a pure-JS core. Integration packages bridge an existing validation
 
 ## Two shapes
 
-**Validator adapters** expose a `createValidator()` function that returns a validup `ValidatorFn`:
+**Validator adapters** expose a `createValidator()` function that returns a validup `Validator`:
 
 ```typescript
 import { createValidator } from '@validup/zod';
@@ -60,47 +60,67 @@ import { createValidator as createStandard } from '@validup/standard-schema';
 
 ## Writing your own
 
-If you want to bridge another library, copy the shape of `@validup/zod`:
+Build a validator adapter with `defineValidatorAdapter` from `validup`. The three shipped adapters are built on it. You describe how to parse a value with the foreign library and how to read its result; the kit does the rest:
 
 ```typescript
-import { type ValidatorFn, type ValidatorContext, ValidupError } from 'validup';
+import { defineValidatorAdapter, type Validator, type ValidatorContext } from 'validup';
 
 type CreateFn<C> = (ctx: ValidatorContext<C>) => Schema;
 
-export function createValidator<C = unknown>(input: Schema | CreateFn<C>): ValidatorFn<C> {
-    return (ctx) => {
-        const schema = typeof input === 'function' ? input(ctx) : input;
-        const unwrap = (outcome: ParseResult): unknown => {
-            if (outcome.success) return outcome.data;
-            throw new ValidupError(buildIssuesForError(outcome.error));
-        };
+export function createValidator<C = unknown>(
+    input: Schema | CreateFn<C>,
+    options: { sideEffect?: boolean } = {},
+): Validator<C> {
+    return defineValidatorAdapter({
+        schema: input,
+        sideEffect: options.sideEffect,
+        // Return the result synchronously when the library can, a promise otherwise.
+        parse: (value, ctx, schema) => {
+            if (!ctx.sync) {
+                return schema.safeParseAsync(value);
+            }
 
-        // Under runSync / safeRunSync, use the library's synchronous entry point.
-        if (ctx.sync) {
             try {
-                return unwrap(schema.safeParse(ctx.value));
+                return schema.safeParse(value);
             } catch (e) {
-                // The schema needs async work: hand back an owned rejection,
-                // which runSync reports as RunSyncViolationError.
-                if (e instanceof AsyncSchemaError) {
-                    const rejected = Promise.reject(e);
-                    rejected.catch(() => {});
-                    return rejected;
+                // The library refuses a sync parse of an async schema. Hand
+                // the kit a rejection so `runSync()` raises the structural
+                // `RunSyncViolationError` instead of a validation issue.
+                if (isAsyncRequiredError(e)) {
+                    return Promise.reject(e);
                 }
+
                 throw e;
             }
-        }
-
-        return schema.safeParseAsync(ctx.value).then(unwrap);
-    };
+        },
+        toIssues: (result, value) => (result.success ?
+            undefined :
+            buildIssuesForError(result.error, value)),
+        output: (result) => result.data,
+        describe: (schema) => schema.toJSONSchema(),
+    });
 }
 ```
 
-Four contract points to preserve:
+| Option       | Purpose                                                                                                   |
+|--------------|-----------------------------------------------------------------------------------------------------------|
+| `schema`     | The schema, or a factory `(ctx) => schema` evaluated on every run. Optional (a bare predicate needs none). |
+| `parse`      | `(value, ctx, schema) => result`, synchronously or as a promise.                                           |
+| `toIssues`   | `(result, value) => Issue[] \| undefined`: the issues of a failed result, `undefined` or `[]` on success. |
+| `output`     | `(result, value) => output`: the validator's output for a successful result.                              |
+| `describe`   | `(schema) => JSONSchema`, used by [`container.describe()`](/guide/describe). Only for a static `schema`; a throw describes the validator as `{}`. |
+| `sideEffect` | Forwarded to the returned `Validator`, see [Caching](/guide/caching).                                     |
 
-1. Accept either a schema or a `(ctx) => schema` factory.
-2. Make `createValidator<C>` generic over the validup context.
-3. Pick the parse entry point from `ctx.sync`, so the adapter works under both `run()` and `runSync()`. If a schema cannot be parsed synchronously, return a promise whose rejection you have already handled: `runSync()` reports it as a `RunSyncViolationError` instead of a validation issue.
-4. Translate foreign errors into `Issue[]` using `defineIssueItem` / `defineIssueGroup`; never construct issue objects literally.
+What the kit guarantees:
+
+- **Run modes.** A synchronous `parse` result is mapped synchronously, so the validator works under `runSync()`. An async result under `runSync()` raises `RunSyncViolationError` once (structural, not an issue), its rejection is owned (never reported as unhandled), and `parse` is not called a second time. Pick the library's sync entry point from `ctx.sync` when it has one.
+- **Failures.** A non-empty `toIssues` result is thrown as a `ValidupError`; the container prefixes the mount path. Build the issues with `defineIssueItem` / `defineIssueGroup` from `@ebec/core`, never as object literals.
+- **Describe.** `describe` is set only when `schema` is not a function, since a per-run schema has no static shape.
+
+Contract points for the public factory:
+
+1. Accept either a schema or a `(ctx) => schema` factory, and make `createValidator<C>` generic over the validup context.
+2. Return a `Validator` and accept a `sideEffect` option for schemas that read external state.
+3. Translate foreign errors into `Issue[]` in a separate module, so callers can reuse the conversion.
 
 For framework integrations, study `@validup/vue`, a reactive composable that drives form state from `safeRun()`.

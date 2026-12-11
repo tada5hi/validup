@@ -1,9 +1,23 @@
 import { IssueCode } from '@ebec/core';
-import type { JSONSchema } from 'validup';
+import type { JSONSchema, ValidatorContext, ValidupError } from 'validup';
 
 
 
 export type ValidatorJsFn = (value: string, ...args: any[]) => boolean;
+
+/**
+ * Options for the internal `defineStringCheck` helper every factory is
+ * built on. Not part of the public barrel.
+ */
+export type StringCheckOptions<C> = {
+    /**
+     * Inspect the stringified value; return the failure, or `undefined`
+     * when the value passes.
+     */
+    check: (value: string, ctx: ValidatorContext<C>) => ValidupError | undefined,
+    describe: () => JSONSchema,
+    sideEffect?: boolean,
+};
 
 // Public interface name supports downstream declaration merging.
 // eslint-disable-next-line @typescript-eslint/naming-convention

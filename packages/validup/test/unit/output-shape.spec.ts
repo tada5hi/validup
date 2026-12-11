@@ -122,4 +122,22 @@ describe('nested output reconstruction', () => {
         expect(Array.isArray(cloned.items)).toBe(true);
         expect(cloned).toEqual(input);
     });
+
+    it('should emit canonical flat keys for a numeric child mount', async () => {
+        const child = new Container();
+
+        child.mount('name', (ctx) => ctx.value);
+
+        const middle = new Container();
+
+        middle.mount('0', child);
+
+        const parent = new Container();
+
+        parent.mount('items', middle);
+
+        const output = await parent.run({ items: [{ name: 'a' }] } as any, { flat: true });
+
+        expect(Object.keys(output)).toEqual(['items[0].name']);
+    });
 });

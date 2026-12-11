@@ -5,7 +5,7 @@
 | File                          | Covers                                                    |
 |-------------------------------|-----------------------------------------------------------|
 | `module.spec.ts`              | Basic mount + run, defaults, failure paths                |
-| `mount-key.spec.ts`           | Mount keys, wildcard rejection                            |
+| `mount-key.spec.ts`           | Mount paths: canonical spelling, wildcard / unsafe / empty segment rejection, `mount()` arity |
 | `group.spec.ts`               | `MountOptions.group` + `ContainerRunOptions.group`        |
 | `optional.spec.ts`            | `optional` / `optionalValue` / `optionalInclude`          |
 | `one-of.spec.ts`              | `ContainerOptions.oneOf` aggregation behavior             |
@@ -14,10 +14,12 @@
 | `safe-run-error.spec.ts`      | `wrapSafeRunError` — the `safeRun` / `safeRunSync` fold for a throw that escaped the run loop |
 | `format.spec.ts`              | The `data` the **runtime** attaches to issues (`formatIssue` itself is `@ebec/core`'s) |
 | `mount-dispatch.spec.ts`      | `Container.mount` / `Builder.mount` argument-dispatch order, `isContainer` |
+| `mount-target.spec.ts`        | `MountTarget` units: element containers inheriting `optionalValue` / `optionalAs` / `parallel`, subclass `run` overrides, builders as targets, the inherited `ValidatorContext` fields |
+| `memo.spec.ts`                | `cache/memo.ts`: hit, miss, failure replay, no write for structural throws or after abort, ineligible bypass |
 | `initialize.spec.ts`          | Subclass `initialize()` hook                              |
 | `run-sync.spec.ts`            | `runSync` / `safeRunSync` + `RunSyncViolationError`       |
-| `parallel.spec.ts`            | `runParallel` scheduling and issue ordering               |
-| `run-parity.spec.ts`          | `run` ↔ `runSync` twin contract, table-driven             |
+| `parallel.spec.ts`            | `run({ parallel: true })` scheduling and issue ordering   |
+| `run-parity.spec.ts`          | `run` / `runSync` / parallel contract, table-driven       |
 | `structural-throw.spec.ts`    | `isStructuralThrow` — the shared abort / `RunSyncViolationError` / `PathsStrictViolationError` carve-out predicate |
 | `pre-dispatch-throw.spec.ts`  | Key preparation / value read / optional gate throws folded into the failing mount, across all three run modes |
 | `output-shape.spec.ts`        | Nested output reconstruction — array paths under the default `flat: false` |
@@ -46,34 +48,27 @@ It surfaced only when the upstream repo typechecked its specs and asserted `[T] 
 
 ### Guard-ordering specs
 
-`Container.mount` and `Builder.mount` both classify their arguments by walking a chain of duck-typed predicates, and several of those predicates overlap on the same value. The order of the branches is therefore load-bearing, and `mount-dispatch.spec.ts` pins it:
-
-- `Container.mount` — `isContainer` and `isValidator` must both precede the generic `isObject` MountOptions branch. The two `run`-bearing guards are **mutually exclusive** by construction (`isValidator` requires `typeof input.safeRun !== 'function'`), so their relative order is defence-in-depth; the spec pins that negative check directly rather than pretending an object could satisfy both.
-- `Builder.mount` — `isBuilder` (`build` + `mount`) and `isContainer` (`run` + `safeRun`) genuinely overlap: an object exposing all four satisfies both. `isBuilder` must win, so the child is `target.build()` rather than the target itself.
-
-When adding a predicate to either chain, add its row here — a spec that only asserts "the happy shape works" will not catch a reorder.
+See [testing.md: Guard-ordering specs](../testing.md#guard-ordering-specs) for the `toUnit` / `isMountTarget` order that `mount-dispatch.spec.ts` and `mount-target.spec.ts` pin.
 
 ### Reaching `wrapSafeRunError`: throw from outside every per-mount `try`
 
 `Container` folds a throw into issues at two sites, and it is easy to write a spec that thinks it is testing one while actually testing the other. A validator that throws is folded by `collectExecutionFailure`, **with the mount path attached** — it never reaches `wrapSafeRunError`.
 
-For a **keyed** mount the tell is the resulting issue's `path`: `['foo']` means `collectExecutionFailure`, `[]` means `wrapSafeRunError`. That tell does **not** generalise — `prepareMountKey` sets `keyParts = key ? pathToArray(key) : []`, so a *keyless* container mount (the one mount form `Container` allows without a path) that fails with a non-`ValidupError` also emits `path: []` from `collectExecutionFailure`. If the spec's container has any keyless mount, drive the two sites apart some other way: throw from the defaults fill or the stubbed probe (below) for `wrapSafeRunError`, from inside a mounted unit for `collectExecutionFailure`.
+For a **keyed** mount the tell is the resulting issue's `path`: `['foo']` means `collectExecutionFailure`, `[]` means `wrapSafeRunError`. That tell does **not** generalise: `keyParts` are the mount's compiled segments, empty for a keyless mount, so a *keyless* container mount (the one mount form `Container` allows without a path) that fails with a non-`ValidupError` also emits `path: []` from `collectExecutionFailure`. If the spec's container has any keyless mount, drive the two sites apart some other way: throw from the defaults fill or a `run` override (below) for `wrapSafeRunError`, from inside a mounted unit for `collectExecutionFailure`.
 
-To hit `wrapSafeRunError` the throw has to escape the run loop entirely. The **pre-dispatch region is not such a site**: path expansion, key preparation, the value read and the optional gate all sit inside per-mount error capture, because a throw there is attributable to a mount and letting it escape discarded every issue the earlier mounts had collected (issues #448 / #449). A getter on the input therefore lands in `collectExecutionFailure` now.
+To hit `wrapSafeRunError` the throw has to escape the run loop entirely. The **pre-dispatch region is not such a site**: key preparation, the value read and the optional gate all sit inside `mountStep`'s error capture, because a throw there is attributable to a mount and letting it escape discarded every issue the earlier mounts had collected (issues #448 / #449). A getter on the input therefore lands in `collectExecutionFailure` now.
 
-What remains outside is `finalizeOutput`'s defaults fill. The strict pre-flight is not such a site any more: `assertPathsStrict` compares static mount keys without reading input, and its `PathsStrictViolationError` is structural, so `safeRun` rethrows it. Two routes reach the fold:
+What remains outside is `finalizeOutput`'s defaults fill and code a subclass runs around the loop. The strict pre-flight is not such a site: `assertPathsStrict` compares static mount keys without reading input, and its `PathsStrictViolationError` is structural, so `safeRun` rethrows it. Two routes reach the fold:
 
 - **Defaults getter**, no stubbing: `container.safeRun({ foo: 'a' }, { defaults: { get bar() { throw new Error('boom'); } } })` fails with one `path: []` item.
-- **Stubbed pre-flight probe**, what `safe-run-error.spec.ts` uses: it replaces `assertPathsStrict` on the instance with a function that reads `data.foo`, so an input getter throws before the run loop:
+- **`run` / `runSync` override**, what `safe-run-error.spec.ts` uses: the instance's `run` / `runSync` read the input before delegating, as a subclass override would. `safeRun` / `safeRunSync` call `this.run` / `this.runSync`, so an input getter throws outside the run loop through the public interface alone:
 
 ```ts
-function inputWithThrowingRead(thrown: unknown): { foo: string } {
-    return { get foo(): string { throw thrown; } };
-}
-
-const container = new Container<{ foo: string }>({ pathsStrict: true, pathsToInclude: ['foo'] });
+const container = new Container<{ foo: string }>();
 container.mount('foo', stringValidatorSync);
-(container as any).assertPathsStrict = (_strict: boolean, data: { foo: string }) => { void data.foo; };
+
+const run = container.run.bind(container);
+container.run = async (input, options) => { void input?.foo; return run(input, options); };
 ```
 
 **Watch for the trigger silently moving.** `safe-run-error.spec.ts` was written believing it reached the fold via `getPathValue`; it actually reached it one line earlier, via `expandPath` — which is why containing the pre-dispatch region turned 5 of its 15 cases red at once. The lesson: when a spec's premise is "this throws from site X", confirm X with a stack trace rather than by reading the source, because a nearby earlier site will satisfy the test while invalidating its comment.
@@ -82,7 +77,7 @@ This matters beyond convenience. Before `safe-run-error.spec.ts` landed, the ent
 
 ### Pre-dispatch throws: assert all three run modes
 
-`pre-dispatch-throw.spec.ts` pins that a throw from key preparation, the value read, or the optional gate is folded into the failing mount's issues instead of escaping. It is `describe.each`'d over `run` / `runSync` / `parallel: true` on purpose — the defect it covers reached all three through *different* code (one twin body, one separate scheduling loop), so a regression in one mode is invisible to the others.
+`pre-dispatch-throw.spec.ts` pins that a throw from key preparation, the value read, or the optional gate is folded into the failing mount's issues instead of escaping. It is `describe.each`'d over `run` / `runSync` / `parallel: true` on purpose: the modes share `mountStep` but differ in their drivers, so a regression in one mode can be invisible to the others.
 
 Two traps that make cases in this area pass vacuously, both hit while writing that spec:
 
@@ -165,7 +160,7 @@ Three of those exist because a table of defaults cannot see certain classes of d
 - **`option-passthrough.spec.ts` — every row is a PAIR.** `issue-shape.spec.ts` calls each factory with DEFAULT options, so an option silently dropped on the floor still produces the documented triple. Each row therefore judges the same input with and without the option and asserts they *disagree*; a dropped option collapses the pair and fails. Where validator.js takes a positional argument (`isUUID(s, version)`), a separate test pins the accept direction too — a mis-wire that passes the whole options bag rejects everything, which a fail-expecting row cannot distinguish. Two rows are knowingly non-discriminating and say so in place: `isIP` (validator 13 accepts both `isIP(s, 6)` and `isIP(s, { version: 6 })`) and the `matches` RegExp overload (validator only rebuilds the pattern when it is *not* a RegExp, so a stray third `modifiers` argument is ignored outright).
 
 - **An ordering test needs inputs that violate BOTH branches.** This is the single easiest way to write a spec that looks protective and is not, and it bit twice here. `isInt`'s and `isFloat`'s "type failure beats range failure" tests originally used `'abc'` / `'not-a-number'` — but `Number('abc')` is `NaN`, and *every* comparison in `assertNumericRange` against `NaN` is false, so the range branch was never live and the ordering was unprotected: hoisting `assertNumericRange` above the type gate left the whole suite green. The fix is inputs where both gates genuinely fire — `isInt({ min: 100 })` on `'5.5'` / `'1e3'` / `' 12 '`, `isFloat({ min: 100 })` on `' 12 '` (`validator.isFloat(' 12 ')` is false while `Number(' 12 ')` is 12). Same trap inside `assertNumericRange` itself: `min`/`gt` share `MIN_VALUE` and `max`/`lt` share `MAX_VALUE`, so a swap within a pair is invisible in `code` and only changes which bound lands in `data` — i.e. the number an i18n template renders. All four competing pairs are now pinned on `data`, not just on `code`.
-- **`cache.spec.ts` asserts the flag's effect, not its value.** `equals(key)` without `expectedValue` is the only place in the package where `sideEffect` is load-bearing, and a boolean assertion proves nothing about the runtime. The suite runs two `safeRun`s sharing one `ResultCache` where only the SIBLING changes — the snapshot `(value, context, group)` stays byte-identical — and includes a **counterfactual**: the same closure re-wrapped without the flag, which goes stale. If the cache ever stopped engaging, the counterfactual fails and exposes the main test as vacuous. Keep it.
+- **`cache.spec.ts` asserts the flag's effect, not its value.** `equals(key)` without `expectedValue` is the only place in the package where `sideEffect` is load-bearing, and a boolean assertion proves nothing about the runtime. The suite runs two `safeRun`s sharing one `ResultCache` where only the SIBLING changes — the snapshot `(value, env, group)` stays byte-identical — and includes a **counterfactual**: the same closure re-wrapped without the flag, which goes stale. If the cache ever stopped engaging, the counterfactual fails and exposes the main test as vacuous. Keep it.
 - **Spies must preserve `sideEffect`.** `Container.mount` reads the flag off the descriptor at mount time, so an invocation-counting wrapper has to copy it or it changes the behaviour under test.
 - **`.toBeUndefined()` cannot see an own-property regression.** A refactor that writes `sideEffect: options.sideEffect` unconditionally gives every non-declaring factory a `sideEffect` key valued `undefined` where it had none. `descriptor.sideEffect` still reads `undefined`, so every value assertion passes — but `Object.keys(isEmail())` goes from `['run']` to `['sideEffect','run']`, breaking `toStrictEqual` and any consumer using `hasOwnProperty` to detect an *explicit* declaration. This happened once during the `008` pass and no existing test saw it. `issue-shape.spec.ts` now pins `Object.hasOwn` / `Object.keys` across all 18 non-declaring factories, plus `equals` in both polarities. **When a value's absence is meaningful, assert `Object.hasOwn` / `Object.keys`, not the read-back.** (`createValidator` is the deliberate exception — it always writes the key, and its spec says so.)
 
@@ -181,19 +176,6 @@ Three of those exist because a table of defaults cannot see certain classes of d
 
   The retracted probe was also internally inconsistent: its stated parameters (`8^4` bound combinations × 3 `allow_leading_zeroes` × 23 values) multiply to 282,624, not the 294,912 it claimed — that figure needs 24 values. **The lesson generalises: a comment asserting an exhaustive-search result is a load-bearing claim.** If the search space omits the interesting inputs (here: non-finite bounds), "zero reached" measures the probe, not the code. State the enumerated domain precisely enough that a reader can spot what it excluded, and prefer a spec that exercises the branch over a comment asserting nothing can.
 
-### Sync/async parity
+### Run-mode parity
 
-`run` and `runSync` are two drivers over one shared body (`Container.runBody`), so a mount-resolution rule that holds for one must hold for the other. Assert that once via the helpers in `test/helpers/parity.ts` rather than hand-duplicating each `it()` per variant:
-
-```ts
-import { expectRunFailureParity, expectRunParity } from '../helpers/parity';
-
-// success: both variants run, outputs must be deeply equal
-const output = await expectRunParity(container, input, options);
-
-// failure: both variants must fail with deeply-equal issue trees
-const issues = await expectRunFailureParity(container, input, options);
-```
-
-Parity specs need **synchronous** validators — `runSync` rejects any thenable return. Use `stringValidatorSync` from `test/data`, not the async `stringValidator`.
-
+See [testing.md: Run-mode parity](../testing.md#run-mode-parity) for the three-way `expectRunParity` / `expectRunFailureParity` helpers and the `{ parallel: false }` opt-out for the chain-read.

@@ -8,10 +8,10 @@
 import { getPathValue } from 'pathtrace';
 import validator from 'validator';
 import { IssueCode } from '@ebec/core';
-import { createValidupError, defineValidator } from 'validup';
+import { createValidupError } from 'validup';
 import type { Validator } from 'validup';
 import type { BaseFactoryOptions } from '../module';
-import { toValidatorString } from '../module';
+import { defineStringCheck, toValidatorString } from '../check';
 
 /**
  * Whether `source` compiles with the `u` flag. JSON Schema validators such
@@ -39,7 +39,7 @@ export function matches<C = unknown>(pattern: RegExp | string, options: BaseFact
 } = {}): Validator<C> {
     const patternSource = typeof pattern === 'string' ? pattern : pattern.source;
 
-    return defineValidator<C>({
+    return defineStringCheck<C>({
         describe: () => {
             // RegExp flags (and string `modifiers`) have no JSON Schema equivalent.
             const flagless = typeof pattern === 'string' ?
@@ -50,17 +50,16 @@ export function matches<C = unknown>(pattern: RegExp | string, options: BaseFact
                 { type: 'string', pattern: patternSource } :
                 { type: 'string' };
         },
-        run: (ctx) => {
-            const s = toValidatorString(ctx.value);
+        check: (s, ctx) => {
             const ok = typeof pattern === 'string' ?
                 validator.matches(s, pattern, options.modifiers) :
                 validator.matches(s, pattern);
 
             if (ok) {
-                return ctx.value;
+                return undefined;
             }
 
-            throw createValidupError(
+            return createValidupError(
                 ctx.value,
                 IssueCode.PATTERN,
                 options.message ?? 'The value does not match the expected pattern',
@@ -86,7 +85,7 @@ export function matches<C = unknown>(pattern: RegExp | string, options: BaseFact
  * validator is a pure function of `ctx.value` and participates in the
  * result cache like every other factory. When `expectedValue` is
  * omitted the validator reads `ctx.data[key]` — a sibling field —
- * which the cache's `(value, context, group)` snapshot does NOT
+ * which the cache's `(value, env, group)` snapshot does NOT
  * capture. The factory therefore stamps `sideEffect: true` in that
  * branch so the framework re-runs it on every invocation; otherwise a
  * `passwordConfirm` check would stay stale after `password` changes.
@@ -94,18 +93,17 @@ export function matches<C = unknown>(pattern: RegExp | string, options: BaseFact
 export function equals<C = unknown>(key: string, options: BaseFactoryOptions & {
     expectedValue?: string,
 } = {}): Validator<C> {
-    return defineValidator<C>({
+    return defineStringCheck<C>({
         describe: () => ({ type: 'string' }),
         sideEffect: typeof options.expectedValue === 'undefined',
-        run: (ctx) => {
-            const s = toValidatorString(ctx.value);
+        check: (s, ctx) => {
             const target = options.expectedValue ?? toValidatorString(getPathValue(ctx.data, key));
 
             if (validator.equals(s, target)) {
-                return ctx.value;
+                return undefined;
             }
 
-            throw createValidupError(
+            return createValidupError(
                 ctx.value,
                 IssueCode.SAME_AS,
                 options.message ?? `The value must equal ${key}`,

@@ -1,6 +1,6 @@
 # @validup/standard-schema
 
-A vendor-neutral validator adapter built on the [Standard Schema](https://standardschema.dev) protocol. Wrap **any** Standard-Schema-conformant library (zod 3.24+, valibot, arktype, effect-schema) as a validup `ValidatorFn`.
+A vendor-neutral validator adapter built on the [Standard Schema](https://standardschema.dev) protocol. Wrap **any** Standard-Schema-conformant library (zod 3.24+, valibot, arktype, effect-schema) as a validup `Validator`.
 
 ```bash
 npm install @validup/standard-schema validup --save
@@ -22,9 +22,13 @@ const data = await user.run({ email: 'peter@example.com', age: 28 });
 
 The adapter calls `schema['~standard'].validate(ctx.value)` and returns a validup `Validator` (interchangeable with a bare `ValidatorFn` at the mount site). On failure each `StandardSchemaV1.Issue` becomes a validup `IssueItem`, with the path normalized so `{ key }`-shape `PathSegment` entries flatten into a `PropertyKey[]`.
 
+## Run modes
+
+The adapter returns whatever `~standard.validate` returns: a synchronous result stays synchronous, a promise stays a promise. A schema that validates synchronously therefore also works under [`runSync()` / `safeRunSync()`](/guide/run-modes); one whose `validate` returns a promise (an async refinement, for example) raises a `RunSyncViolationError` there, which is structural and not folded into the issue list. The adapter is built on [`defineValidatorAdapter`](/integrations/#writing-your-own).
+
 ## Result caching (`sideEffect`)
 
-`createValidator` returns a cache-eligible descriptor by default: the [validup result cache](/guide/caching) will replay results when `(ctx.value, ctx.context, ctx.group)` is unchanged. Pass `{ sideEffect: true }` to bypass the cache for schemas that read external state:
+`createValidator` returns a cache-eligible descriptor by default: the [validup result cache](/guide/caching) will replay results when `(ctx.value, ctx.env, ctx.group)` is unchanged. Pass `{ sideEffect: true }` to bypass the cache for schemas that read external state:
 
 ```typescript
 container.mount('email', createValidator(asyncSchema, { sideEffect: true }));

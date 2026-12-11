@@ -11,8 +11,8 @@ import type { IResultCache, ResultCacheEntry } from './types';
  * Default in-memory {@link IResultCache} implementation.
  *
  * Backed by a two-level `Map`:
- * - outer key — Mount reference (opaque object)
- * - inner key — mount key (string)
+ * - outer key: mount reference (opaque object)
+ * - inner key: the mount's canonical absolute path (string)
  *
  * `Map` is used for both levels (rather than a `WeakMap` on the outer)
  * so `clear()` is supported. Cache entries become unreachable when the
@@ -21,7 +21,7 @@ import type { IResultCache, ResultCacheEntry } from './types';
  * happens on `onScopeDispose`, which lines up with component unmount.
  *
  * Snapshot equality (the "is this still valid?" check) is the run
- * loop's job — see `container/module.ts`. This class is dumb storage.
+ * policy's job: see `cache/memo.ts`. This class is dumb storage.
  */
 export class ResultCache implements IResultCache {
     private store: Map<object, Map<string, ResultCacheEntry>>;

@@ -1,7 +1,7 @@
 # Validator
 
 ::: tip Renamed in validup 3
-The function type was called `Validator` in validup 2, and the descriptor type `ValidatorDescriptor` (with its guard `isValidatorDescriptor`). In validup 3 the function is `ValidatorFn`, the descriptor is `Validator` and the guard is `isValidator`.
+The function type was called `Validator` in validup 2, and the descriptor type `ValidatorDescriptor` (with its guard `isValidatorDescriptor`). In validup 3 the function is `ValidatorFn`, the descriptor is `Validator` and the guard is `isValidator`. See [Migrating to 3.0](/guide/migration-3).
 :::
 
 A `ValidatorFn<C>` is the smallest unit of work in validup:
@@ -13,14 +13,20 @@ type ValidatorContext<C = unknown> = {
     value: unknown;         // the value to validate
     data: Record<string, any>; // input of the current container
     group?: string;
-    context: C;
+    env: C;
     signal?: AbortSignal;
+    cache?: IResultCache;
     sync?: boolean;
+    optionalValue?: OptionalValue | OptionalValue[];
+    optionalAs?: unknown;
+    parallel?: boolean;
 };
 
 type ValidatorFn<C = unknown> =
     (ctx: ValidatorContext<C>) => Promise<unknown> | unknown;
 ```
+
+`cache`, `optionalValue`, `optionalAs` and `parallel` mirror the run options of the same name. A validator rarely reads them; they exist so a validator that runs a container itself can forward them (see [Running a container by hand](#running-a-container-by-hand)). `optionalAs` is an own property only when the run set it, because `{ optionalAs: undefined }` is a directive of its own.
 
 It receives the field's current value (plus the surrounding context), and either:
 
@@ -54,7 +60,7 @@ A bare function works, but for richer contracts use `defineValidator({ run, ... 
 ```typescript
 import { defineValidator } from 'validup';
 
-// Default: cache-eligible; same (value, context, group) → reuse result.
+// Default: cache-eligible; same (value, env, group) → reuse result.
 const isPositiveInt = defineValidator({
     run: ({ value, key }) => {
         if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
@@ -103,7 +109,7 @@ container.mount('name', isString);     // sees the trimmed value
 
 ## Composing validators: `compose`
 
-`compose(elements, options?)` folds several elements into one mountable validator. An element is a bare function, a `Validator` (anything `defineValidator` or an adapter's `createValidator` returns) or a container:
+`compose(elements, options?)` folds several elements into one mountable validator. An element is any `MountTarget`: a bare function, a `Validator` (anything `defineValidator` or an adapter's `createValidator` returns), a container or a builder:
 
 ```typescript
 import { compose, composeOneOf } from 'validup';
@@ -123,7 +129,8 @@ The result is a `Validator`, not a function:
 - It follows the run mode. Under `runSync()` every element runs synchronously, and an element that returns a promise (or a container without `runSync`) throws a `RunSyncViolationError`; under `run()` it awaits each element.
 - It describes itself for [`container.describe()`](/guide/describe): `{ allOf: [...] }` for `compose`, `{ anyOf: [...] }` for `composeOneOf`, when every element can describe itself. Otherwise it is `{}`.
 - It is `sideEffect: true` (never cached) when any element is a container or a side-effecting descriptor.
-- An element that is not a function, a descriptor or a container throws a `TypeError` when `compose` is called, not when it runs.
+- A container element (or a `defineSchema()` builder, built when `compose` is called) runs through its public `run` / `runSync`, so a subclass override applies. It inherits the run's `path`, `group`, `env`, `signal`, `cache`, `optionalValue`, `optionalAs` and `parallel`; path filters, `defaults`, `pathsStrict` and `flat` stay with the mount.
+- An element that is not a function, a descriptor, a container or a builder throws a `TypeError` when `compose` is called, not when it runs.
 
 To call a composed validator yourself, use its `run` method: `compose([...]).run(ctx)`.
 
@@ -131,7 +138,7 @@ To validate every element of an array or record, see [Collections](/guide/collec
 
 ## Lazy / context-aware validators
 
-The integration adapters (`@validup/zod`, `@validup/standard-schema`) accept either a schema or a function `(ctx) => schema`. The function form lets you build a per-call schema from `ctx.group`, `ctx.context`, or `ctx.data`. `@validup/validator-js` factories aren't lazy by default: they bind their options at factory-build time; wrap them in a closure if you need per-context configuration.
+The integration adapters (`@validup/zod`, `@validup/standard-schema`) accept either a schema or a function `(ctx) => schema`. The function form lets you build a per-call schema from `ctx.group`, `ctx.env`, or `ctx.data`. `@validup/validator-js` factories aren't lazy by default: they bind their options at factory-build time; wrap them in a closure if you need per-context configuration.
 
 Every adapter returns a `Validator` (interchangeable with a bare `ValidatorFn` at the mount site), so the cache integration is end-to-end. The schema adapters (`@validup/zod`, `@validup/standard-schema`) accept a `{ sideEffect: true }` option on their `createValidator(schema, options?)` factory for opting out of caching per call:
 
@@ -157,11 +164,11 @@ const isUniqueEmail = (db: Db): ValidatorFn => async ({ value }) => {
 container.mount('email', isUniqueEmail(db));
 ```
 
-If you'd rather thread context through the run rather than capture it in a closure, use the `Container<T, C>` second generic and read `ctx.context`:
+If you'd rather thread context through the run rather than capture it in a closure, use the `Container<T, C>` second generic and read `ctx.env`:
 
 ```typescript
-const isUniqueEmail: ValidatorFn<{ db: Db }> = async ({ value, context }) => {
-    if (await context.db.users.findOne({ email: value })) {
+const isUniqueEmail: ValidatorFn<{ db: Db }> = async ({ value, env }) => {
+    if (await env.db.users.findOne({ email: value })) {
         throw new Error('Email already in use.');
     }
     return value;
@@ -170,7 +177,7 @@ const isUniqueEmail: ValidatorFn<{ db: Db }> = async ({ value, context }) => {
 const c = new Container<{ email: string }, { db: Db }>();
 c.mount('email', isUniqueEmail);
 
-await c.run({ email: 'peter@example.com' }, { context: { db } });
+await c.run({ email: 'peter@example.com' }, { env: { db } });
 ```
 
 ## Sync vs async
@@ -186,6 +193,31 @@ const parseUser: ValidatorFn = (ctx) => (ctx.sync ?
 ```
 
 The flag selects how a result is computed, never what it is. The [result cache](./caching.md) does not key on it, so a value cached by `run()` is replayed by `runSync()` and the other way round.
+
+## Running a container by hand
+
+Mounting a container, or passing it to `compose` / `arrayOf` / `recordOf`, is the preferred way to nest it: the run forwards everything a child needs. A validator that calls `container.run(...)` itself should forward the same settings from its context:
+
+Declare such a validator with `sideEffect: true`. Its result depends on every field the child reads, which the cache snapshot does not capture: an address object edited in place keeps its identity, so a cached result would be replayed without running the child. The forwarded `cache` still lets the child's own mounts reuse their results.
+
+```typescript
+const checkAddress = defineValidator({ sideEffect: true, run: (ctx) => {
+    const options = {
+        group: ctx.group,
+        path: ctx.path,              // absolute issue paths and per-location cache entries
+        env: ctx.env,
+        signal: ctx.signal,
+        cache: ctx.cache,
+        optionalValue: ctx.optionalValue,
+        parallel: ctx.parallel,
+        ...(Object.hasOwn(ctx, 'optionalAs') ? { optionalAs: ctx.optionalAs } : {}),
+    };
+
+    return ctx.sync ?
+        address.runSync(ctx.value as Address, options) :
+        address.run(ctx.value as Address, options);
+} });
+```
 
 ## Cancellation
 

@@ -63,6 +63,8 @@ Mount any validator function (or nested container) onto any path of your input, 
 npm install validup --save
 ```
 
+Upgrading from 2.x? The [migration guide](https://validup.tada5hi.net/guide/migration-3) lists every breaking change with a before/after snippet.
+
 ## Quick Start
 
 ```typescript
@@ -115,11 +117,17 @@ type ValidatorContext<C = unknown> = {
     value: unknown;         // the value to validate
     data: Record<string, any>; // input of the current container
     group?: string;         // active execution group, if any
-    context: C;             // caller-supplied context (see [Context](#context))
+    env: C;             // caller-supplied context (see [Context](#context))
     signal?: AbortSignal;   // cancellation signal (see [Cancellation](#cancellation))
     sync?: boolean;         // true under runSync / safeRunSync, false under run / safeRun / parallel
+    cache?: IResultCache;   // the run's result cache, if any
+    optionalValue?: OptionalValue | OptionalValue[]; // the run-level optionalValue, if set
+    optionalAs?: unknown;   // the run-level optionalAs; own property only when the run set it
+    parallel?: boolean;     // true under run({ parallel: true })
 };
 ```
+
+`cache`, `optionalValue`, `optionalAs` and `parallel` mirror the run options of the same name, so a validator that runs a container by hand can forward them (see [Nested Containers](#nested-containers)).
 
 `sync` tells a validator which run mode invoked it. `runSync` rejects any thenable return value, so an adapter over a library with separate sync and async entry points can read `ctx.sync` and pick the synchronous one (this is how `@validup/zod` stays usable under `runSync`). Nested containers and `compose` elements see the same value as the mount that reached them.
 
@@ -132,7 +140,7 @@ A validator's **return value** becomes the output for that path, so validators d
 ```typescript
 import { defineValidator } from 'validup';
 
-// Cache-eligible (default): same (value, context, group) → reuse result.
+// Cache-eligible (default): same (value, env, group) → reuse result.
 const isPositive = defineValidator({
     run: (ctx) => {
         if (typeof ctx.value !== 'number' || ctx.value <= 0) {
@@ -254,13 +262,13 @@ type AppContext = { userId: string };
 
 const schema = defineSchema<AppContext>()
     .mount('slug', async (ctx) => {
-        // ctx.context is typed as AppContext
-        await assertSlugAvailable(ctx.value, ctx.context.userId);
+        // ctx.env is typed as AppContext
+        await assertSlugAvailable(ctx.value, ctx.env.userId);
         return ctx.value;
     })
     .build();
 
-await schema.run(input, { context: { userId: 'u-42' } });
+await schema.run(input, { env: { userId: 'u-42' } });
 ```
 
 When to reach for which API:
@@ -279,12 +287,16 @@ The imperative `Container` API is **not** deprecated: it remains the runtime sub
 
 `container.mount(...)` is variadic. Pass any combination of:
 
-| Argument         | Meaning                          |
-|------------------|----------------------------------|
-| `string`         | path                             |
-| `function`       | `ValidatorFn`                      |
-| `Container`      | nested container                 |
-| plain object     | `MountOptions`                   |
+| Argument         | Meaning                                           |
+|------------------|---------------------------------------------------|
+| `string`         | path                                              |
+| `function`       | `ValidatorFn`                                     |
+| `Validator`      | validator with metadata (`defineValidator`, `compose`, adapters, ...) |
+| `Container`      | nested container                                  |
+| builder          | `defineSchema()` chain, built at mount time       |
+| plain object     | `MountOptions`                                    |
+
+The four target kinds form the exported `MountTarget<C>` type (`ValidatorFn<C> | Validator<C> | IContainer | IBuilder`); type your own mount helpers with it and `MountOptions`. A call without a recognisable target throws a `SyntaxError`.
 
 ```typescript
 container.mount('foo', validator);                              // path + validator
@@ -296,12 +308,15 @@ container.mount(childContainer);                                // nested contai
 
 ### Path Patterns
 
-Paths are resolved via [pathtrace](https://www.npmjs.com/package/pathtrace) and support dot notation and bracket notation. Wildcard segments (`*`, `**`, `[*]`) throw a `SyntaxError`; validate collection elements with `arrayOf()` / `recordOf()`:
+Paths are resolved via [pathtrace](https://www.npmjs.com/package/pathtrace) and support dot notation and bracket notation. They are parsed and validated once, in `mount()`. A wildcard segment (`*`, `**`, `[*]`), an unsafe segment (`__proto__`, `constructor`, `prototype`) or an empty segment (`a..b`, a leading or trailing dot) throws a `SyntaxError`; validate collection elements with `arrayOf()` / `recordOf()`:
 
 ```typescript
 container.mount('foo.bar', validator);     // nested key
 container.mount('foo[1]', validator);      // array index
+container.mount('foo.1', validator);       // same location as foo[1]
 ```
+
+A mount is stored under its canonical spelling (`foo.1` becomes `foo[1]`). Output keys with `flat: true`, path filters, `defaults` and cache entries all use it.
 
 ### Nested Containers
 
@@ -319,6 +334,23 @@ user.mount('address', address);
 const valid = await user.run({
     name: 'Peter',
     address: { city: 'Berlin', country: 'DE' },
+});
+```
+
+The child runs through its public `run` / `runSync` (so a subclass override applies) and inherits the run's `group`, `env`, `signal`, `cache`, `parallel`, `optionalValue` and `optionalAs`, plus the path filters and `defaults` below its key. Containers inside `compose`, `arrayOf` and `recordOf` inherit the same run-level settings.
+
+A validator that runs a container itself should forward them from its context:
+
+```typescript
+const checkAddress: ValidatorFn = (ctx) => address.run(ctx.value as Address, {
+    group: ctx.group,
+    path: ctx.path,
+    env: ctx.env,
+    signal: ctx.signal,
+    cache: ctx.cache,
+    optionalValue: ctx.optionalValue,
+    parallel: ctx.parallel,
+    ...(Object.hasOwn(ctx, 'optionalAs') ? { optionalAs: ctx.optionalAs } : {}),
 });
 ```
 
@@ -565,7 +597,7 @@ await parent.run({}, {
 
 ## Context
 
-Pass request-scoped data (current user, locale, DB connection, request id) to your validators without going through closures or globals. The `context` flows through every nested container unchanged.
+Pass request-scoped data (current user, locale, DB connection, request id) to your validators without going through closures or globals. Pass it as the `env` run option: it reaches every validator as `ctx.env` and flows through every nested container unchanged.
 
 ```typescript
 type AppContext = { userId: string };
@@ -573,15 +605,15 @@ type AppContext = { userId: string };
 const container = new Container<{ slug: string }, AppContext>();
 
 container.mount('slug', async (ctx) => {
-    // ctx.context is typed as AppContext
-    const exists = await db.slugExists(ctx.value, ctx.context.userId);
+    // ctx.env is typed as AppContext
+    const exists = await db.slugExists(ctx.value, ctx.env.userId);
     if (exists) {
         throw new Error('Slug already taken');
     }
     return ctx.value;
 });
 
-await container.run({ slug: 'my-post' }, { context: { userId: 'u-42' } });
+await container.run({ slug: 'my-post' }, { env: { userId: 'u-42' } });
 ```
 
 The `C` parameter on `Container<T, C>`, `ValidatorFn<C>`, and `ValidatorContext<C>` defaults to `unknown`, so existing code without a context type compiles unchanged.
@@ -605,7 +637,7 @@ try {
 
 ## Result Caching
 
-`Container.run` (and every other run variant) accepts an optional `cache: ResultCache`. When supplied, validator mounts whose `(ctx.value, ctx.context, ctx.group)` snapshot matches a prior invocation are skipped: their cached outcome is replayed instead of re-running the validator. Particularly valuable for forms with slow async validators (network round-trips, regex-heavy schemas): submit-time validation doesn't pay the cost of re-running mounts whose inputs the per-keystroke runs already proved fresh.
+`Container.run` (and every other run variant) accepts an optional `cache: ResultCache`. When supplied, validator mounts whose `(ctx.value, ctx.env, ctx.group)` snapshot matches a prior invocation are skipped: their cached outcome is replayed instead of re-running the validator. Particularly valuable for forms with slow async validators (network round-trips, regex-heavy schemas): submit-time validation doesn't pay the cost of re-running mounts whose inputs the per-keystroke runs already proved fresh.
 
 ```typescript
 import { Container, ResultCache, defineValidator } from 'validup';
@@ -628,7 +660,9 @@ await container.run(data, { cache });
 // calls === 1: the second invocation hits the cache
 ```
 
-**Opt out per validator** with `sideEffect: true` (via `defineValidator` or an adapter's `{ sideEffect: true }` option) for cross-field validators, network calls, or anything else whose result depends on inputs the snapshot doesn't capture. The cache is caller-owned: `Container` never holds a reference, so the lifecycle (per-request / per-form / persistent) is entirely up to you. Implement `IResultCache` directly for LRU eviction, TTL, etc.
+Entries are kept per mount and per absolute path, so one container instance mounted at two keys, or run once per `arrayOf` element, caches every location separately.
+
+**Opt out per validator** with `sideEffect: true` (via `defineValidator` or an adapter's `{ sideEffect: true }` option) for cross-field validators, network calls, or anything else whose result depends on inputs the snapshot doesn't capture. The cache is caller-owned: `Container` never holds a reference, so the lifecycle (per-request / per-form / persistent) is entirely up to you. Implement `IResultCache` (`get(mount, path)` / `set(mount, path, entry)` / `delete(mount, path?)` / `clear()`, where `path` is the canonical absolute path such as `items[2].street`) directly for LRU eviction, TTL, etc.
 
 See [the Caching guide](https://validup.tada5hi.net/guide/caching) for the full snapshot semantics and lifecycle patterns.
 
@@ -669,7 +703,7 @@ Four methods (`container.run` / `container.runSync` / `container.safeRun` / `con
 | Sync, throws on validation failure                | `container.runSync(input, opts)`              | `T`                   |
 | Sync, no-throw `Result`                           | `container.safeRunSync(input, opts)`          | `Result<T>`           |
 
-`sync + parallel` is intentionally not a combination: `Promise.allSettled` is async by definition, and sync graphs don't benefit from concurrency.
+`sync + parallel` is intentionally not a combination: concurrent scheduling is async by definition, and sync graphs don't benefit from concurrency.
 
 **When `safe*` still throws:** the abort reason from `options.signal`, and the structural `RunSyncViolationError` from `safeRunSync` when a validator returns a Promise or a nested container doesn't implement `runSync`. Both bypass the issue-folding path so callers can distinguish them from validation outcomes.
 
@@ -683,7 +717,7 @@ By default mounts run sequentially in registration order. For containers whose m
 await container.run(input, { parallel: true });
 ```
 
-All mounts kick off concurrently and the results merge in registration order: `issues[]` ordering is unchanged. The flag is forwarded into nested containers so the whole tree runs concurrently.
+All mounts kick off concurrently and the results merge in registration order: output keys and `issues[]` ordering are the same as in a sequential run. The flag is forwarded into nested containers (including containers inside `compose`, `arrayOf` and `recordOf`), so each container runs its own mounts concurrently. `arrayOf` / `recordOf` still validate their elements one after another, and `compose` runs its elements in order.
 
 **Trade-off**: in parallel mode each mount captures its `value` from the input `data` *before* any sibling mount runs, so a later mount can no longer read an earlier mount's transformed `output[key]`. Stick with sequential mode (the default) for chained-key sanitize-then-validate patterns.
 
@@ -711,7 +745,7 @@ const out = container.runSync(input);  // returns T directly, not Promise<T>
 
 `runSync()` throws synchronously if a validator returns a Promise or if a nested container does not implement `runSync`: those are *structural* failures (not validation outcomes), so they're surfaced verbatim and never wrapped into `Result.failure` by `safeRunSync`. Use the async `run()` for any graph that mixes sync and async validators.
 
-`run()` and `runSync()` are **not two implementations**. Both drive one shared mount-resolution body, so every mount option (groups, `optional` / `optionalValue` / `optionalAs`, path filters, `defaults`, `pathsStrict`, `cache`) resolves identically in both: a sync run can't silently drift from its async twin. The only differences are the two structural probes above.
+`run()` and `runSync()` are **not two implementations**. Both (and `run({ parallel: true })`) drive one shared mount step, so every mount option (groups, `optional` / `optionalValue` / `optionalAs`, path filters, `defaults`, `pathsStrict`, `cache`) resolves identically in both: a sync run can't silently drift from its async twin. The only differences are the two structural probes above.
 
 ## Localized Messages
 
@@ -876,10 +910,10 @@ class Container<
 > implements IContainer<T, C> {
     constructor(options?: ContainerOptions<T>);
 
-    mount(container: IContainer): void;
-    mount(options: MountOptions, container: IContainer): void;
-    mount(key: Path<T>, data: IContainer | ValidatorFn<C>): void;
-    mount(key: Path<T>, options: MountOptions, data: IContainer | ValidatorFn<C>): void;
+    mount(container: IContainer | IBuilder): void;
+    mount(options: MountOptions, container: IContainer | IBuilder): void;
+    mount(key: Path<T>, target: MountTarget<C>): void;
+    mount(key: Path<T>, options: MountOptions, target: MountTarget<C>): void;
 
     // `input` is typed `Partial<T>` so a form narrower than the validator's
     // entity type (e.g. a create-form against `Container<User>` where `id` /
@@ -903,9 +937,10 @@ class Container<
 | `pathsToExclude`          | `ContainerOptions`, `ContainerRunOptions` | Mount paths in this list are skipped           |
 | `pathsStrict`             | `ContainerOptions`, `ContainerRunOptions` | Throw `PathsStrictViolationError` when an include/exclude path matches no mount |
 | `defaults`                | `ContainerRunOptions`  | Fallback values for missing/`undefined` keys                      |
-| `context`                 | `ContainerRunOptions`  | Caller-supplied value surfaced on `ValidatorContext.context`      |
+| `env`                     | `ContainerRunOptions`  | Caller-supplied value surfaced on `ValidatorContext.env`      |
 | `signal`                  | `ContainerRunOptions`  | `AbortSignal`, checked between mounts and forwarded to `ctx.signal` |
 | `parallel`                | `ContainerRunOptions`  | Run mounts concurrently (forwarded into nested containers)        |
+| `cache`                   | `ContainerRunOptions`  | `IResultCache` for per-mount result memoization (see [Result Caching](#result-caching)) |
 | `group`                   | `ContainerRunOptions`  | Active group (only matching mounts run; `'*'` runs everything)    |
 | `flat`                    | `ContainerRunOptions`  | When `true`, the output is a dotted-key map instead of nested     |
 | `path`                    | `ContainerRunOptions`  | Used internally when nesting; rarely set by hand                  |
@@ -940,7 +975,7 @@ See [Builder API](#builder-api-compile-time-typing). Each `.mount(...)` call ret
 ```typescript
 import { compose, composeOneOf, type ComposeOptions, type ComposeElement } from 'validup';
 
-type ComposeElement<C = unknown> = ValidatorFn<C> | Validator<C> | IContainer<any, any>;
+type ComposeElement<C = unknown> = MountTarget<C>; // ValidatorFn | Validator | IContainer | IBuilder
 
 function compose<C = unknown>(
     elements: ComposeElement<C>[],
@@ -952,7 +987,7 @@ function composeOneOf<C = unknown>(
 ): Validator<C>;
 ```
 
-Build a single `Validator` from many. Each element can be a bare `ValidatorFn<C>` function, a `Validator<C>` (what `defineValidator` and every adapter's `createValidator` return) or a fully-built `IContainer<T, C>` instance; the dispatcher picks the right call shape (containers receive the threaded value as their input, validators receive `ctx`). The strategy is picked via `options.oneOf`:
+Build a single `Validator` from many. Each element can be a bare `ValidatorFn<C>` function, a `Validator<C>` (what `defineValidator` and every adapter's `createValidator` return), an `IContainer<T, C>` instance or a builder (built when `compose` is called); the dispatcher picks the right call shape (containers receive the threaded value as their input, validators receive `ctx`). The strategy is picked via `options.oneOf`:
 
 - **`oneOf: false`** (default): every element must pass. Stages thread their return value into the next so sanitize-then-validate patterns work; `options.bail` controls fail-fast (`true`, default) vs. collect-all (`false`).
 - **`oneOf: true`**: branches run as alternatives in registration order; the first one to succeed wins, subsequent branches are not invoked, and the composed validator returns the winning branch's value. When every branch fails, the composed validator throws a `ValidupError` whose first issue is an `IssueGroup` with `code: IssueCode.ONE_OF_FAILED` carrying every branch's failures (each tagged with `data: { branch }`). `bail` is rejected at the type level under this mode: there's no chain to fail-fast over.
@@ -963,7 +998,7 @@ The returned descriptor:
 - follows the run mode: under `runSync()` every element runs synchronously (an element returning a promise, or a container without `runSync`, throws `RunSyncViolationError`); under `run()` each element is awaited.
 - describes itself as `{ allOf: [...] }` (`compose`) or `{ anyOf: [...] }` (`composeOneOf`) when every element can describe itself, else `{}`. Element `$defs` are hoisted into the composed schema's own `$defs`.
 - is `sideEffect: true` when any element is a container or a side-effecting descriptor.
-- rejects, with a `TypeError` at `compose(...)` time, an element that is not a function, a descriptor or a container.
+- rejects, with a `TypeError` at `compose(...)` time, an element that is not a function, a descriptor, a container or a builder.
 
 Call it directly with `compose([...]).run(ctx)`; the result is not a function.
 
@@ -992,7 +1027,7 @@ container.mount('contact', composeOneOf([
 
 Threading notes:
 - A stage that returns `undefined` is treated as a pass-through: the upstream value continues down the chain. Validators that DO want to explicitly clear the field must throw or return a sentinel.
-- Container elements receive `ctx.value` as their `input` (normalised to `{}` for non-object values, matching how a nested container mounted directly handles a non-object mount value). Their `path` / `group` / `context` / `signal` / `cache` flow from the threaded `ctx`, so issues from a container branch carry absolute paths from the outer mount (`composeOneOf` mounted at `foo` with a child schema's `street` field surfaces issues at `['foo', 'street']`).
+- Container elements receive `ctx.value` as their `input` (normalised to `{}` for non-object values, matching how a nested container mounted directly handles a non-object mount value). They run through their public `run` / `runSync`, and their `path` / `group` / `context` / `signal` / `cache` / `optionalValue` / `optionalAs` / `parallel` flow from the threaded `ctx`, so issues from a container branch carry absolute paths from the outer mount (`composeOneOf` mounted at `foo` with a child schema's `street` field surfaces issues at `['foo', 'street']`).
 
 ### Collection Validators
 
@@ -1007,6 +1042,23 @@ function recordOf<C, Out>(target: CollectionTarget<C, Out>): Validator<C, Record
 
 For a container target, `Out` is the container's `T`. `CollectionElement<Out>` is `Out`, or `unknown` when `Out` can be `undefined` (or `void`): an element whose target returns `undefined` keeps its input value, whose type is not known at that point. See [Collections](#collections).
 
+### Validator Adapters
+
+```typescript
+import { defineValidatorAdapter } from 'validup';
+
+function defineValidatorAdapter<C, In, R, Out>(options: {
+    schema?: In | ((ctx: ValidatorContext<C>) => In); // required when In excludes undefined
+    parse: (value: unknown, ctx: ValidatorContext<C>, schema: In) => R | Promise<R>;
+    toIssues: (result: R, value: unknown) => Issue[] | undefined;
+    output: (result: R, value: unknown) => Out;
+    describe?: (schema: In) => JSONSchema;
+    sideEffect?: boolean;
+}): Validator<C, Out>;
+```
+
+Builds a `Validator` over an external validation library; `@validup/zod`, `@validup/standard-schema` and `@validup/validator-js` are built on it. The `schema` option is optional only for an adapter without one (`In` is `undefined`, e.g. a bare predicate). The kit resolves a `(ctx) => schema` factory per run, maps a synchronous `parse` result synchronously (so the validator works under `runSync`), raises `RunSyncViolationError` once for an async result under `runSync` without calling `parse` again, throws a `ValidupError` for a non-empty `toIssues` result, and sets `describe` only for a static `schema` (a throw describes it as `{}`). See [Writing your own adapter](https://validup.tada5hi.net/integrations/#writing-your-own).
+
 ### Type Guards
 
 | Export                | Returns                                              |
@@ -1014,6 +1066,7 @@ For a container target, `Out` is the container's `T`. `CollectionElement<Out>` i
 | `isValidupError(e)`   | `e is ValidupError` (duck-typed across package copies) |
 | `isError(e)`          | `e is Error & {[key: string]: any}`                  |
 | `isContainer(x)`      | `x is IContainer` (duck-typed)                       |
+| `isValidator(x)`      | `x is Validator` (`run` function, no `safeRun`)      |
 | `isIssue(x)`          | `x is Issue`                                         |
 | `isIssueItem(x)`      | `x is IssueItem`                                     |
 | `isIssueGroup(x)`     | `x is IssueGroup`                                    |
@@ -1034,9 +1087,9 @@ Use one of the official integration packages to bridge an existing validator lib
 What's covered by semver:
 
 - **Public exports**: everything re-exported from `validup`'s entry barrel (`Container`, `defineSchema`, `ValidupError`, `isValidupError`, `createValidupError`, `GroupKey`, `OptionalValue`, and the rest of `src/index.ts`). As of v2.0.0, the issue model itself (`Issue` / factories / guards, `IssueCode`, `formatIssue`, `flattenIssue*`, `prefixIssuePath`) is **not** part of this list; it is owned and versioned by [`@ebec/core`](https://github.com/tada5hi/ebec), not re-exported from `validup`.
-- **`Container` runtime contract**: `run` / `runSync` / `runParallel` (via `parallel: true`) / `safeRun` / `safeRunSync`, including their throw-contracts as documented on `IContainer` (`safeRun` throws only on abort).
+- **`Container` runtime contract**: `run` / `runSync` / `run({ parallel: true })` / `safeRun` / `safeRunSync`, including their throw-contracts as documented on `IContainer` (`safeRun` throws only on abort).
 - **`Issue` and `ValidupError` shape**: the discriminated union (`type: 'item' | 'group'`), `data`, `meta`, `code` widening to `IssueCode | (string & {})`.
-- **Mount API**: variadic `mount(...)` argument forms listed in [Mounting](#mounting).
+- **Mount API**: variadic `mount(...)` argument forms listed in [Mounting](#mounting), typed by `MountTarget` and `MountOptions`. The internal mount records (and `Container`'s mount list, which is private) are not part of it.
 - **`oneOf` aggregation shape**: `IssueCode.ONE_OF_FAILED` group wrapping per-branch sub-groups (see [oneOf Branches](#oneof-branches)).
 
 Extension points:
@@ -1048,7 +1101,7 @@ Extension points:
 
 Internal (no semver guarantee):
 
-- Anything not re-exported from `src/index.ts`, including private helpers (`recordMountError`, `finalizeOutput`, etc.) and the `RunSyncViolationError` class.
+- Anything not re-exported from `src/index.ts`, including private helpers (`mountStep`, `foldOutcome`, `finalizeOutput`, etc.) and the `RunSyncViolationError` class.
 - Default English `Issue.message` strings: re-render via `formatIssue` and a `code → template` map if you depend on specific wording.
 
 Deprecation policy: a removal lands in at least one minor release as a deprecation (JSDoc `@deprecated` + console warning where feasible) before the next major drops it.

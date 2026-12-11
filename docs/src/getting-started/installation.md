@@ -37,6 +37,8 @@ All packages publish ESM-only (`dist/index.mjs` + `dist/index.d.mts`). There is 
 
 `Container.describe()` and the `arrayOf()` / `recordOf()` collection validators need validup 3.
 
+Upgrading from validup 2? See [Migrating to 3.0](/guide/migration-3).
+
 ## Verifying the install
 
 ```typescript

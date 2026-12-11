@@ -77,7 +77,7 @@ export function useValidup<T extends ObjectLiteral = ObjectLiteral, C = unknown>
     // Normalize MaybeRef explicitly — `toRef(maybeRef)` semantics shifted across
     // Vue 3.x minor versions; `isRef` keeps reactivity intact regardless.
     const groupRef = (isRef(options.group) ? options.group : ref(options.group)) as Ref<string | undefined>;
-    const contextRef = (isRef(options.context) ? options.context : ref(options.context)) as Ref<C | undefined>;
+    const envRef = (isRef(options.env) ? options.env : ref(options.env)) as Ref<C | undefined>;
 
     const dirtyPaths = reactive<Set<string>>(new Set());
     const internalIssues = ref<Issue[]>([]);
@@ -92,7 +92,7 @@ export function useValidup<T extends ObjectLiteral = ObjectLiteral, C = unknown>
     let scheduleAbortController: AbortController | undefined;
 
     // One per composable scope. Persists results of every non-side-effect
-    // mount keyed on `(value, context, group)` snapshots, so per-keystroke
+    // mount keyed on `(value, env, group)` snapshots, so per-keystroke
     // runs only invoke validators whose inputs actually changed and submit
     // runs (`$validate()`) reuse everything the scheduled runs already
     // proved fresh. Cleared on `$reset()` and whenever the container
@@ -139,7 +139,7 @@ export function useValidup<T extends ObjectLiteral = ObjectLiteral, C = unknown>
                     unref(stateRef) as Record<string, any>,
                     {
                         group: groupRef.value,
-                        context: contextRef.value,
+                        env: envRef.value,
                         signal,
                         cache,
                         ...(typeof resolvedOptionalValue !== 'undefined' ?
@@ -250,7 +250,7 @@ export function useValidup<T extends ObjectLiteral = ObjectLiteral, C = unknown>
     );
 
     watch(
-        [containerRef, groupRef, stateRef, contextRef],
+        [containerRef, groupRef, stateRef, envRef],
         () => {
             schedule();
         },

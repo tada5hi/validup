@@ -12,29 +12,31 @@ import { runTwinAsync, runTwinSync } from 'twinop';
 // Leaf modules, not the `../../container` barrel: it re-exports
 // `container/module.ts`, which imports from `../helpers`.
 import { isStructuralThrow } from '../../container/structural-throw';
-import { createHoistScope, describeTarget, hoistDefs } from '../../describe/helpers';
+import type { Unit } from '../../container/unit';
+import { describeUnit, toUnit } from '../../container/unit';
+import { createHoistScope, hoistDefs } from '../../describe/helpers';
 import type { DescribeOptions, JSONSchema } from '../../describe/types';
 import { ValidupError } from '../../error';
 import type { Validator, ValidatorContext } from '../../validator/types';
 import {
-    assertElement,
     carryContainerOrigin,
     elementFailureIssues,
     invokeElement,
 } from '../invoke';
+import { appendPathKey } from '../path-key';
 import type { CollectionKind, CollectionTarget } from './types';
 
 export function buildCollectionValidator<C>(
     target: CollectionTarget<C>,
     kind: CollectionKind,
 ): Validator<C> {
-    assertElement(target, `${kind.name}: target`);
+    const unit = toUnit<C>(target, `${kind.name}: target`);
 
     const descriptor: Validator<C> = {
         run: (ctx) => (ctx.sync ?
-            runTwinSync(collectionBody(target, kind, ctx)) :
-            runTwinAsync(collectionBody(target, kind, ctx))),
-        describe: (options) => describeCollection(target, kind, options),
+            runTwinSync(collectionBody(unit, kind, ctx)) :
+            runTwinAsync(collectionBody(unit, kind, ctx))),
+        describe: (options) => describeCollection(unit, kind, options),
         // Always: the result cache keys on `Object.is(ctx.value)`, and a
         // collection mutated in place (`data.tags[1] = 5`, the per-keystroke
         // pattern of `@validup/vue`) keeps its identity, so a cached verdict
@@ -47,11 +49,11 @@ export function buildCollectionValidator<C>(
 }
 
 function describeCollection(
-    target: CollectionTarget<any>,
+    unit: Unit<any>,
     kind: CollectionKind,
     options: DescribeOptions,
 ): JSONSchema {
-    const schema = describeTarget(target, options);
+    const schema = describeUnit(unit, options);
 
     if (typeof schema === 'undefined') {
         return { type: kind.type, [kind.keyword]: {} };
@@ -74,7 +76,7 @@ function describeCollection(
  * The collection walk as a twin body, shared by `arrayOf` and `recordOf`.
  */
 function* collectionBody<C>(
-    target: CollectionTarget<C>,
+    unit: Unit<C>,
     kind: CollectionKind,
     ctx: ValidatorContext<C>,
 ): TwinBody<unknown> {
@@ -98,10 +100,10 @@ function* collectionBody<C>(
         try {
             // Read here so a throwing getter fails this element only.
             const element = collection[key];
-            const result = yield* invokeElement(target, {
+            const result = yield* invokeElement(unit, {
                 ...ctx,
                 value: element,
-                key: kind.elementKey(ctx.key, key),
+                key: appendPathKey(ctx.key, key),
                 path: [...ctx.path, key],
             });
 
@@ -113,7 +115,7 @@ function* collectionBody<C>(
 
             // Never zero issues per failed element: an element that threw
             // an empty `ValidupError` must still fail the collection.
-            for (const issue of elementFailureIssues(e, kind.elementKey(ctx.key, key))) {
+            for (const issue of elementFailureIssues(e, appendPathKey(ctx.key, key))) {
                 issues.push(carryContainerOrigin(issue, prefixIssuePath(issue, [key])));
             }
         }

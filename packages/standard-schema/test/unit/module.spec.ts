@@ -175,4 +175,71 @@ describe('@validup/standard-schema', () => {
 
         expect(out[0]?.path).toEqual(['foo', 0, 'bar']);
     });
+
+    describe('runSync', () => {
+        const passing = {
+            '~standard': {
+                version: 1 as const,
+                vendor: 'test',
+                validate: (value: unknown) => ({ value: `${value}!` }),
+            },
+        };
+
+        const failing = {
+            '~standard': {
+                version: 1 as const,
+                vendor: 'test',
+                validate: () => ({ issues: [{ message: 'nope' }] }),
+            },
+        };
+
+        it('should run a synchronous schema under safeRunSync', () => {
+            const container = new Container();
+
+            container.mount('name', createValidator(passing));
+
+            const outcome = container.safeRunSync({ name: 'foo' });
+
+            expect(outcome.success).toBe(true);
+
+            if (outcome.success) {
+                expect(outcome.data).toEqual({ name: 'foo!' });
+            }
+        });
+
+        it('should fail a synchronous schema under safeRunSync with its issues', () => {
+            const container = new Container();
+
+            container.mount('name', createValidator(failing));
+
+            const outcome = container.safeRunSync({ name: 'foo' });
+
+            expect(outcome.success).toBe(false);
+
+            if (outcome.success) {
+                return;
+            }
+
+            expect(outcome.error).toBeInstanceOf(ValidupError);
+            expect(outcome.error.issues).toHaveLength(1);
+            expect(outcome.error.issues[0]).toMatchObject({ path: ['name'], message: 'nope' });
+        });
+
+        it('should fail a result carrying an empty issues array', () => {
+            // Per the Standard Schema spec the presence of `issues` marks a
+            // failure; an empty list must not read `value` and pass.
+            const empty = {
+                '~standard': {
+                    version: 1 as const,
+                    vendor: 'test',
+                    validate: () => ({ issues: [] }),
+                },
+            };
+            const container = new Container();
+
+            container.mount('name', createValidator(empty));
+
+            expect(container.safeRunSync({ name: 'foo' }).success).toBe(false);
+        });
+    });
 });

@@ -69,7 +69,7 @@ export default defineConfig({
                         { text: 'Container', link: '/guide/container' },
                         { text: 'Collections', link: '/guide/collections' },
                         { text: 'Builder API', link: '/guide/builder' },
-                        { text: 'ValidatorFn', link: '/guide/validator' },
+                        { text: 'Validator', link: '/guide/validator' },
                         { text: 'Issues & Errors', link: '/guide/issues' },
                     ],
                 },
@@ -89,6 +89,12 @@ export default defineConfig({
                         { text: 'Run Modes', link: '/guide/run-modes' },
                         { text: 'Caching', link: '/guide/caching' },
                         { text: 'Cancellation', link: '/guide/cancellation' },
+                    ],
+                },
+                {
+                    text: 'Upgrading',
+                    items: [
+                        { text: 'Migrating to 3.0', link: '/guide/migration-3' },
                     ],
                 },
             ],

@@ -124,6 +124,89 @@ describe('module/mount-key', () => {
         expect(await container.run({ foo: ['a', 'b'] }, { flat: true })).toEqual({ 'foo[1]': 'b' });
     });
 
+    it('should reject an unsafe path segment at mount time', () => {
+        const container = new Container();
+
+        expect(() => container.mount('__proto__.polluted', (ctx) => ctx.value)).toThrow(SyntaxError);
+        expect(() => container.mount('a.constructor', (ctx) => ctx.value)).toThrow(SyntaxError);
+    });
+
+    it('should accept an escaped literal dot in a mount path', async () => {
+        const container = new Container();
+
+        container.mount(String.raw`name\.`, (ctx) => `${ctx.value}!`);
+        container.mount(String.raw`a\..b`, (ctx) => `${ctx.value}?`);
+
+        expect(await container.run({ 'name.': 'x', 'a.': { b: 'y' } } as any))
+            .toEqual({ 'name.': 'x!', 'a.': { b: 'y?' } });
+    });
+
+    it('should give a dotted and a bracketed index mount the same context path and issues', async () => {
+        const paths: PropertyKey[][] = [];
+        const build = (key: string) => {
+            const container = new Container();
+
+            container.mount(key, (ctx) => {
+                paths.push(ctx.path);
+
+                throw new Error('bad');
+            });
+
+            return container;
+        };
+
+        const dotted = await build('items.0.name').safeRun({ items: [{ name: 'x' }] });
+        const bracketed = await build('items[0].name').safeRun({ items: [{ name: 'x' }] });
+
+        expect(paths[0]).toEqual(['items', 0, 'name']);
+        expect(paths[1]).toEqual(['items', 0, 'name']);
+        expect(dotted.success || bracketed.success).toBe(false);
+
+        if (!dotted.success && !bracketed.success) {
+            expect(dotted.error.issues).toEqual(bracketed.error.issues);
+        }
+    });
+
+    it('should not let a returned issue path alias the mount path', async () => {
+        const paths: PropertyKey[][] = [];
+        const container = new Container();
+
+        container.mount('name', (ctx) => {
+            paths.push([...ctx.path]);
+
+            throw new Error('bad');
+        });
+
+        const first = await container.safeRun({ name: 'x' });
+
+        if (!first.success) {
+            (first.error.issues[0].path as PropertyKey[]).push('detail');
+        }
+
+        await container.safeRun({ name: 'x' });
+
+        expect(paths).toEqual([['name'], ['name']]);
+    });
+
+    it('should keep a literal bracket in a mount key', async () => {
+        const child = new Container();
+
+        child.mount(String.raw`a\[0\]`, (ctx) => `${ctx.value}!`);
+
+        const parent = new Container();
+
+        parent.mount('obj', child);
+
+        expect(await child.run({ 'a[0]': 'x' } as any)).toEqual({ 'a[0]': 'x!' });
+        expect(await parent.run({ obj: { 'a[0]': 'y' } } as any)).toEqual({ obj: { 'a[0]': 'y!' } });
+    });
+
+    it('should reject an empty path segment at mount time', () => {
+        const container = new Container();
+
+        expect(() => container.mount('a..b', (ctx) => ctx.value)).toThrow(SyntaxError);
+    });
+
     it('should reject mount() with no arguments', () => {
         const container = new Container();
 

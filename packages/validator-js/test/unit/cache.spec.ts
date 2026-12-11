@@ -30,7 +30,7 @@ import {
  * `equals(key)` (no `expectedValue`) is the only place in this package where
  * the flag is load-bearing: its comparison target is a SIBLING field read
  * through `getPathValue(ctx.data, key)`, and the cache snapshot captures only
- * `(value, context, group)`. A sibling can therefore change while the snapshot
+ * `(value, env, group)`. A sibling can therefore change while the snapshot
  * stays byte-identical — the exact shape a stale cache hit would mis-serve.
  */
 
