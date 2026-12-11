@@ -40,7 +40,15 @@ import type {
     Result,
 } from './types';
 import type { Mount } from './unit';
-import { inheritRunOptions, isMountTarget, toUnit } from './unit';
+import {
+    inheritRunOptions,
+    invokeUnit,
+    isContainerUnit,
+    isMountTarget,
+    isValidatorUnit,
+    toUnit,
+    unitSideEffect,
+} from './unit';
 import type { Issue } from '@ebec/core';
 import { defineIssueGroup, defineIssueItem, prefixIssuePath } from '@ebec/core';
 import { PathsStrictViolationError } from './paths-strict-violation';
@@ -262,7 +270,7 @@ export class Container<
         const unit = toUnit<C>(target, 'mount() target');
 
         if (
-            unit.kind !== 'container' &&
+            !isContainerUnit(unit) &&
             (typeof path === 'undefined' || path.length === 0)
         ) {
             throw new SyntaxError('Only a container can be mounted without a key.');
@@ -518,8 +526,9 @@ export class Container<
 
             const ctx = this.buildValidatorContext(key, plan, value, data, options, sync);
 
-            if (item.unit.kind === 'container') {
-                const tmp = (yield* item.unit.invoke(
+            if (isContainerUnit(item.unit)) {
+                const tmp = (yield* invokeUnit(
+                    item.unit,
                     ctx,
                     this.buildChildRunOptions(options, key, plan, scope.pathsStrict),
                     `nested container at "${key || '<root>'}"`,
@@ -540,9 +549,9 @@ export class Container<
                     env: options.env,
                     group: options.group,
                 },
-                eligible: item.unit.kind === 'validator' && item.unit.sideEffect !== true,
+                eligible: isValidatorUnit(item.unit) && unitSideEffect(item.unit) !== true,
                 signal: options.signal,
-            }, () => item.unit.invoke(ctx, {}, `validator at "${key || '<root>'}"`));
+            }, () => invokeUnit(item.unit, ctx, {}, `validator at "${key || '<root>'}"`));
 
             return { type: 'ok', entries: [[key, result]] };
         } catch (e) {
@@ -651,7 +660,7 @@ export class Container<
     describe(options: DescribeOptions = {}): JSONSchema {
         const { pathsToInclude, pathsToExclude } = this.resolveContainerFilters({});
         const mounts = this.items.filter((item) => this.isItemGroupIncluded(item, options.group) &&
-            !resolvePathFilter(pathsToInclude, pathsToExclude, item.path, item.unit.kind === 'container').skip);
+            !resolvePathFilter(pathsToInclude, pathsToExclude, item.path, isContainerUnit(item.unit)).skip);
 
         const { context, options: nested } = useDescribeContext(options);
 
@@ -686,7 +695,7 @@ export class Container<
                 pathsToInclude,
                 pathsToExclude,
                 item.path,
-                item.unit.kind === 'container',
+                isContainerUnit(item.unit),
             ),
         };
     }
@@ -916,7 +925,7 @@ export class Container<
 
         for (const item of this.items) {
             const key = item.path;
-            const itemIsContainer = item.unit.kind === 'container';
+            const itemIsContainer = isContainerUnit(item.unit);
 
             if (itemIsContainer && key.length === 0) {
                 hasKeylessContainer = true;
@@ -1099,7 +1108,7 @@ export class Container<
                 // validator returning a nested `IssueGroup` tags leaves too.
                 // For child Container runs, leave the bubbled tree alone —
                 // see comment above.
-                childIssues.push(item.unit.kind === 'validator' ? markOptionalDeep(prefixed, error.issues[i]) : prefixed);
+                childIssues.push(isValidatorUnit(item.unit) ? markOptionalDeep(prefixed, error.issues[i]) : prefixed);
             }
         } else if (isError(error)) {
             childIssues.push(markOptional(defineIssueItem({
@@ -1120,7 +1129,7 @@ export class Container<
         }
 
         if (pathRelative) {
-            if (item.unit.kind === 'container' || childIssues.length > 1) {
+            if (isContainerUnit(item.unit) || childIssues.length > 1) {
                 // The wrapping group is itself an emission of *this* mount —
                 // stamp it (shallow) so a tree-walking consumer can read the
                 // optional signal at the group level. The leaves inside

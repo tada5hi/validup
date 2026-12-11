@@ -13,7 +13,7 @@ import { runTwinAsync, runTwinSync } from 'twinop';
 // `../helpers`.
 import { isStructuralThrow } from '../container/structural-throw';
 import type { Unit } from '../container/unit';
-import { toUnit } from '../container/unit';
+import { describeUnit, toUnit, unitSideEffect } from '../container/unit';
 import { createHoistScope, hoistDefs } from '../describe/helpers';
 import type { DescribeOptions, JSONSchema } from '../describe/types';
 import { ValidupError } from '../error';
@@ -137,7 +137,7 @@ function buildDescriptor<C>(
         describe: (describeOptions) => describeElements(elements, describeOptions, keyword),
     };
 
-    const sideEffect = elements.some((unit) => unit.sideEffect === true);
+    const sideEffect = elements.some((unit) => unitSideEffect(unit) === true);
 
     if (sideEffect) {
         descriptor.sideEffect = true;
@@ -168,7 +168,7 @@ function describeElements(
     const schemas: JSONSchema[] = [];
 
     for (const [index, element] of elements.entries()) {
-        const schema = element.describe(options);
+        const schema = describeUnit(element, options);
 
         if (typeof schema === 'undefined') {
             return {};

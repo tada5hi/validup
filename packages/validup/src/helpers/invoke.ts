@@ -12,7 +12,7 @@ import type { TwinBody } from 'twinop';
 // `container/module.ts`, which imports from `../helpers`.
 import { isStructuralThrow } from '../container/structural-throw';
 import type { Unit } from '../container/unit';
-import { inheritRunOptions } from '../container/unit';
+import { inheritRunOptions, invokeUnit, isContainerUnit } from '../container/unit';
 import { ValidupError } from '../error/base';
 import { isValidupError } from '../error/check';
 import type { ValidatorContext } from '../validator/types';
@@ -109,12 +109,13 @@ export function* invokeElement<C>(
 ): TwinBody<unknown> {
     const location = describeLocation(ctx);
 
-    if (unit.kind !== 'container') {
-        return yield* unit.invoke(ctx, {}, `element at "${location}"`);
+    if (!isContainerUnit(unit)) {
+        return yield* invokeUnit(unit, ctx, {}, `element at "${location}"`);
     }
 
     try {
-        return yield* unit.invoke(
+        return yield* invokeUnit(
+            unit,
             ctx,
             inheritRunOptions(ctx, ctx.path),
             `container element at "${location}"`,

@@ -13,7 +13,7 @@ import { runTwinAsync, runTwinSync } from 'twinop';
 // `container/module.ts`, which imports from `../helpers`.
 import { isStructuralThrow } from '../../container/structural-throw';
 import type { Unit } from '../../container/unit';
-import { toUnit } from '../../container/unit';
+import { describeUnit, toUnit } from '../../container/unit';
 import { createHoistScope, hoistDefs } from '../../describe/helpers';
 import type { DescribeOptions, JSONSchema } from '../../describe/types';
 import { ValidupError } from '../../error';
@@ -53,7 +53,7 @@ function describeCollection(
     kind: CollectionKind,
     options: DescribeOptions,
 ): JSONSchema {
-    const schema = unit.describe(options);
+    const schema = describeUnit(unit, options);
 
     if (typeof schema === 'undefined') {
         return { type: kind.type, [kind.keyword]: {} };

@@ -5,18 +5,19 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { TwinBody } from 'twinop';
 import { op } from 'twinop';
 import { describeTarget } from '../../describe/helpers/target';
 import type { DescribeOptions, JSONSchema } from '../../describe/types';
 import { hasOwnProperty, isObject } from '../../utils';
 import { isValidator } from '../../validator/check';
-import type { ValidatorContext, ValidatorFn } from '../../validator/types';
+import type { ValidatorContext } from '../../validator/types';
 import { isContainer } from '../check';
 import { RunSyncViolationError, assertSyncOutcome } from '../run-sync-violation';
-import type { ContainerRunOptions, IContainer, MountTarget } from '../types';
-import type { Unit } from './types';
+import type { ContainerRunOptions, MountTarget } from '../types';
+import type { ContainerUnit, Unit, ValidatorUnit } from './types';
 
-function isBuilderLike(value: unknown): value is { build(): IContainer<any, any> } {
+function isBuilderLike(value: unknown): value is { build(): unknown, mount(...args: unknown[]): unknown } {
     return isObject(value) &&
         typeof value.build === 'function' &&
         typeof value.mount === 'function';
@@ -32,16 +33,24 @@ export function isMountTarget(value: unknown): value is MountTarget<any> {
         isValidator(value);
 }
 
+export function isContainerUnit(unit: Unit<any>): unit is ContainerUnit {
+    return unit.type === 'container';
+}
+
+export function isValidatorUnit<C>(unit: Unit<C>): unit is ValidatorUnit<C> {
+    return unit.type === 'validator';
+}
+
 /**
- * Normalise a mount target. Throws `TypeError` naming `label` for anything
- * else.
+ * Classify a mount target. Throws `TypeError` naming `label` for anything
+ * else (the argument is `unknown`: JavaScript callers can pass anything).
  */
 export function toUnit<C>(target: unknown, label: string): Unit<C> {
     // A container is checked before a builder: every container has `mount`,
     // so a `Container` subclass that also defines `build()` would otherwise
     // be mistaken for a builder.
     if (isContainer(target)) {
-        return containerUnit(target as IContainer<any, any>);
+        return { type: 'container', container: target };
     }
 
     if (isBuilderLike(target)) {
@@ -51,19 +60,15 @@ export function toUnit<C>(target: unknown, label: string): Unit<C> {
             throw new TypeError(`${label}: build() must return a container.`);
         }
 
-        return containerUnit(built as IContainer<any, any>);
+        return { type: 'container', container: built };
     }
 
     if (isValidator<C>(target)) {
-        return validatorUnit(
-            (ctx) => target.run(ctx),
-            target.sideEffect,
-            (options) => describeTarget(target, options),
-        );
+        return { type: 'validator', validator: target };
     }
 
     if (typeof target === 'function') {
-        return validatorUnit(target as ValidatorFn<C>, undefined, () => undefined);
+        return { type: 'validator', validator: { run: (ctx) => target(ctx) } };
     }
 
     const kind = target === null ? 'null' : typeof target;
@@ -71,44 +76,58 @@ export function toUnit<C>(target: unknown, label: string): Unit<C> {
     throw new TypeError(`${label} must be a validator function, a Validator, a container or a builder, got ${kind}.`);
 }
 
-function containerUnit<C>(container: IContainer<any, any>): Unit<C> {
-    return {
-        kind: 'container',
-        sideEffect: true,
-        describe: (options) => describeTarget(container, options),
-        * invoke(ctx, options, location) {
-            const input = isObject(ctx.value) ? ctx.value : {};
-
-            return yield* op<unknown>(
-                () => container.run(input, options),
-                () => {
-                    if (typeof container.runSync !== 'function') {
-                        throw new RunSyncViolationError(`runSync: ${location} does not implement runSync`);
-                    }
-
-                    return container.runSync(input, options);
-                },
-            );
-        },
-    };
+/**
+ * `true` for a container (its mounts may read anything) and for a
+ * validator that declared `sideEffect: true`. Only a unit without it is
+ * eligible for the result cache.
+ */
+export function unitSideEffect(unit: Unit<any>): boolean | undefined {
+    return isContainerUnit(unit) ? true : unit.validator.sideEffect;
 }
 
-function validatorUnit<C>(
-    call: ValidatorFn<C>,
-    sideEffect: boolean | undefined,
-    describe: (options: DescribeOptions) => JSONSchema | undefined,
-): Unit<C> {
-    return {
-        kind: 'validator',
-        sideEffect,
-        describe,
-        * invoke(ctx, _options, location) {
-            return yield* op<unknown>(
-                () => call(ctx),
-                () => assertSyncOutcome(call(ctx), `runSync: ${location} returned a Promise`),
-            );
-        },
-    };
+/**
+ * The unit's JSON Schema, or `undefined` when it cannot describe itself.
+ */
+export function describeUnit(unit: Unit<any>, options: DescribeOptions): JSONSchema | undefined {
+    return describeTarget(isContainerUnit(unit) ? unit.container : unit.validator, options);
+}
+
+/**
+ * Run the unit against `ctx` as a twin body yielding one `op`.
+ *
+ * A container receives `ctx.value` (normalised to `{}` for a non-object)
+ * and `options`, always through its public `run` / `runSync`, so a
+ * subclass override applies. A validator receives `ctx`. `location` names
+ * the target in `RunSyncViolationError` messages.
+ */
+export function* invokeUnit<C>(
+    unit: Unit<C>,
+    ctx: ValidatorContext<C>,
+    options: ContainerRunOptions<any, C>,
+    location: string,
+): TwinBody<unknown> {
+    if (isContainerUnit(unit)) {
+        const { container } = unit;
+        const input = isObject(ctx.value) ? ctx.value : {};
+
+        return yield* op<unknown>(
+            () => container.run(input, options),
+            () => {
+                if (typeof container.runSync !== 'function') {
+                    throw new RunSyncViolationError(`runSync: ${location} does not implement runSync`);
+                }
+
+                return container.runSync(input, options);
+            },
+        );
+    }
+
+    const { validator } = unit;
+
+    return yield* op<unknown>(
+        () => validator.run(ctx),
+        () => assertSyncOutcome(validator.run(ctx), `runSync: ${location} returned a Promise`),
+    );
 }
 
 /**

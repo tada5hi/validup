@@ -91,7 +91,7 @@ export class Builder<T extends Record<string, any>, C> implements IBuilder<T, C>
         const container = new Container<T, C>(this.options as ContainerOptions<T>);
 
         for (const step of this.steps) {
-            container.mount(step.key, step.options, step.target as any);
+            container.mount(step.key, step.options, step.target);
         }
 
         return container;

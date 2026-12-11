@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { describeUnit } from '../../container/unit/module';
 import type { Mount } from '../../container/unit/types';
 import { hasOwnProperty, isObject } from '../../utils';
 import type { DescribeOptions, JSONSchema } from '../types';
@@ -195,7 +196,7 @@ function describeMount(
     const path = normalizeSegments(item.segments);
     const required = !item.options.optional;
 
-    let schema: JSONSchema | undefined = item.unit.describe(options);
+    let schema: JSONSchema | undefined = describeUnit(item.unit, options);
 
 
     if (typeof schema === 'undefined') {

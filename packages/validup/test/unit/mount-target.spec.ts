@@ -8,11 +8,18 @@
 import { describe, expect, it } from 'vitest';
 import type { ContainerInput, ContainerRunOptions, Result } from '../../src';
 import {
+    isContainerUnit,
+    isValidatorUnit,
+    toUnit,
+    unitSideEffect,
+} from '../../src/container/unit';
+import {
     Container,
     OptionalValue,
     arrayOf,
     compose,
     defineSchema,
+    defineValidator,
     recordOf,
 } from '../../src';
 
@@ -254,5 +261,19 @@ describe('mount targets', () => {
         };
 
         expect(() => new Container().mount('a', builder as any)).toThrow(TypeError);
+    });
+
+    it('should classify every mount target into a tagged unit', () => {
+        const container = new Container();
+        const builder = defineSchema().mount('a', () => 1);
+        const fn = () => 1;
+        const validator = defineValidator({ sideEffect: true, run: () => 1 });
+
+        const units = [toUnit(container, 'x'), toUnit(builder, 'x'), toUnit(fn, 'x'), toUnit(validator, 'x')];
+
+        expect(units.map((unit) => unit.type)).toEqual(['container', 'container', 'validator', 'validator']);
+        expect(units.map((unit) => isContainerUnit(unit))).toEqual([true, true, false, false]);
+        expect(units.map((unit) => isValidatorUnit(unit))).toEqual([false, false, true, true]);
+        expect(units.map((unit) => unitSideEffect(unit))).toEqual([true, true, undefined, true]);
     });
 });

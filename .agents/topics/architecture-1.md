@@ -68,7 +68,7 @@ export interface IResultCache {
 
 The whole policy is the barrel-excluded twin generator `memo(options, body)` (`cache/memo.ts`), which `mountStep` wraps around a validator unit's `invoke`:
 
-- **Bypass** without a cache or for an ineligible mount. Eligible means `unit.kind === 'validator' && unit.sideEffect !== true`; a container mount is never cached at the parent level, the cache threads into the child's own run instead.
+- **Bypass** without a cache or for an ineligible mount. Eligible means `isValidatorUnit(unit) && unitSideEffect(unit) !== true`; a container mount is never cached at the parent level, the cache threads into the child's own run instead.
 - **Hit** when the entry's `value`, `env` and `group` all match by `Object.is`. A success outcome is returned; a failure outcome is re-thrown, so `collectExecutionFailure` rebuilds the issues with the current run's path and optional context.
 - **Write** after the body settles, unless the signal is aborted. A failure is not written when `isStructuralThrow(e, signal)` holds.
 
@@ -76,22 +76,23 @@ Storing the raw outcome rather than `Issue[]` is what keeps replays correctly at
 
 ### Mount units (`container/unit/`)
 
-`toUnit(target, label)` turns every mount target into a `Unit`. `Container.mount`, `compose`, `arrayOf` / `recordOf` call it (`Builder.build` reaches it through `Container.mount`), and `describe` reads `unit.describe`. Order: `isContainer` > builder-like (`build` + `mount`; built immediately, and its result must be a container) > `isValidator` > function; anything else is a `TypeError` naming `label`. The container check comes first because every container has `mount`: a `Container` subclass that defines `build()` stays a container. `isMountTarget` is the matching predicate.
+`toUnit(target, label)` turns every mount target into a `Unit`. `Container.mount`, `compose`, `arrayOf` / `recordOf` call it (`Builder.build` reaches it through `Container.mount`), and `describe` reads `describeUnit(unit, options)`. Order: `isContainer` > builder-like (`build` + `mount`; built immediately, and its result must be a container) > `isValidator` > function; anything else is a `TypeError` naming `label`. The container check comes first because every container has `mount`: a `Container` subclass that defines `build()` stays a container. `isMountTarget` is the matching predicate.
 
 ```ts
-type Unit<C> = {
-    kind: 'container' | 'validator',
-    sideEffect: boolean | undefined,                     // always true for a container
-    describe(options): JSONSchema | undefined,
-    invoke(ctx, options, location): TwinBody<unknown>,   // yields one op
-};
+type Unit<C> = { type: 'container', container: IContainer<any, any> } |
+    { type: 'validator', validator: Validator<C> };      // a bare ValidatorFn becomes { run }
+
+isContainerUnit(unit) / isValidatorUnit(unit)            // narrowing guards
+unitSideEffect(unit)                                     // true for a container
+describeUnit(unit, options): JSONSchema | undefined
+invokeUnit(unit, ctx, options, location): TwinBody<unknown> // yields one op
 ```
 
 - A **container** unit passes `isObject(ctx.value) ? ctx.value : {}` and `options` to the container's **public** `run` / `runSync`, so a subclass override applies; a missing `runSync` is a `RunSyncViolationError` naming `location`.
-- A **validator** unit calls the function (or the `Validator`'s `run`) with `ctx`. Its sync side goes through `assertSyncOutcome`, which owns a thenable's rejection before throwing `RunSyncViolationError`, because nothing else will await it (`run-sync.spec.ts` → "should not leak an unhandled rejection from a rejected thenable").
+- A **validator** unit calls the `Validator`'s `run` with `ctx`. Its sync side goes through `assertSyncOutcome`, which owns a thenable's rejection before throwing `RunSyncViolationError`, because nothing else will await it (`run-sync.spec.ts` → "should not leak an unhandled rejection from a rejected thenable").
 - **`inheritRunOptions(source, path)`** is the single source of what any nested container inherits: `path`, `group`, `env`, `signal`, `cache`, plus `parallel`, `optionalValue` and `optionalAs` (by presence) when set. `source` is the run options or a `ValidatorContext`, which is why the context carries those three. `Container.buildChildRunOptions` adds what only a direct mount gets: `flat: true`, the stripped filters, `defaults` below the key and, for a keyed child, `pathsStrict`.
 
-The internal mount record is `Mount<C> = { unit, options, path, segments }` (`unit/types.ts`); `Container.items` is private.
+Classification is the only place that inspects a raw target; everything after it switches on `unit.type`, so no call site needs a cast. The internal mount record is `Mount<C> = { unit, options, path, segments }` (`unit/types.ts`); `Container.items` is private.
 
 ## Container
 
@@ -134,8 +135,8 @@ For each mounted item, in registration order:
    The value read and steps 3 and 4 form the **pre-dispatch region**. It touches the caller's input, so it can throw on an object that is merely lazy (an ORM entity with a deferred relation, a computed getter, a reactive proxy). It sits inside `mountStep`'s `try`, so such a throw becomes a `fail` outcome attributed to its mount. Letting one escape would discard every issue the earlier mounts collected. Covered in `test/unit/pre-dispatch-throw.spec.ts` across all three run modes.
 4. **Optional short-circuit** — `item.options.optional` is either a boolean (paired with `optionalValue`) or a predicate `(value) => boolean`; predicate wins when present. If optional: write `optionalAs` to output when the option is present on the mount (canonical normalization, presence-not-value), else copy through when `optionalInclude` is set, else omit the key.
 5. **Dispatch**:
-   - validator unit: `memo(...)` around `unit.invoke(ctx, {}, location)`; the outcome writes `[key, result]`.
-   - container unit: `unit.invoke(ctx, buildChildRunOptions(...), location)`; each flat child key is joined with `joinPathKey(key, childKey)`, canonically (`items` + `[0].name` is `items[0].name`).
+   - validator unit: `memo(...)` around `invokeUnit(unit, ctx, {}, location)`; the outcome writes `[key, result]`.
+   - container unit: `invokeUnit(unit, ctx, buildChildRunOptions(...), location)`; each flat child key is joined with `joinPathKey(key, childKey)`, canonically (`items` + `[0].name` is `items[0].name`).
 6. **Fold** (`foldOutcome` → `collectExecutionFailure`): throws that `isStructuralThrow(error, signal)` accepts rethrow verbatim (see [The structural carve-out](#the-structural-carve-out-isstructuralthrow)). Otherwise `ValidupError` issues are re-pathed (parent key prepended); other `Error`s become a single `IssueItem`. Multiple child issues at one path get wrapped in an `IssueGroup` whose `data: { name }` lets consumers re-render the message with `formatIssue`.
 7. **Aggregate** (`finalizeOutput`):
    - `oneOf` containers throw only when **every** branch failed (`errorCount === itemCount`), wrapping all issues in a single `IssueGroup` with `code: ONE_OF_FAILED`.

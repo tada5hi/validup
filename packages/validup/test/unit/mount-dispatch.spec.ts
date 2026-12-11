@@ -56,7 +56,7 @@ describe('Container.mount — argument dispatch', () => {
         // Structural: the mount landed in the container branch.
         const item = (container as any).items[0];
 
-        expect(item.unit.kind).toBe('container');
+        expect(item.unit.type).toBe('container');
 
         // Behavioural (survives a refactor of the `Mount` union): a container
         // mount is invoked as `child.run(value, childOptions)` — two args, the
@@ -89,8 +89,8 @@ describe('Container.mount — argument dispatch', () => {
 
         const item = (container as any).items[0];
 
-        expect(item.unit.kind).toBe('validator');
-        expect(item.unit.sideEffect).toBe(true);
+        expect(item.unit.type).toBe('validator');
+        expect(item.unit.validator.sideEffect).toBe(true);
 
         expect(await container.run({ foo: 'x' })).toEqual({ foo: 'x!' });
     });
@@ -116,8 +116,8 @@ describe('Container.mount — argument dispatch', () => {
 
         const item = (container as any).items[0];
 
-        expect(item.unit.kind).toBe('validator');
-        expect(item.unit.sideEffect).toBe(true);
+        expect(item.unit.type).toBe('validator');
+        expect(item.unit.validator.sideEffect).toBe(true);
         expect(container.describe().properties).toEqual({ foo: { allOf: [{ type: 'string' }, { minLength: 1 }] } });
         expect(await container.run({ foo: 'x' })).toEqual({ foo: 'x!' });
     });
@@ -132,7 +132,7 @@ describe('Container.mount — argument dispatch', () => {
 
         const item = (container as any).items[0];
 
-        expect(item.unit.kind).toBe('container');
+        expect(item.unit.type).toBe('container');
         expect(item.options).toEqual({ group: 'create' });
 
         // Group-filtered out — the container mount never runs.
@@ -255,7 +255,7 @@ describe('Builder.mount — target dispatch', () => {
 
         const item = (parent as any).items[0];
 
-        expect(item.unit.kind).toBe('container');
+        expect(item.unit.type).toBe('container');
         expect(await parent.run({ address: { city: 1 } })).toEqual({ address: { city: '1' } });
     });
 
@@ -269,7 +269,7 @@ describe('Builder.mount — target dispatch', () => {
 
         const item = (parent as any).items[0];
 
-        expect(item.unit.kind).toBe('container');
+        expect(item.unit.type).toBe('container');
 
         expect(await parent.run({ address: { city: 'Berlin' } }))
             .toEqual({ address: { city: 'Berlin' } });
@@ -282,7 +282,7 @@ describe('Builder.mount — target dispatch', () => {
 
         const item = (parent as any).items[0];
 
-        expect(item.unit.kind).toBe('validator');
+        expect(item.unit.type).toBe('validator');
 
         expect(await parent.run({ name: 'Peter' })).toEqual({ name: 'Peter' });
     });
@@ -294,7 +294,7 @@ describe('Builder.mount — target dispatch', () => {
 
         const item = (parent as any).items[0];
 
-        expect(item.unit.kind).toBe('validator');
+        expect(item.unit.type).toBe('validator');
 
         expect(await parent.run({ name: 'peter' })).toEqual({ name: 'PETER' });
     });
