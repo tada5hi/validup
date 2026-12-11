@@ -1,7 +1,7 @@
 {
-    "packages/validup": "2.0.2",
-    "packages/validator-js": "2.0.2",
-    "packages/vue": "2.0.2",
-    "packages/zod": "2.1.0",
-    "packages/standard-schema": "2.0.3"
+    "packages/validup": "3.0.0",
+    "packages/validator-js": "3.0.0",
+    "packages/vue": "3.0.0",
+    "packages/zod": "3.0.0",
+    "packages/standard-schema": "3.0.0"
 }
