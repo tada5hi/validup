@@ -75,9 +75,24 @@ export function createValidator<C = unknown>(
         input,
         sideEffect: options.sideEffect,
         // Return the result synchronously when the library can, a promise otherwise.
-        parse: (value, ctx, schema) => (ctx.sync ?
-            schema.safeParse(value) :
-            schema.safeParseAsync(value)),
+        parse: (value, ctx, schema) => {
+            if (!ctx.sync) {
+                return schema.safeParseAsync(value);
+            }
+
+            try {
+                return schema.safeParse(value);
+            } catch (e) {
+                // The library refuses a sync parse of an async schema. Hand
+                // the kit a rejection so `runSync()` raises the structural
+                // `RunSyncViolationError` instead of a validation issue.
+                if (isAsyncRequiredError(e)) {
+                    return Promise.reject(e);
+                }
+
+                throw e;
+            }
+        },
         toIssues: (result, value) => (result.success ?
             undefined :
             buildIssuesForError(result.error, value)),

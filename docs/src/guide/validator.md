@@ -198,8 +198,10 @@ The flag selects how a result is computed, never what it is. The [result cache](
 
 Mounting a container, or passing it to `compose` / `arrayOf` / `recordOf`, is the preferred way to nest it: the run forwards everything a child needs. A validator that calls `container.run(...)` itself should forward the same settings from its context:
 
+Declare such a validator with `sideEffect: true`. Its result depends on every field the child reads, which the cache snapshot does not capture: an address object edited in place keeps its identity, so a cached result would be replayed without running the child. The forwarded `cache` still lets the child's own mounts reuse their results.
+
 ```typescript
-const checkAddress: ValidatorFn = (ctx) => {
+const checkAddress = defineValidator({ sideEffect: true, run: (ctx) => {
     const options = {
         group: ctx.group,
         path: ctx.path,              // absolute issue paths and per-location cache entries
@@ -214,7 +216,7 @@ const checkAddress: ValidatorFn = (ctx) => {
     return ctx.sync ?
         address.runSync(ctx.value as Address, options) :
         address.run(ctx.value as Address, options);
-};
+} });
 ```
 
 ## Cancellation

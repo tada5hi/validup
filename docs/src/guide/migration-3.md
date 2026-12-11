@@ -176,7 +176,7 @@ interface IResultCache {
 
 ### Invalid mount paths throw at mount time
 
-`mount()` parses and validates its path once. Besides wildcards, an unsafe segment (`__proto__`, `constructor`, `prototype`) or an empty segment (`a..b`, a leading or trailing dot) throws a `SyntaxError` when the mount is registered. In 2.x such a mount was accepted and silently did nothing on every run.
+`mount()` parses and validates its path once. Besides wildcards, an unsafe segment (`__proto__`, `constructor`, `prototype`) or an empty segment (`a..b`, a leading or trailing dot) throws a `SyntaxError` when the mount is registered. In 2.x such a mount was accepted: a mount over an unsafe segment silently did nothing, and one with an empty segment still ran its validator against a collapsed path.
 
 ```typescript
 container.mount('a..b', isString);          // SyntaxError: empty segment

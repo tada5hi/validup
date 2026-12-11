@@ -717,7 +717,7 @@ By default mounts run sequentially in registration order. For containers whose m
 await container.run(input, { parallel: true });
 ```
 
-All mounts kick off concurrently and the results merge in registration order: output keys and `issues[]` ordering are the same as in a sequential run. The flag is forwarded into nested containers (including containers inside `compose`, `arrayOf` and `recordOf`) so the whole tree runs concurrently.
+All mounts kick off concurrently and the results merge in registration order: output keys and `issues[]` ordering are the same as in a sequential run. The flag is forwarded into nested containers (including containers inside `compose`, `arrayOf` and `recordOf`), so each container runs its own mounts concurrently. `arrayOf` / `recordOf` still validate their elements one after another, and `compose` runs its elements in order.
 
 **Trade-off**: in parallel mode each mount captures its `value` from the input `data` *before* any sibling mount runs, so a later mount can no longer read an earlier mount's transformed `output[key]`. Stick with sequential mode (the default) for chained-key sanitize-then-validate patterns.
 
