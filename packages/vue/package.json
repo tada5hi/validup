@@ -2,7 +2,7 @@
     "name": "@validup/vue",
     "version": "2.0.2",
     "type": "module",
-    "description": "A Vue 3 integration for validup.",
+    "description": "A validup integration for Vue 3: drive reactive form state from a Container.",
     "author": {
         "name": "Peter Placzek",
         "email": "contact@tada5hi.net",
@@ -37,11 +37,12 @@
         "test:coverage": "vitest --config test/vitest.config.ts --run --coverage"
     },
     "keywords": [
-        "validation",
+        "validup",
         "vue",
         "vue3",
-        "validup",
-        "composable"
+        "composable",
+        "form-validation",
+        "validation"
     ],
     "license": "Apache-2.0",
     "dependencies": {

@@ -2,7 +2,7 @@
     "name": "@validup/validator-js",
     "version": "2.0.2",
     "type": "module",
-    "description": "validator.js integration for validup — pre-baked factories per common rule plus a generic createValidator for the long tail.",
+    "description": "A validup integration for validator.js: pre-baked factories for the common string rules, plus a generic wrap for the long tail.",
     "author": {
         "name": "Peter Placzek",
         "email": "contact@tada5hi.net",
@@ -40,8 +40,9 @@
     "keywords": [
         "validup",
         "validator",
+        "validatorjs",
         "validation",
-        "validatorjs"
+        "string-validation"
     ],
     "license": "Apache-2.0",
     "dependencies": {
