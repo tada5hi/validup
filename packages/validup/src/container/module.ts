@@ -672,7 +672,8 @@ export class Container<
         pathsToInclude: string[] | undefined,
         pathsToExclude: string[] | undefined,
     ): MountKeyPlan {
-        const keyParts = item.segments;
+        // Copied per run: issue paths are built from it and handed to callers.
+        const keyParts = [...item.segments];
 
         return {
             keyParts,

@@ -40,9 +40,15 @@ export function segmentsToPath(segments: PropertyKey[]): string {
     let output = '';
 
     for (const segment of segments) {
-        const piece = typeof segment === 'string' && /^\d+$/.test(segment) ?
+        let piece = typeof segment === 'string' && /^\d+$/.test(segment) ?
             segment :
             arrayToPath([segment]);
+
+        // pathtrace leaves a bracket inside a key unescaped (`a[0]` for the
+        // literal key `a[0]`), which re-parses as an index: escape it.
+        if (typeof segment === 'string' && !isFaithful(piece, [segment])) {
+            piece = segment.replace(/[\\.[\]]/g, '\\$&');
+        }
 
         if (piece.startsWith('[')) {
             output += piece;
