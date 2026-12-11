@@ -176,19 +176,23 @@ export type Validator<C = unknown, Out = unknown> = {
  * @typeParam R   - The raw result `parse` produces.
  * @typeParam Out - The validator's output type.
  */
-export type ValidatorAdapterOptions<C = unknown, In = undefined, R = unknown, Out = unknown> =
-    ValidatorAdapterBaseOptions<C, In, R, Out> & ([undefined] extends [In] ? {
-        /**
-         * Omitted when the adapter needs no input (e.g. a bare predicate).
-         */
-        input?: In | ((ctx: ValidatorContext<C>) => In),
-    } : {
-        /**
-         * The schema, or a factory `(ctx) => schema` evaluated on every run.
-         * Required: `parse` receives it.
-         */
-        input: In | ((ctx: ValidatorContext<C>) => In),
-    });
+export type ValidatorAdapterOptions<
+    C = unknown,
+    In = undefined,
+    R = unknown,
+    Out = unknown,
+> = ValidatorAdapterBaseOptions<C, In, R, Out> & ([undefined] extends [In] ? {
+    /**
+     * Omitted when the adapter needs no input (e.g. a bare predicate).
+     */
+    input?: In | ((ctx: ValidatorContext<C>) => In),
+} : {
+    /**
+     * The schema, or a factory `(ctx) => schema` evaluated on every run.
+     * Required: `parse` receives it.
+     */
+    input: In | ((ctx: ValidatorContext<C>) => In),
+});
 
 type ValidatorAdapterBaseOptions<C, In, R, Out> = {
     /**
