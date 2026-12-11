@@ -287,7 +287,7 @@ const toggleDark = () => {
     background: var(--vu-color-primary-600);
     color: var(--vu-color-on-primary);
 }
-.vu-btn-primary:hover { background: var(--vu-color-primary-500); }
+.vu-btn-primary:hover { background: var(--vu-color-primary-700); }
 
 .vu-btn-ghost {
     background: transparent;
@@ -396,7 +396,7 @@ const toggleDark = () => {
     overflow: hidden;
     margin-bottom: 1rem;
 }
-.vu-hero-output-ok { border-color: color-mix(in oklab, var(--vu-color-primary-500) 50%, var(--vu-color-border)); }
+.vu-hero-output-ok { border-color: color-mix(in oklab, var(--vu-color-success-500) 50%, var(--vu-color-border)); }
 
 .vu-hero-output-head {
     display: flex;
@@ -411,7 +411,7 @@ const toggleDark = () => {
     font-weight: 600;
     font-family: ui-monospace, monospace;
 }
-.vu-hero-status-ok { color: var(--vu-color-primary-600); }
+.vu-hero-status-ok { color: var(--vu-color-success-fg); }
 .vu-hero-status-err { color: var(--vu-color-error-500); }
 
 .vu-hero-output-hint {

@@ -1,17 +1,38 @@
 <svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ss-title">
-    <title id="ss-title">@validup/standard-schema logo: a shield holding a schema in brackets with a check mark</title>
+    <title id="ss-title">validup/standard-schema mascot: the validup bouncer, a schema in brackets on his clipboard</title>
 
-    <defs>
-        <linearGradient id="ss-shield" x1="32" y1="16" x2="224" y2="240" gradientUnits="userSpaceOnUse">
-            <stop stop-color="#8B5CF6" />
-            <stop offset="1" stop-color="#4338CA" />
-        </linearGradient>
-    </defs>
+    <!-- The validup bouncer. Every package logo is this character in this colour;
+         only the glyph on the clipboard changes. docs/src/public/logo.svg is the
+         face-only version: keep its shapes in step with this one. -->
 
-    <path fill="url(#ss-shield)" d="M128 16 L32 56 V128 C32 181.6 69.6 229.6 128 240 C186.4 229.6 224 181.6 224 128 V56 Z" />
+    <!-- legs, behind the body -->
+    <rect x="94" y="206" width="28" height="34" rx="11" fill="#1E4FC2"/>
+    <rect x="134" y="206" width="28" height="34" rx="11" fill="#1E4FC2"/>
 
-    <!-- any schema, whichever library wrote it -->
-    <path stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" d="M108 82 H78 V158 H108" />
-    <path stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" d="M148 82 H178 V158 H148" />
-    <path stroke="#FBBF24" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" d="M114 122 L123 132 L142 110" />
+    <!-- body: a doorman built like the door he guards -->
+    <rect x="48" y="34" width="156" height="188" rx="46" fill="#3478F6"/>
+
+    <!-- shades, with one glint that sweeps across and fades out -->
+    <path d="M66 96 H190" stroke="#0F172A" stroke-width="6" stroke-linecap="round"/>
+    <rect x="70" y="88" width="50" height="28" rx="11" fill="#0F172A"/>
+    <rect x="136" y="88" width="50" height="28" rx="11" fill="#0F172A"/>
+    <path d="M80 97 H94 M146 97 H160" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="5" stroke-linecap="round"/>
+    <path d="M80 97 H94" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" opacity="0">
+        <animate attributeName="opacity" values="0;1;0" dur="0.8s" begin="1s" repeatCount="1" fill="freeze"/>
+        <animateTransform attributeName="transform" type="translate" values="0 0;66 0" dur="0.8s" begin="1s" repeatCount="1" fill="freeze"/>
+    </path>
+
+    <!-- mouth: unimpressed -->
+    <path d="M106 142 H140" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>
+
+    <!-- the guest list -->
+    <g transform="rotate(-8 164 196)">
+        <rect x="126" y="150" width="76" height="92" rx="10" fill="#FFFFFF"/>
+        <rect x="148" y="142" width="32" height="14" rx="5" fill="#0F172A"/>
+        <g transform="translate(164 190)"><path stroke="#16A34A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M-6 -15 H-15 V15 H-6 M6 -15 H15 V15 H6"/></g>
+        <path d="M144 224 H184" stroke="#CBD5E1" stroke-width="5" stroke-linecap="round"/>
+    </g>
+
+    <!-- the hand holding it -->
+    <circle cx="134" cy="206" r="13" fill="#1E4FC2"/>
 </svg>

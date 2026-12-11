@@ -136,7 +136,7 @@ async function submit() {
     background: var(--vu-color-primary-600);
     color: var(--vu-color-on-primary);
 }
-.vu-btn-primary:hover { background: var(--vu-color-primary-500); }
+.vu-btn-primary:hover { background: var(--vu-color-primary-700); }
 
 .vu-spot-code {
     border: 1px solid var(--vu-color-border);

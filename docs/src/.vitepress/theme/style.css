@@ -6,7 +6,10 @@
  */
 
 /*
- * validup design tokens. The marketing components on the landing page
+ * validup design tokens. The primary scale is the mascot's body colour
+ * (#3478f6, assets/logo.svg); change both together. White text needs the
+ * 600 shade or darker (5.2:1), so buttons never sit on the 500 shade.
+ * The marketing components on the landing page
  * read every color/border/radius through these custom properties so
  * dark-mode flips and (in future) palette switching work without
  * per-component overrides.
@@ -26,18 +29,20 @@
     --vu-color-border: #e2e8f0;
     --vu-color-border-muted: #f1f5f9;
 
-    --vu-color-primary-300: #86efac;
-    --vu-color-primary-400: #4ade80;
-    --vu-color-primary-500: #22c55e;
-    --vu-color-primary-600: #16a34a;
-    --vu-color-primary-700: #15803d;
+    --vu-color-primary-300: #93c5fd;
+    --vu-color-primary-400: #60a5fa;
+    --vu-color-primary-500: #3478f6;
+    --vu-color-primary-600: #2563eb;
+    --vu-color-primary-700: #1d4ed8;
+    --vu-color-primary-800: #1e40af;
 
-    --vu-color-info-500: #3b82f6;
-    --vu-color-info-600: #2563eb;
+    --vu-color-info-500: #0891b2;
+    --vu-color-info-600: #0e7490;
 
     --vu-color-warning-500: #f59e0b;
     --vu-color-error-500: #ef4444;
-    --vu-color-success-500: var(--vu-color-primary-500);
+    --vu-color-success-500: #22c55e;
+    --vu-color-success-fg: #15803d;
 
     --vu-color-on-primary: #ffffff;
 
@@ -48,11 +53,11 @@
     --vp-c-brand-next: var(--vu-color-primary-500);
 
     --vp-button-brand-bg: var(--vu-color-primary-600);
-    --vp-button-brand-hover-bg: var(--vu-color-primary-500);
-    --vp-button-brand-active-bg: var(--vu-color-primary-700);
+    --vp-button-brand-hover-bg: var(--vu-color-primary-700);
+    --vp-button-brand-active-bg: var(--vu-color-primary-800);
     --vp-button-brand-border: var(--vu-color-primary-600);
-    --vp-button-brand-hover-border: var(--vu-color-primary-500);
-    --vp-button-brand-active-border: var(--vu-color-primary-700);
+    --vp-button-brand-hover-border: var(--vu-color-primary-700);
+    --vp-button-brand-active-border: var(--vu-color-primary-800);
 
     --vp-home-hero-name-color: transparent;
     --vp-home-hero-name-background: linear-gradient(120deg, var(--vu-color-primary-500), var(--vu-color-info-500));
@@ -69,11 +74,14 @@
     --vu-color-border: #334155;
     --vu-color-border-muted: #1e293b;
 
-    --vu-color-primary-300: #86efac;
-    --vu-color-primary-400: #4ade80;
-    --vu-color-primary-500: #22c55e;
-    --vu-color-primary-600: #16a34a;
-    --vu-color-primary-700: #15803d;
+    --vu-color-primary-300: #93c5fd;
+    --vu-color-primary-400: #60a5fa;
+    --vu-color-primary-500: #3478f6;
+    --vu-color-primary-600: #2563eb;
+    --vu-color-primary-700: #1d4ed8;
+    --vu-color-primary-800: #1e40af;
+
+    --vu-color-success-fg: #4ade80;
 
     --vp-c-brand-1: var(--vu-color-primary-400);
     --vp-c-brand-2: var(--vu-color-primary-300);

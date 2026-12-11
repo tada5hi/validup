@@ -1,10 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-    <defs>
-        <linearGradient id="g" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stop-color="#22c55e"/>
-            <stop offset="1" stop-color="#3b82f6"/>
-        </linearGradient>
-    </defs>
-    <path fill="url(#g)" d="M32 4 8 14v18c0 13.4 9.4 25.4 24 28 14.6-2.6 24-14.6 24-28V14L32 4z"/>
-    <path fill="#ffffff" d="m43.6 23.5-15 15-7.2-7.2 3.4-3.4 3.8 3.8 11.6-11.6 3.4 3.4z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="docs-title">
+    <title id="docs-title">Validup mascot</title>
+    <!-- Face-only version of the bouncer in assets/logo.svg, for the nav bar and
+         favicon: keep its colour and shapes in step with that file. -->
+    <rect x="8" y="4" width="48" height="56" rx="15" fill="#3478F6"/>
+    <path d="M12 25 H52" stroke="#0F172A" stroke-width="2.5" stroke-linecap="round"/>
+    <rect x="13" y="21" width="17" height="10" rx="4" fill="#0F172A"/>
+    <rect x="34" y="21" width="17" height="10" rx="4" fill="#0F172A"/>
+    <path d="M17 24.5 H22 M38 24.5 H43" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="2" stroke-linecap="round"/>
+    <path d="M26 42 H38" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>
 </svg>
