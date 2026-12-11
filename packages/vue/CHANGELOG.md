@@ -1,5 +1,36 @@
 # Changelog
 
+## [3.0.0](https://github.com/tada5hi/validup/compare/vue-v2.0.2...vue-v3.0.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* invalid mount paths throw from mount(); flat output keys under a numeric child mount change spelling.
+* rename ValidatorDescriptor to Validator and Validator to ValidatorFn ([#539](https://github.com/tada5hi/validup/issues/539))
+* mount paths containing * or ** throw at mount(); use each() / eachValue().
+
+### Features
+
+* Container.describe(), each()/eachValue(), remove wildcard mount paths ([#538](https://github.com/tada5hi/validup/issues/538)) ([a49cd73](https://github.com/tada5hi/validup/commit/a49cd73290f96b293855b70773e94f14bc6e3b3e))
+* deepen the container core and add a shared adapter kit ([#540](https://github.com/tada5hi/validup/issues/540)) ([eee9776](https://github.com/tada5hi/validup/commit/eee9776498160f9945a63bc22eb9d78f3c26cd49))
+
+
+### Bug Fixes
+
+* **deps:** bump the minorandpatch group across 1 directory with 13 updates ([#535](https://github.com/tada5hi/validup/issues/535)) ([443a593](https://github.com/tada5hi/validup/commit/443a593190015e384097e597a2f744799f1c0871))
+
+
+### Code Refactoring
+
+* rename ValidatorDescriptor to Validator and Validator to ValidatorFn ([#539](https://github.com/tada5hi/validup/issues/539)) ([ba5cf1c](https://github.com/tada5hi/validup/commit/ba5cf1c812c4a46f415ce6a8ba803dcbac780f63))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * peerDependencies
+    * validup bumped from ^2.0.2 to ^3.0.0
+
 ## [2.0.2](https://github.com/tada5hi/validup/compare/vue-v2.0.1...vue-v2.0.2) (2026-11-23)
 
 

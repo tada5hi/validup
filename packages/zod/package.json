@@ -1,6 +1,6 @@
 {
     "name": "@validup/zod",
-    "version": "2.1.0",
+    "version": "3.0.0",
     "type": "module",
     "description": "A validup integration for zod: turn any zod schema into a validup Validator.",
     "author": {
@@ -51,7 +51,7 @@
         "zod": "^4.6.7"
     },
     "peerDependencies": {
-        "validup": "^2.0.2",
+        "validup": "^3.0.0",
         "zod": "^4.0.0"
     },
     "publishConfig": {
