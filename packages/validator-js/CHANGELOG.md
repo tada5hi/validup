@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.0.1](https://github.com/tada5hi/validup/compare/validator-js-v3.0.0...validator-js-v3.0.1) (2026-12-14)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * peerDependencies
+    * validup bumped from ^3.0.0 to ^3.1.0
+
 ## [3.0.0](https://github.com/tada5hi/validup/compare/validator-js-v2.0.2...validator-js-v3.0.0) (2026-12-11)
 
 
