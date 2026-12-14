@@ -1,6 +1,6 @@
 {
     "name": "validup",
-    "version": "3.0.0",
+    "version": "3.1.0",
     "type": "module",
     "description": "A composable, path-based validation library for TypeScript: mount validators onto object paths and get structured issues.",
     "author": {

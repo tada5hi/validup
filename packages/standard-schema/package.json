@@ -1,6 +1,6 @@
 {
     "name": "@validup/standard-schema",
-    "version": "3.0.0",
+    "version": "3.0.1",
     "type": "module",
     "description": "A validup integration for any Standard Schema validator: zod, valibot, arktype, effect-schema and anything else that implements the spec.",
     "author": {
@@ -54,7 +54,7 @@
         "zod": "^4.6.7"
     },
     "peerDependencies": {
-        "validup": "^3.0.0"
+        "validup": "^3.1.0"
     },
     "publishConfig": {
         "access": "public"

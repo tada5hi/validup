@@ -1,6 +1,6 @@
 {
     "name": "@validup/validator-js",
-    "version": "3.0.0",
+    "version": "3.0.1",
     "type": "module",
     "description": "A validup integration for validator.js: pre-baked factories for the common string rules, plus a generic wrap for the long tail.",
     "author": {
@@ -55,7 +55,7 @@
     },
     "peerDependencies": {
         "validator": "^13.0.0",
-        "validup": "^3.0.0"
+        "validup": "^3.1.0"
     },
     "publishConfig": {
         "access": "public"

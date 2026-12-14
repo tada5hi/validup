@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.0](https://github.com/tada5hi/validup/compare/validup-v3.0.0...validup-v3.1.0) (2026-12-14)
+
+
+### Features
+
+* add withGroup to run a target under a fixed group ([#547](https://github.com/tada5hi/validup/issues/547)) ([55acb9c](https://github.com/tada5hi/validup/commit/55acb9ca60d751bc9eb7a24957ac5b62056557c0))
+
 ## [3.0.0](https://github.com/tada5hi/validup/compare/validup-v2.0.2...validup-v3.0.0) (2026-12-11)
 
 
