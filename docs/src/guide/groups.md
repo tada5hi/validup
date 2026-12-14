@@ -73,3 +73,39 @@ class UserContainer extends Container<{ name: string; email: string; password: s
 | Mount group `['*']`                  | Runs for every group                                          |
 | Run group `'*'`                      | Forces every mount to run, ignoring its declared group        |
 | Run group `undefined`                | Only mounts without a group declaration run                   |
+
+## Running a target under a fixed group: `withGroup`
+
+A nested target (a child container, the elements of [`arrayOf`](/guide/collections), a [`compose`](/guide/validator#composing-validators-compose) element) runs under the group of the parent's run. When a target must always run under one group, wrap it in `withGroup(target, group)`:
+
+```typescript
+import { Container, arrayOf, withGroup } from 'validup';
+
+class RootContainer extends Container<{ roles: Role[]; settings: Settings }> {
+    protected initialize() {
+        this.mount('roles', { optional: true }, arrayOf(withGroup(roleContainer, 'provisioning')));
+        this.mount('settings', withGroup(settingsContainer, 'provisioning'));
+    }
+}
+
+await new RootContainer().run(input);                      // both targets run as 'provisioning'
+await new RootContainer().run(input, { group: 'create' }); // still 'provisioning'
+```
+
+The two `group` settings answer different questions:
+
+| Setting                        | Question it answers                                      |
+|--------------------------------|----------------------------------------------------------|
+| `mount(key, { group }, target)` | Is this mount active for the group of the run?           |
+| `withGroup(target, group)`     | Under which group does the target run, once it is active? |
+
+They combine: `mount('role', { group: 'create' }, withGroup(role, 'provisioning'))` is skipped unless the run group is `'create'` (or `'*'`), and then runs `role` as `'provisioning'`.
+
+`withGroup` accepts anything a mount accepts and returns the same kind:
+
+- A container or a [builder](/guide/builder) becomes a container. It is still mounted as one, so a keyless mount spreads its output and [path filters](/guide/path-filtering) reach its mounts. Every run option except `group` passes through unchanged.
+- A `Validator` or a bare function becomes a `Validator` whose `ctx.group` is the fixed group. `sideEffect` and `describe` are kept.
+
+[`describe()`](/guide/describe) uses the fixed group as well, so the schema lists the mounts that actually run. When wrappers are nested, the innermost group reaches the target. The group is a single non-empty string (anything else throws a `TypeError`); pass `'*'` to run every mount of the target. Pinning a target to "no group" is not supported.
+
+A [result cache](/guide/caching) stays correct for a wrapped target, but can miss more often: see [Caching](/guide/caching#fixed-groups-withgroup).

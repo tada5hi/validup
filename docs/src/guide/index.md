@@ -90,7 +90,7 @@ See [Run Modes](/guide/run-modes) for the trade-offs.
 - [Builder API](/guide/builder): `defineSchema()`, the opt-in compile-time-typed wrapper around `Container`.
 - [Validator](/guide/validator): context fields, transforms, lazy schemas.
 - [Issues & Errors](/guide/issues): structured failures, `formatIssue`, `flattenIssueItems`.
-- [Groups](/guide/groups): `create` / `update` / custom groups from one container.
+- [Groups](/guide/groups): `create` / `update` / custom groups from one container, and `withGroup()` to pin a nested target's group.
 - [Optional Values](/guide/optional): `undefined`, `null`, falsy, and predicate-based skip rules.
 - [Path Filtering](/guide/path-filtering): `pathsToInclude` / `pathsToExclude`.
 - [One-Of](/guide/one-of): branch validation, i.e. succeed if any mount passes.

@@ -227,6 +227,15 @@ Resolution in `resolveOptionalDirective` is `item.options.optionalValue ?? optio
 
 The matcher lives in `isOptionalValue(value, input)` (`helpers/optional-value.ts`): a single helper, switch over atom kind, array form delegates to a loop over the same matcher. `resolveOptionalDirective`, called from `mountStep`, is its only consumer in `Container`; nothing else in the code knows about individual atoms.
 
+### Fixed group (`helpers/with-group.ts`)
+
+`withGroup(target, group)` is the built-in way to run a nested target under a group other than the run's: `inheritRunOptions` and `buildValidatorContext` always pass the run's group on, and `MountOptions.group` is the activity filter, not an override. It is pure composition over `toUnit` and returns the kind it was given, so the result is classified by `toUnit` again wherever it lands:
+
+- A container unit becomes a plain `IContainer` object delegating `run` / `safeRun` / `runSync` / `safeRunSync` / `describe` with `{ ...options, group }`. The optional three are defined only when the wrapped container has them, so `invokeUnit`'s "does not implement runSync" check still fires. Staying a container is the point: keyless spreading and forwarded path filters depend on the container branch.
+- A validator unit becomes a `Validator` calling `run({ ...ctx, group })`, keeping `sideEffect` and `describe`.
+
+The option spread carries the symbol-keyed describe context, so a wrapped container stays in the outer `describe()` document. The result cache stays correct but can miss more often: a wrapped validator mount is keyed on the run's group although it only sees the fixed one, and one container reached at the same absolute path under two groups shares its `(mount, path)` entries, which then alternate. An empty-string group is rejected: it would be "no group" for the mount filter and a defined `ctx.group`. Do not add a group override to `MountOptions` or to `arrayOf` / `recordOf`: wrap the target.
+
 ### Validator composition (`helpers/compose.ts`)
 
 `compose(elements, options?)` returns a `Validator<C>` built from many elements (`ComposeElement<C> = MountTarget<C>`, normalised by `toUnit`). Each strategy body is a twin generator dispatching elements through `invokeElement`; see [Architecture topic 2 → compose](architecture-2.md#compose-as-a-twin-descriptor) for dispatch, `ctx.sync`, `describe` and `sideEffect`.
@@ -246,7 +255,7 @@ type ComposeOptions =
 
 Symmetric with `Container.options.oneOf`, just at the validator level — both share the `IssueCode.ONE_OF_FAILED` group shape so consumers / i18n catalogs only need one branch. Allowing `IContainer` as a compose element completes the symmetry: mount-level oneOf works at the container boundary; compose-level oneOf works wherever a `ValidatorFn` is expected, including with nested containers as branches.
 
-**Cycle note.** `helpers/compose.ts`, `helpers/invoke.ts` and `helpers/collection/body.ts` import `container/unit`, `container/structural-throw` and `container/types` directly, not through the `../container` barrel, because the barrel re-exports `container/module.ts` which itself imports from `../helpers`. Hitting the leaf modules avoids the barrel-level cycle.
+**Cycle note.** `helpers/compose.ts`, `helpers/invoke.ts`, `helpers/with-group.ts` and `helpers/collection/body.ts` import `container/unit`, `container/structural-throw` and `container/types` directly, not through the `../container` barrel, because the barrel re-exports `container/module.ts` which itself imports from `../helpers`. Hitting the leaf modules avoids the barrel-level cycle.
 
 **Shared primitives.** Two small helpers carved out of the overlap between compose's catch sites and `Container.finalizeOutput`:
 
