@@ -38,6 +38,15 @@ Three fields make up the snapshot:
 | `ctx.env`  | `Object.is`   | Same: a new `env` object invalidates every mount under it.                              |
 | `ctx.group`    | `Object.is`   | `string \| undefined`; switching groups always misses.                                      |
 
+The group in the snapshot is the group of the container run that owns the mount.
+
+### Fixed groups: `withGroup`
+
+[`withGroup`](/guide/groups#running-a-target-under-a-fixed-group-withgroup) never makes the cache replay a wrong result, but it can cost hits in two cases:
+
+- A validator wrapped and mounted directly (`mount('a', withGroup(fn, 'fixed'))`) is keyed on the group of the run, although it only ever sees `'fixed'`. Switching the run group misses once, even though the validator's input did not change.
+- One container reached at the **same absolute path** under two groups in one run (`parent.mount(child)` next to `parent.mount(withGroup(child, 'fixed'))`) shares its entries between both, so each overwrites the other and neither is replayed. Mount it under different keys, or use two container instances, to keep both cached.
+
 `ctx.data` is **not** part of the snapshot. A `sideEffect: false` mount declares it doesn't read sibling fields, only `value`, `env`, `group`. If your validator reads `ctx.data.password` from a `passwordConfirm` mount, mark it `sideEffect: true` (see below).
 
 ## Entries are per mount and location

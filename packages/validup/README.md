@@ -450,6 +450,24 @@ await container.run({ id: 'x', name: 'foo' }, { group: '*' });
 
 The wildcard token `'*'` (also exported as `GroupKey.WILDCARD`) bypasses the filter, either as the active group or to mark a mount as always-run.
 
+### Fixed Group: `withGroup`
+
+A nested target runs under the group of the parent's run. `withGroup(target, group)` pins it instead, whatever group the parent was run with:
+
+```typescript
+import { Container, arrayOf, withGroup } from 'validup';
+
+const root = new Container<{ roles: Role[]; settings: Settings }>();
+
+root.mount('roles', { optional: true }, arrayOf(withGroup(roleContainer, 'provisioning')));
+root.mount('settings', withGroup(settingsContainer, 'provisioning'));
+
+await root.run(input);                      // both targets run as 'provisioning'
+await root.run(input, { group: 'create' }); // still 'provisioning'
+```
+
+It accepts anything a mount accepts and returns the same kind (a container or builder gives a container, a `Validator` or bare function gives a `Validator`), so it fits in a mount, `arrayOf` / `recordOf` and `compose` alike. `describe()` uses the fixed group too. The mount option `group` answers a different question: whether the mount is active for the group of the run.
+
 ## Optional Values
 
 Mark a mount as `optional` to skip it when the input value is "missing". You decide what counts as missing via `optionalValue`. The vocabulary is atomic: each entry matches exactly one runtime value, with `'falsy'` as the composite shortcut:
@@ -971,6 +989,7 @@ The issue model itself (`defineIssueItem`, `defineIssueGroup`, `prefixIssuePath`
 | `stringifyPath(path)` | Render a `PropertyKey[]` as `'a.b[0].c'`             |
 | `VALIDUP_ERROR_INSTANCE` | The `Symbol.for('validup/ValidupError')` marker `isValidupError` matches across package copies |
 | `GroupKey`            | `WILDCARD = '*'`                                     |
+| `withGroup(target, group)` | Run a mount target under a fixed group, whatever the run's group is; returns the kind it was given. See [Fixed Group](#fixed-group-withgroup) |
 | `OptionalValue`       | `UNDEFINED` (default) / `NULL` / `EMPTY_STRING` / `ZERO` / `FALSE` / `NAN` / `FALSY` (each atom matches exactly one value; `FALSY` is the composite; arrays compose multiple atoms) |
 
 ### Validator Composition
