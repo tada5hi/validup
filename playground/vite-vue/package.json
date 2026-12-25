@@ -24,13 +24,13 @@
         "@validup/vue": "*",
         "@validup/zod": "*",
         "validup": "*",
-        "vue": "^3.5.47",
-        "vue-router": "^5.7.1",
+        "vue": "^3.5.48",
+        "vue-router": "^5.7.6",
         "zod": "^4.6.7"
     },
     "devDependencies": {
-        "@vitejs/plugin-vue": "^6.1.1",
-        "vite": "^8.4.2",
-        "vue-tsc": "^3.4.1"
+        "@vitejs/plugin-vue": "^6.1.2",
+        "vite": "^8.4.5",
+        "vue-tsc": "^3.4.4"
     }
 }
