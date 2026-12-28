@@ -13,6 +13,9 @@ import { buildIssuesForZodError } from './error';
 
 import type { ZodCreateFn, ZodCreateValidatorOptions } from './types';
 
+// Hands the failing value to `buildIssuesForZodError`, which only inspects it.
+const PARSE_CONTEXT = { reportInput: true };
+
 /**
  * Options accepted by {@link createValidator}.
  */
@@ -53,11 +56,11 @@ export function createValidator<
         sideEffect: options.sideEffect,
         parse: (value, ctx, zod) => {
             if (!ctx.sync) {
-                return zod.safeParseAsync(value) as Promise<Outcome>;
+                return zod.safeParseAsync(value, PARSE_CONTEXT) as Promise<Outcome>;
             }
 
             try {
-                return zod.safeParse(value) as Outcome;
+                return zod.safeParse(value, PARSE_CONTEXT) as Outcome;
             } catch (e) {
                 if (e instanceof $ZodAsyncError) {
                     // An async schema cannot be parsed synchronously. A

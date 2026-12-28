@@ -185,14 +185,33 @@ function mapZodIssue(
 
 /**
  * Does zod's `invalid_type` message quote the input? It names the received
- * type by `constructor.name`, which the input supplies itself when the
- * object has its own `constructor` key (on a null prototype).
+ * type by `constructor.name` for an object that is not a plain one, and the
+ * input can supply that `constructor` itself. A real class has a function
+ * there, which data cannot hold.
+ *
+ * The value is the one zod reports with the issue (`reportInput`): the path
+ * leads to another one after a preprocess or transform. Without it the path
+ * is looked up, and a value that cannot be read counts as quoted.
  */
 function quotesConstructorName(raw: ZodIssue | $ZodIssue, input: unknown): boolean {
-    const path = (raw.path ?? []) as PropertyKey[];
-    const value = path.length === 0 ? input : getPathValue(input, path);
+    try {
+        const path = (raw.path ?? []) as PropertyKey[];
+        let value: unknown;
 
-    return isObject(value) && hasOwnProperty(value, 'constructor');
+        if (hasOwnProperty(raw, 'input')) {
+            value = raw.input;
+        } else {
+            value = path.length === 0 ? input : getPathValue(input, path);
+        }
+
+        return isObject(value) &&
+            !Array.isArray(value) &&
+            Object.getPrototypeOf(value) !== Object.prototype &&
+            !!value.constructor &&
+            typeof value.constructor !== 'function';
+    } catch {
+        return true;
+    }
 }
 
 /**

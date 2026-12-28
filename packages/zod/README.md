@@ -219,7 +219,7 @@ container.mount('port', createValidator(z.number().max(65535), { valueFreeMessag
 // issue: { message: 'Too big: expected number to be <=65535', meta: { valueFree: true }, ... }
 ```
 
-The adapter cannot check a message you write yourself (`refine`, `superRefine`, `error`), so the promise is yours. Two kinds of issues are decided on their own:
+The adapter cannot check a message you write yourself (`refine`, `superRefine`, `error`), so the promise is yours. An error thrown inside the schema (a `JSON.parse` in a `transform`, for example) is not covered and stays unmarked, because it often quotes the input. Two kinds of issues are decided on their own:
 
 - `unrecognized_keys` (from `z.strictObject`) always gets `meta.valueFree: false`, with or without the option, because zod's message quotes the input's keys.
 - A `custom` issue with a boolean `params.valueFree` keeps that value, with or without the option.

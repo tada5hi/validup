@@ -64,6 +64,58 @@ describe('valueFreeMessages', () => {
         ]);
     });
 
+    it('finds the quoting object behind a preprocess and an inherited constructor', () => {
+        const own = Object.assign(Object.create(null), { constructor: { name: 'SECRET' } });
+        const inherited = Object.create({ constructor: { name: 'SECRET' } });
+        const unwrap = z.preprocess((value) => (value as { payload: unknown }).payload, z.string());
+        const expected = [['Invalid input: expected string, received SECRET', { valueFree: false }]];
+
+        expect(leaves(unwrap, { payload: own }, VALUE_FREE)).toEqual(expected);
+        expect(leaves(z.string(), inherited, VALUE_FREE)).toEqual(expected);
+        expect(leaves(z.string(), inherited)).toEqual(expected);
+    });
+
+    it('marks a message that names a class', () => {
+        expect(leaves(z.string(), new Date(0), VALUE_FREE)).toEqual([
+            ['Invalid input: expected string, received Date', { valueFree: true }],
+        ]);
+    });
+
+    it('reads the failing value no more often than without a marker', () => {
+        let reads = 0;
+        const input = {
+            get b() {
+                if (reads++ > 1) {
+                    throw new Error('getter');
+                }
+
+                return 42;
+            },
+        };
+
+        expect(leaves(z.object({ b: z.string() }), input, VALUE_FREE)).toEqual([
+            ['Invalid input: expected string, received number', { valueFree: true }],
+        ]);
+    });
+
+    it('does not mark an error thrown inside the schema, which can quote the input', () => {
+        const json = z.string().transform((value) => JSON.parse(value));
+        const [[message, meta]] = leaves(json, 'SECRET', VALUE_FREE);
+
+        expect(message).toContain('SECRET');
+        expect(meta).toBeUndefined();
+    });
+
+    it('keeps a quoted key with braces through ~standard', async () => {
+        const container = new Container<{ a: unknown }>();
+
+        container.mount('a', createValidator(z.strictObject({})));
+
+        const result = await container['~standard'].validate({ a: { '{{key}}': 1 } });
+
+        expect(result.issues?.[0].message).toBe('Unrecognized key: "{{key}}"');
+    });
+
     it.each([VALUE_FREE, {}])('keeps unrecognized_keys at false under an outer valueFreeMessages (%o)', (options) => {
         const container = new Container<{ a: unknown }>();
 

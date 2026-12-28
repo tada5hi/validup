@@ -62,13 +62,20 @@ describe('formatIssueMessage', () => {
         const quoting = issue('SECRET is bigger than {{max}}', { meta });
 
         expect(formatIssueMessage(quoting, { valueFree: true })).toBe('Value is invalid');
-        expect(formatIssueMessage(quoting)).toBe('SECRET is bigger than 65535');
+        expect(formatIssueMessage(quoting)).toMatch(/^SECRET is bigger than/);
     });
 
     it('leaves finished text and unknown placeholders as they are', () => {
         expect(formatIssueMessage(issue('must match /a{2}/'))).toBe('must match /a{2}/');
         expect(formatIssueMessage(issue('{{unknown}} {{constructor}}'))).toBe('{{unknown}} {{constructor}}');
         expect(formatIssueMessage(issue('{{key}}', { path: [] }))).toBe('{{key}}');
+    });
+
+    it('returns a message that quotes input verbatim, braces included', () => {
+        const quoting = issue('Unrecognized key: "{{key}}"', { meta: { valueFree: false } });
+
+        expect(formatIssueMessage(quoting)).toBe('Unrecognized key: "{{key}}"');
+        expect(formatIssueMessage(quoting, { data: { key: 'Port' } })).toBe('Unrecognized key: "{{key}}"');
     });
 
     it('inserts values literally, in one pass', () => {

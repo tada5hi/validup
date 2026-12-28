@@ -915,7 +915,7 @@ formatIssueMessage(issue, { data: { key: 'Port' } });  // 'Port: 99999 is bigger
 | `{{path}}`  | The whole path, e.g. `user.tags[0]` |
 | `{{max}}`, ... | The entry of that name in `issue.data` |
 
-`data` overrides any of them. A placeholder nothing fills stays as it is, and a message without placeholders is returned unchanged.
+`data` overrides any of them. A placeholder nothing fills stays as it is, and a message without placeholders is returned unchanged. So is one marked with `meta.valueFree: false`: its text quotes input, so braces in it are input too.
 
 With `valueFree: true` the result contains no input value (`issue.received`). `{{value}}` becomes `***` (or what `data.value` says), and a message that is not marked with `meta.valueFree: true` is replaced by `Value is invalid`, because its text may quote the value. An author who uses `{{value}}` therefore still sets `valueFreeMessages: true`. `{{key}}` and `{{path}}` are still filled in: under `recordOf` or `z.record` they can name a key of the input, so override them through `data` if keys are secret too.
 

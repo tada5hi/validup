@@ -23,7 +23,8 @@ const VALUE_HIDDEN = '***';
  * - `{{<name>}}`: any entry of `issue.data`, e.g. `{{max}}`
  *
  * A placeholder nothing fills stays as it is, and so does a message without
- * placeholders.
+ * placeholders or one marked with `meta.valueFree: false`, whose text quotes
+ * input.
  *
  * With `valueFree: true` the result contains no input value: `{{value}}`
  * becomes `***`, and a message that is not marked with
@@ -38,6 +39,11 @@ const VALUE_HIDDEN = '***';
 export function formatIssueMessage(issue: Issue, options: FormatIssueMessageOptions = {}): string {
     if (options.valueFree && issue.meta?.valueFree !== true) {
         return 'Value is invalid';
+    }
+
+    // The text quotes input, so braces in it are input and no placeholder.
+    if (issue.meta?.valueFree === false) {
+        return issue.message;
     }
 
     const values: Record<string, unknown> = {
