@@ -53,6 +53,7 @@ import {
     isContainerUnit,
     isMountTarget,
     isValidatorUnit,
+    renderIssues,
     toUnit,
     unitSideEffect,
 } from './unit';
@@ -863,6 +864,7 @@ export class Container<
             ...(options.parallel && !sync ? { parallel: true } : {}),
             ...(typeof options.optionalValue !== 'undefined' ? { optionalValue: options.optionalValue } : {}),
             ...(hasOwnProperty(options, 'optionalAs') ? { optionalAs: options.optionalAs } : {}),
+            ...(options.valueFreeMessages ? { valueFreeMessages: true } : {}),
         };
     }
 
@@ -1151,9 +1153,13 @@ export class Container<
             // mention the throw at all — caller sees "validation failed"
             // with no diagnostic. Surface the stringified value so the
             // failure is at least traceable.
+            const worded = typeof error === 'string' && error.length > 0;
+
             childIssues.push(markOptional(defineIssueItem({
                 path: keyParts,
-                message: typeof error === 'string' && error.length > 0 ? error : `Non-Error throw: ${String(error)}`,
+                message: worded ? error : `Non-Error throw: ${String(error)}`,
+                // The generated text quotes the thrown value, which can hold the input.
+                ...(worded ? {} : { meta: { valueFree: false } }),
             })));
         }
 
@@ -1239,10 +1245,12 @@ export class Container<
             // lockstep with compose's any-of path so consumers / i18n
             // catalogs only format one variant.
             if (itemCount > 0 && errorCount === itemCount) {
-                throw new ValidupError([buildOneOfFailedGroup(issues, { path: options.path ? options.path : [] })]);
+                const group = buildOneOfFailedGroup(issues, { path: options.path ? options.path : [] });
+
+                throw new ValidupError(renderIssues([group], options));
             }
         } else if (errorCount > 0) {
-            throw new ValidupError(issues);
+            throw new ValidupError(renderIssues(issues, options));
         }
 
         if (options.defaults) {
@@ -1290,7 +1298,12 @@ export class Container<
         // `cause`, and any custom property the thrower attached. `safeRun`
         // hands back the exact object `run` would have thrown.
         if (isValidupError(e)) {
-            return { success: false, error: e };
+            // A subclass overriding `run` can throw its own error, which no
+            // run has rendered. Rendering a rendered one changes nothing.
+            return {
+                success: false,
+                error: options.valueFreeMessages ? new ValidupError(renderIssues(e.issues, options)) : e,
+            };
         }
 
         // Everything else — an `Error`, or a raw `throw` of a string / plain
@@ -1318,7 +1331,7 @@ export class Container<
         // here — see `test/unit/safe-run-error.spec.ts`, which pins every
         // branch including the "non-empty string throw stays verbatim" case
         // and the never-empty `issues` guarantee.
-        return { success: false, error: new ValidupError(errorToIssues(e)) };
+        return { success: false, error: new ValidupError(renderIssues(errorToIssues(e), options)) };
     }
 
     private isItemGroupIncluded(

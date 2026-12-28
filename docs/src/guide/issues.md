@@ -120,16 +120,61 @@ const group = defineIssueGroup({
 
 The same gatekeep applies to the `createValidupError` sugar: `createValidupError(value, IssueCode.MIN_LENGTH, msg)` is a compile error (missing `{ min }`); `createValidupError(value, IssueCode.EMAIL, msg, { … })` is a compile error (EMAIL is bare).
 
+## Message placeholders
+
+::: v-pre
+A message can name what it is about with `{{...}}` placeholders instead of putting the value into the text. The run fills them in, so `issue.message` is always finished text, and the caller decides whether the value appears:
+:::
+
+```typescript
+import { createValidupError, defineValidator } from 'validup';
+
+const isPort = defineValidator({
+    valueFreeMessages: true,
+    run: ({ value }) => {
+        if ((value as number) > 65535) {
+            throw createValidupError(value, 'port', '{{key}}: {{value}} is bigger than {{max}}', { max: 65535 });
+        }
+
+        return value;
+    },
+});
+
+container.mount('port', isPort);
+
+await container.safeRun({ port: 99999 });
+// issue.message: 'port: 99999 is bigger than 65535'
+
+await container.safeRun({ port: 99999 }, { valueFreeMessages: true });
+// issue.message: 'port: *** is bigger than 65535'
+```
+
+::: v-pre
+| Placeholder | Filled with |
+|-------------|-------------|
+| `{{value}}` | The refused value: `issue.received`, or the value the validator ran on, so a plain `throw new Error('{{value}} is too big')` works |
+| `{{key}}`   | The last segment of `issue.path` |
+| `{{path}}`  | The whole path, e.g. `user.tags[0]` |
+| `{{max}}`, ... | The entry of that name in `issue.data` |
+:::
+
+A placeholder nothing fills stays as it is. So does a message marked with `meta.valueFree: false`: its text quotes input, so braces in it are input too. Calling a validator's `run(ctx)` yourself, outside a container, fills in nothing.
+
+::: v-pre
+With the run option `valueFreeMessages: true` no message contains the refused value. `{{value}}` becomes `***`, and a message that is not marked with `meta.valueFree: true` is replaced by `Value is invalid`, because its text may quote the value. An author who uses `{{value}}` therefore still sets `valueFreeMessages: true` on the validator. `{{key}}` and `{{path}}` are still filled in: under `recordOf` or `z.record` they can name a key of the input.
+:::
+
 ## `meta` conventions
 
 `meta` is an open `Record<string, unknown>` because issues travel across package boundaries: integration adapters, frameworks, and apps each have provenance the core can't know about. To keep the bag focused, **library-owned `meta` keys are limited to provenance the consumer cannot reconstruct from `path` + container config.** Presentation tokens (e.g. severity) and reconstructible facts (e.g. the active `group`) don't qualify.
 
-Two keys are library-owned today:
+Three keys are library-owned today:
 
 | Key             | Set by                                                          | What it means                                                                                       |
 |-----------------|-----------------------------------------------------------------|-----------------------------------------------------------------------------------------------------|
 | `optional?: true` | Core runtime, when the originating mount's `optional` declaration resolves truthy for the current value. `optional: true` always tags; `optional: false` and `undefined` never do; `optional: (v) => boolean` is invoked with the value and tags iff truthy (in practice always false at error time, since the validator would have been skipped otherwise). | The mount permits this field being skipped. Useful for downgrading UX severity (e.g. show a warning instead of an error when an optional field's content is invalid). |
 | `external?: true` | Frameworks injecting server-side issues (e.g. `@validup/vue`'s `setExternalIssues`).        | Distinguishes server-supplied from validator-supplied so themes can render the distinction.        |
+| `valueFree?: boolean` | The validator: on a single issue, or on all of them through [`valueFreeMessages: true`](/guide/validator#value-free-messages). `@validup/zod` sets it through its option of the same name. | `true` promises that `message` contains no input value, so it can be shown where values must not be. Absent or `false`: nothing is promised. |
 
 ### `meta.optional`: no inheritance
 
@@ -150,6 +195,26 @@ await user.run({ role: { name: 42 } });               // throws ValidupError
 The rationale: "role is optional" means *you don't have to provide a role*. Once you do, the role's own required fields stay required. The wrapping group at `['role']` carries the parent's optional flag; the leaf at `['role', 'name']` does not, because its own mount declared no optional config.
 
 The same rule holds for a container used as an element of [`arrayOf` / `recordOf`](/guide/collections) or [`compose`](/guide/validator#composing-validators-compose): `mount('addresses', { optional: true }, arrayOf(address))` leaves the required leaf at `['addresses', 0, 'street']` unmarked, exactly like a direct container mount. Issues the optional mount produces itself (the shape check, a non-container element or stage) carry the flag.
+
+### `meta.valueFree`: what it covers
+
+::: v-pre
+`meta.valueFree: true` is a statement about `message` only. `received` and `data` may still hold the input, and `path` may contain keys of the input, so a consumer that serializes the whole issue has to drop those itself. A [`{{value}}` placeholder](#message-placeholders) keeps the promise, because the run can hide the value; an entry of `data` the message names must not hold input.
+:::
+
+A consumer that must not show input values does not need to read the marker. It runs the container with `valueFreeMessages: true`, and every message is safe to repeat:
+
+```typescript
+const result = await container.safeRun(input, { valueFreeMessages: true });
+
+if (!result.success) {
+    for (const issue of flattenIssueItems(result.error.issues)) {
+        console.error(`${issue.path.join('.')}: ${issue.message}`);
+    }
+}
+```
+
+On the issues of such a run the marker is `true` everywhere. Any other run sets it to `false` on a message it filled the value into, because the promise was made for the text without it.
 
 Apps and third-party validators may add their own `meta` keys (e.g. `meta.componentId: 'role-name-input'`); the open shape is intentional. Naming clashes are the responsibility of the producer.
 

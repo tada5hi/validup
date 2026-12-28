@@ -20,13 +20,14 @@ type ValidatorContext<C = unknown> = {
     optionalValue?: OptionalValue | OptionalValue[];
     optionalAs?: unknown;
     parallel?: boolean;
+    valueFreeMessages?: boolean;
 };
 
 type ValidatorFn<C = unknown> =
     (ctx: ValidatorContext<C>) => Promise<unknown> | unknown;
 ```
 
-`cache`, `optionalValue`, `optionalAs` and `parallel` mirror the run options of the same name. A validator rarely reads them; they exist so a validator that runs a container itself can forward them (see [Running a container by hand](#running-a-container-by-hand)). `optionalAs` is an own property only when the run set it, because `{ optionalAs: undefined }` is a directive of its own.
+`cache`, `optionalValue`, `optionalAs`, `parallel` and `valueFreeMessages` mirror the run options of the same name. A validator rarely reads them; they exist so a validator that runs a container itself can forward them (see [Running a container by hand](#running-a-container-by-hand)). `optionalAs` is an own property only when the run set it, because `{ optionalAs: undefined }` is a directive of its own.
 
 It receives the field's current value (plus the surrounding context), and either:
 
@@ -55,7 +56,7 @@ container.mount('count', { optional: true }, isPositiveInt);
 
 ## Descriptor form: `defineValidator`
 
-A bare function works, but for richer contracts use `defineValidator({ run, ... })`: it returns a `Validator<C, Out>` that `mount()` accepts interchangeably with a bare function. The wrapper attaches per-mount metadata the framework reads. Two optional fields exist: `describe`, which returns a JSON Schema of the input the validator accepts (consumed by [`container.describe()`](/guide/describe)), and `sideEffect`, the switch that opts a validator OUT of the [result cache](/guide/caching):
+A bare function works, but for richer contracts use `defineValidator({ run, ... })`: it returns a `Validator<C, Out>` that `mount()` accepts interchangeably with a bare function. The wrapper attaches per-mount metadata the framework reads. Three optional fields exist: `describe`, which returns a JSON Schema of the input the validator accepts (consumed by [`container.describe()`](/guide/describe)), `valueFreeMessages`, the promise that its messages [contain no input value](#value-free-messages), and `sideEffect`, the switch that opts a validator OUT of the [result cache](/guide/caching):
 
 ```typescript
 import { defineValidator } from 'validup';
@@ -83,6 +84,38 @@ const isEmailUnique = defineValidator({
 ```
 
 Why a descriptor instead of attaching properties on the function? Object-based metadata survives composition (wrapping the validator doesn't lose the flag), is visible at the type level, and stays symmetrical with the rest of the library (`defineIssueItem` / `defineIssueGroup`). Bare functions remain fully supported: `mount('foo', fn)` normalizes them to `{ run: fn }` internally, with no behavior change. See [Caching](/guide/caching) for the full opt-in story.
+
+### Naming the value in a message
+
+::: v-pre
+Write `{{value}}` instead of putting the value into the text: `throw new Error('{{key}}: {{value}} is too big')`. The run fills it in, or hides it when started with `valueFreeMessages: true`. See [Message placeholders](/guide/issues#message-placeholders).
+:::
+
+### Value-free messages
+
+A consumer that must not show input values (a config loader whose values may be secrets, for example) cannot repeat a message that might quote one. Set `valueFreeMessages: true` to promise that yours never do:
+
+```typescript
+const isPort = defineValidator({
+    valueFreeMessages: true,
+    run: ({ value }) => {
+        if (!Number.isInteger(value) || (value as number) > 65535) {
+            throw new Error('must be an integer of at most 65535');
+        }
+
+        return value;
+    },
+});
+// issue: { path: ['port'], message: 'must be an integer of at most 65535', meta: { valueFree: true }, ... }
+```
+
+Every issue the validator raises is marked, nested ones included, and so is the issue built from a thrown `Error` or string. To exempt a single issue, set `meta: { valueFree: false }` on it; to mark a single issue without the flag, set `meta: { valueFree: true }`. Text that validup generates from the thrown value or an input key (`Non-Error throw: ...`) carries `valueFree: false` and is never marked.
+
+::: v-pre
+A `{{value}}` placeholder does not break the promise, because the text itself holds no input. Issues you take from a container's `~standard` and throw again do: their messages are already filled in.
+:::
+
+The promise is yours: validup cannot check it. That includes a validator you wrap with `defineValidator({ ...validator, valueFreeMessages: true })`. Do not wrap one from `@validup/standard-schema` unless you know every message of the schema: a strict object may quote the input's keys, and that adapter cannot tell. For zod, use the [option of `@validup/zod`](/integrations/zod#value-free-messages). See [`meta.valueFree`](/guide/issues#meta-valuefree-what-it-covers) for what the marker covers.
 
 ## Transforming values
 
@@ -210,6 +243,7 @@ const checkAddress = defineValidator({ sideEffect: true, run: (ctx) => {
         cache: ctx.cache,
         optionalValue: ctx.optionalValue,
         parallel: ctx.parallel,
+        valueFreeMessages: ctx.valueFreeMessages,
         ...(Object.hasOwn(ctx, 'optionalAs') ? { optionalAs: ctx.optionalAs } : {}),
     };
 

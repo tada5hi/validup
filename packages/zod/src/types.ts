@@ -24,4 +24,18 @@ export type ZodCreateValidatorOptions = {
      * side effects.
      */
     sideEffect?: boolean,
+
+    /**
+     * `true` promises that no message of the schema contains an input
+     * value: every issue gets `meta.valueFree: true`. The adapter cannot
+     * verify custom messages (`refine`, `superRefine`, `error`), so the
+     * promise is the author's. An error thrown inside the schema (a
+     * `JSON.parse` in a `transform`) is no message of the schema and stays
+     * unmarked.
+     *
+     * `unrecognized_keys` issues always get `meta.valueFree: false`,
+     * because zod's message quotes the input's keys. A custom issue
+     * decides for itself with a boolean `params.valueFree`.
+     */
+    valueFreeMessages?: boolean,
 };

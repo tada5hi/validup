@@ -26,6 +26,8 @@
 | `optional-value.spec.ts`      | `isOptionalValue` atom matcher, at its own edge           |
 | `path-filter.spec.ts`         | `resolvePathFilter` include/exclude verdict               |
 | `defaults.spec.ts`            | `resolveDefaults` child-slice helper                      |
+| `message-placeholders.spec.ts` | Placeholders in messages and the run option `valueFreeMessages` |
+| `value-free.spec.ts`          | `valueFreeMessages` and `meta.valueFree`: stamping, precedence, cache replay, structural throws |
 
 When adding a new container option or mount option, add or extend the matching spec — don't pile new cases into `module.spec.ts`.
 

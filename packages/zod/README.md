@@ -210,6 +210,22 @@ try {
 
 Paths from the wrapped zod schema are merged with the parent container's path, so deeply nested validation produces a fully-qualified `path` array on every issue.
 
+#### Value-free messages
+
+By default nothing says whether a message contains an input value. Pass `{ valueFreeMessages: true }` to promise that the schema's messages do not, and every issue gets `meta.valueFree: true` (see [value-free messages](https://validup.tada5hi.net/guide/validator#value-free-messages)):
+
+```typescript
+container.mount('port', createValidator(z.number().max(65535), { valueFreeMessages: true }));
+// issue: { message: 'Too big: expected number to be <=65535', meta: { valueFree: true }, ... }
+```
+
+The adapter cannot check a message you write yourself (`refine`, `superRefine`, `error`), so the promise is yours. An error thrown inside the schema (a `JSON.parse` in a `transform`, for example) is not covered and stays unmarked, because it often quotes the input. Two kinds of issues are decided on their own:
+
+- `unrecognized_keys` (from `z.strictObject`) always gets `meta.valueFree: false`, with or without the option, because zod's message quotes the input's keys.
+- A `custom` issue with a boolean `params.valueFree` keeps that value, with or without the option.
+
+To name the value, use a placeholder: `z.number().max(65535, '{{value}} is bigger than {{max}}')`. A run with `valueFreeMessages: true` shows `***` instead of the value. See [message placeholders](https://validup.tada5hi.net/guide/issues#message-placeholders).
+
 ### Validup → Zod
 
 Going the other way, you can convert a `ValidupError` (or a single `Issue`) into zod's raw issue format, useful when integrating validup output into zod-driven pipelines such as form libraries:
@@ -222,12 +238,12 @@ try {
 } catch (error) {
     if (error instanceof ValidupError) {
         const zodIssues = buildZodIssuesForError(error);
-        // [{ code: 'custom', message: '...', path: [...], input: ..., params: { code, data? } }, ...]
+        // [{ code: 'custom', message: '...', path: [...], input: ..., params: { code, data?, valueFree? } }, ...]
     }
 }
 ```
 
-Each emitted issue carries the validup `code` (and `data`, when set) in `params`, so feeding it back through `buildIssuesForZodError` restores both. Other item fields (`expected`, `received`, `meta`) do not survive the trip.
+Each emitted issue carries the validup `code` (and `data` and `meta.valueFree`, when set) in `params`, so feeding it back through `buildIssuesForZodError` restores them. Other item fields (`expected`, `received`, the rest of `meta`) do not survive the trip.
 
 > ⚠️ **`IssueGroup` round-trip is lossy.** validup's `Issue` is a discriminated union of `IssueItem` and `IssueGroup`. zod has no group equivalent, so `buildZodIssuesForIssue` recursively flattens every `IssueGroup` into its constituent `IssueItem`s when emitting zod issues; group-level metadata (`code: 'one_of_failed'`, `data.name`, etc.) is dropped. The reverse direction (zod → validup) never produces groups, so a `zod ← validup` round-trip on a flat issue list is preserved; a round-trip that involves grouped errors is not.
 
@@ -235,8 +251,8 @@ Each emitted issue carries the validup `code` (and `data`, when set) in `params`
 
 | Export                              | Description                                                                  |
 |-------------------------------------|------------------------------------------------------------------------------|
-| `createValidator(schema, options?)` | Wrap a `ZodType` (or `(ctx) => ZodType`) as a validup `Validator`. `options.sideEffect: true` bypasses the result cache (use for async refines / `superRefine` reading external state). |
-| `buildIssuesForZodError(e, input?)` | Convert a `ZodError` into an array of validup `Issue`s. Pass the parsed input as the second argument to enable `invalid_type` → `REQUIRED` promotion for missing keys. |
+| `createValidator(schema, options?)` | Wrap a `ZodType` (or `(ctx) => ZodType`) as a validup `Validator`. `options.sideEffect: true` bypasses the result cache (use for async refines / `superRefine` reading external state), `options.valueFreeMessages: true` marks the messages as value-free. |
+| `buildIssuesForZodError(e, input?, options?)` | Convert a `ZodError` into an array of validup `Issue`s. Pass the parsed input as the second argument to enable `invalid_type` → `REQUIRED` promotion for missing keys, and `{ valueFreeMessages: true }` as the third to mark the messages. |
 | `buildZodIssuesForError(e)`         | Convert a `ValidupError` into an array of zod raw issues.                    |
 | `buildZodIssuesForIssue(i)`         | Convert a single validup `Issue` into zod raw issues (recurses into groups). |
 | `ZodIssue`                          | Re-exported alias for `$ZodRawIssue` from `zod/v4/core`.                     |
@@ -244,7 +260,7 @@ Each emitted issue carries the validup `code` (and `data`, when set) in `params`
 ```typescript
 function createValidator<C = unknown, Z extends ZodType = ZodType>(
     input: Z | ((ctx: ValidatorContext<C>) => Z),
-    options?: { sideEffect?: boolean },
+    options?: { sideEffect?: boolean, valueFreeMessages?: boolean },
 ): Validator<C, ZodOutput<Z>>;
 ```
 
@@ -253,7 +269,7 @@ function createValidator<C = unknown, Z extends ZodType = ZodType>(
 What's covered by semver:
 
 - **Public exports**: `createValidator`, `buildIssuesForZodError`, `buildZodIssuesForError`, `buildZodIssuesForIssue`, and the `ZodIssue` type alias.
-- **Error-mapping shape**: `IssueItem.path` mirrors the failing zod path; `IssueItem.code` is mapped onto the validup vocabulary (`min_length`, `max_length`, `min_value`, `max_value`, `email`, `url`, `uuid`, `pattern`, `date`, `ip_address`, `base64`, `json`, `required`, `one_of_failed`, …) so consumer-side i18n catalogs can ship one parameterized message per code; unmapped zod codes fall back to `value_invalid`. `IssueItem.expected` / `received` are passed through when zod exposes them. `buildZodIssuesForError` reconstructs a zod-shaped representation from a `ValidupError` (`code: 'custom'`, the message, the path, the original `received` value as `input`, and the validup `code` / `data` in `params`), so a flat issue list round-trips its `code` and `data` (not `expected`, `received` or `meta`). A zod `custom` issue with a string `params.code` keeps that code (and a plain-object `params.data` as `data`) instead of the `value_invalid` fallback. If you need the original zod codes / vendor fields end-to-end, keep the `ZodError` available alongside the `ValidupError`.
+- **Error-mapping shape**: `IssueItem.path` mirrors the failing zod path; `IssueItem.code` is mapped onto the validup vocabulary (`min_length`, `max_length`, `min_value`, `max_value`, `email`, `url`, `uuid`, `pattern`, `date`, `ip_address`, `base64`, `json`, `required`, `one_of_failed`, …) so consumer-side i18n catalogs can ship one parameterized message per code; unmapped zod codes fall back to `value_invalid`. `IssueItem.expected` / `received` are passed through when zod exposes them. `buildZodIssuesForError` reconstructs a zod-shaped representation from a `ValidupError` (`code: 'custom'`, the message, the path, the original `received` value as `input`, and the validup `code` / `data` / `meta.valueFree` in `params`), so a flat issue list round-trips those three (not `expected`, `received` or other `meta` keys). A zod `custom` issue with a string `params.code` keeps that code (and a plain-object `params.data` as `data`) instead of the `value_invalid` fallback. If you need the original zod codes / vendor fields end-to-end, keep the `ZodError` available alongside the `ValidupError`.
 - **Per-context schema factory**: `(ctx: ValidatorContext<C>) => ZodType` invocation contract.
 
 Known lossy behavior:

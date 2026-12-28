@@ -124,6 +124,7 @@ type ValidatorContext<C = unknown> = {
     optionalValue?: OptionalValue | OptionalValue[]; // the run-level optionalValue, if set
     optionalAs?: unknown;   // the run-level optionalAs; own property only when the run set it
     parallel?: boolean;     // true under run({ parallel: true })
+    valueFreeMessages?: boolean; // true under run({ valueFreeMessages: true })
 };
 ```
 
@@ -135,7 +136,7 @@ A validator's **return value** becomes the output for that path, so validators d
 
 #### Descriptor form
 
-`mount()` also accepts a `Validator<C, Out>`: a small wrapper that attaches per-mount metadata the framework consults: `sideEffect`, the switch that opts a validator out of the [result cache](#result-caching), and `describe`, which returns a JSON Schema of the accepted input (see [Describe](#describe-json-schema)).
+`mount()` also accepts a `Validator<C, Out>`: a small wrapper that attaches per-mount metadata the framework consults: `sideEffect`, the switch that opts a validator out of the [result cache](#result-caching), `valueFreeMessages`, the promise that its messages [contain no input value](#value-free-messages), and `describe`, which returns a JSON Schema of the accepted input (see [Describe](#describe-json-schema)).
 
 ```typescript
 import { defineValidator } from 'validup';
@@ -165,6 +166,26 @@ container.mount('email', isEmailUnique);
 ```
 
 Bare functions stay fully supported: `mount('foo', fn)` normalizes them to `{ run: fn }` internally with no behavior change. Use `defineValidator` when you need the metadata.
+
+#### Value-free messages
+
+A consumer that must not show input values (they may be secrets) cannot repeat a message that might quote one. `valueFreeMessages: true` promises that yours never do, and sets `meta.valueFree: true` on every issue the validator raises:
+
+```typescript
+const isPort = defineValidator({
+    valueFreeMessages: true,
+    run: ({ value }) => {
+        if (!Number.isInteger(value) || (value as number) > 65535) {
+            throw new Error('must be an integer of at most 65535');
+        }
+
+        return value;
+    },
+});
+// issue: { path: ['port'], message: 'must be an integer of at most 65535', meta: { valueFree: true }, ... }
+```
+
+A single issue can state it itself with `meta: { valueFree: true }`, or opt out of the flag with `meta: { valueFree: false }`. A [`{{value}}` placeholder](#message-placeholders) keeps the promise. The marker covers `message` only, not `received`, `data` or `path`, and an issue without it promises nothing. See [Issues: `meta.valueFree`](https://validup.tada5hi.net/guide/issues#meta-valuefree-what-it-covers).
 
 ### Containers
 
@@ -350,6 +371,7 @@ const checkAddress: ValidatorFn = (ctx) => address.run(ctx.value as Address, {
     cache: ctx.cache,
     optionalValue: ctx.optionalValue,
     parallel: ctx.parallel,
+    valueFreeMessages: ctx.valueFreeMessages,
     ...(Object.hasOwn(ctx, 'optionalAs') ? { optionalAs: ctx.optionalAs } : {}),
 });
 ```
@@ -865,6 +887,44 @@ const group = defineIssueGroup({
 });
 ```
 
+### Message Placeholders
+
+A message can name what it is about with `{{...}}` placeholders instead of putting the value into the text. The run fills them in, so `issue.message` is always finished text, and the caller decides whether the value appears:
+
+```typescript
+import { createValidupError, defineValidator } from 'validup';
+
+const isPort = defineValidator({
+    valueFreeMessages: true,
+    run: ({ value }) => {
+        if ((value as number) > 65535) {
+            throw createValidupError(value, 'port', '{{key}}: {{value}} is bigger than {{max}}', { max: 65535 });
+        }
+
+        return value;
+    },
+});
+
+container.mount('port', isPort);
+
+await container.safeRun({ port: 99999 });
+// issue.message: 'port: 99999 is bigger than 65535'
+
+await container.safeRun({ port: 99999 }, { valueFreeMessages: true });
+// issue.message: 'port: *** is bigger than 65535'
+```
+
+| Placeholder | Filled with |
+|-------------|-------------|
+| `{{value}}` | The refused value: `issue.received`, or the value the validator ran on, so a plain `throw new Error('{{value}} is too big')` works |
+| `{{key}}`   | The last segment of `issue.path` |
+| `{{path}}`  | The whole path, e.g. `user.tags[0]` |
+| `{{max}}`, ... | The entry of that name in `issue.data` |
+
+A placeholder nothing fills stays as it is. So does a message marked with `meta.valueFree: false`: its text quotes input, so braces in it are input too. Calling a validator's `run(ctx)` yourself, outside a container, fills in nothing.
+
+With the run option `valueFreeMessages: true` no message contains the refused value. `{{value}}` becomes `***`, and a message that is not marked with `meta.valueFree: true` is replaced by `Value is invalid`, because its text may quote the value. An author who uses `{{value}}` therefore still sets `valueFreeMessages: true` on the validator. `{{key}}` and `{{path}}` are still filled in: under `recordOf` or `z.record` they can name a key of the input.
+
 ### Issue Codes
 
 validup ships a vocabulary of well-known issue codes that adapter packages (`@validup/zod`, `@validup/validator-js`, …) map onto and that i18n catalogs (`@ilingo/validup`) translate from. The vocabulary tracks the common ground across vuelidate, zod, joi, and yup: enough that a translation catalog can ship one localized string per code instead of a generic "invalid value" fallback.
@@ -959,6 +1019,7 @@ class Container<
 | `pathsStrict`             | `ContainerOptions`, `ContainerRunOptions` | Throw `PathsStrictViolationError` when an include/exclude path matches no mount |
 | `defaults`                | `ContainerRunOptions`  | Fallback values for missing/`undefined` keys                      |
 | `env`                     | `ContainerRunOptions`  | Caller-supplied value surfaced on `ValidatorContext.env`      |
+| `valueFreeMessages`       | `ContainerRunOptions`  | Fail with messages that contain no input value (see [Message Placeholders](#message-placeholders)) |
 | `signal`                  | `ContainerRunOptions`  | `AbortSignal`, checked between mounts and forwarded to `ctx.signal` |
 | `parallel`                | `ContainerRunOptions`  | Run mounts concurrently (forwarded into nested containers)        |
 | `cache`                   | `ContainerRunOptions`  | `IResultCache` for per-mount result memoization (see [Result Caching](#result-caching)) |

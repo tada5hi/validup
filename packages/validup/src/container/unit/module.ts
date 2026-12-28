@@ -14,8 +14,11 @@ import { isValidator } from '../../validator/check';
 import type { ValidatorContext } from '../../validator/types';
 import { isContainer } from '../check';
 import { RunSyncViolationError, assertSyncOutcome } from '../run-sync-violation';
+import { isStructuralThrow } from '../structural-throw';
 import type { ContainerRunOptions, MountTarget } from '../types';
 import type { ContainerUnit, Unit, ValidatorUnit } from './types';
+import { completeFailure } from './failure';
+import { markNestedRun } from './render';
 
 function isBuilderLike(value: unknown): value is { build(): unknown, mount(...args: unknown[]): unknown } {
     return isObject(value) &&
@@ -124,10 +127,16 @@ export function* invokeUnit<C>(
 
     const { validator } = unit;
 
-    return yield* op<unknown>(
-        () => validator.run(ctx),
-        () => assertSyncOutcome(validator.run(ctx), `runSync: ${location} returned a Promise`),
-    );
+    try {
+        return yield* op<unknown>(
+            () => validator.run(ctx),
+            () => assertSyncOutcome(validator.run(ctx), `runSync: ${location} returned a Promise`),
+        );
+    } catch (e) {
+        throw isStructuralThrow(e, ctx.signal) ?
+            e :
+            completeFailure(e, ctx.value, validator.valueFreeMessages);
+    }
 }
 
 /**
@@ -141,7 +150,7 @@ export function inheritRunOptions<C>(
     source: ContainerRunOptions<any, C> | ValidatorContext<C>,
     path: PropertyKey[],
 ): ContainerRunOptions<any, C> {
-    return {
+    return markNestedRun({
         path,
         group: source.group,
         env: source.env as C,
@@ -152,5 +161,6 @@ export function inheritRunOptions<C>(
         // Presence, not value: the child must see the layer's intent
         // (emit-undefined vs. not-set) verbatim.
         ...(hasOwnProperty(source, 'optionalAs') ? { optionalAs: source.optionalAs } : {}),
-    };
+        ...(source.valueFreeMessages ? { valueFreeMessages: true } : {}),
+    });
 }

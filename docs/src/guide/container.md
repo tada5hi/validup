@@ -101,6 +101,7 @@ type ContainerRunOptions<T, C> = {
     env?: C;                   // becomes ctx.env for every validator
     signal?: AbortSignal;          // cancellation
     parallel?: boolean;            // start every mount at once (see Run Modes)
+    valueFreeMessages?: boolean;   // no input value in messages (see Issues)
     cache?: IResultCache;          // per-mount result cache (see Caching)
     optionalValue?: OptionalValue | OptionalValue[];  // run-level fallback for MountOptions.optionalValue
     optionalAs?: unknown;                              // run-level fallback for MountOptions.optionalAs
