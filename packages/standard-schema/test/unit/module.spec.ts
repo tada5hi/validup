@@ -7,7 +7,13 @@
 
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { Container, ResultCache, ValidupError } from 'validup';
+import { flattenIssueItems } from '@ebec/core';
+import {
+    Container,
+    ResultCache,
+    ValidupError,
+    defineSchema,
+} from 'validup';
 import { buildIssuesForStandardSchemaIssues, createValidator } from '../../src';
 
 describe('@validup/standard-schema', () => {
@@ -241,5 +247,21 @@ describe('@validup/standard-schema', () => {
 
             expect(container.safeRunSync({ name: 'foo' }).success).toBe(false);
         });
+    });
+});
+
+describe('a validup Container as the schema', () => {
+    it('validates and describes through the adapter', async () => {
+        const address = defineSchema().mount('city', createValidator(z.string())).build();
+        const container = defineSchema().mount('address', createValidator(address)).build();
+
+        await expect(container.run({ address: { city: 'a' } })).resolves.toEqual({ address: { city: 'a' } });
+
+        const result = await container.safeRun({ address: { city: 1 } } as never);
+
+        expect(result.success).toBe(false);
+        expect(result.success ? [] : flattenIssueItems(result.error.issues).map((issue) => issue.path)).toEqual([['address', 'city']]);
+
+        expect(container.describe().properties).toMatchObject({ address: { properties: { city: { type: 'string' } } } });
     });
 });

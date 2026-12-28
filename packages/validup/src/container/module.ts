@@ -25,6 +25,8 @@ import {
     resolvePathFilter,
     stringifyPath,
 } from '../helpers';
+import type { StandardProps } from '../standard';
+import { createStandardProps } from '../standard/module';
 import { hasOwnProperty, isObject } from '../utils';
 import type { TwinBody } from 'twinop';
 import { runTwinAsync, runTwinSync } from 'twinop';
@@ -188,6 +190,17 @@ export class Container<
         this.items = [];
 
         this.initialize();
+    }
+
+    // ----------------------------------------------
+
+    /**
+     * This container as a [Standard Schema](https://standardschema.dev),
+     * including the JSON Schema of its input. No group is selected, and
+     * `validate` always returns a promise.
+     */
+    get '~standard'(): StandardProps<T> {
+        return createStandardProps<T>(this);
     }
 
     // ----------------------------------------------
