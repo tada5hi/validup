@@ -120,6 +120,31 @@ const group = defineIssueGroup({
 
 The same gatekeep applies to the `createValidupError` sugar: `createValidupError(value, IssueCode.MIN_LENGTH, msg)` is a compile error (missing `{ min }`); `createValidupError(value, IssueCode.EMAIL, msg, { … })` is a compile error (EMAIL is bare).
 
+## Message placeholders
+
+A message can name what it is about with `{{...}}` placeholders. `formatIssueMessage` fills them in, so whoever displays the message decides whether the value appears:
+
+```typescript
+import { createValidupError, formatIssueMessage } from 'validup';
+
+throw createValidupError(value, 'port', '{{key}}: {{value}} is bigger than {{max}}', { max: 65535 });
+
+formatIssueMessage(issue);                          // 'port: 99999 is bigger than 65535'
+formatIssueMessage(issue, { value: '<hidden>' });   // 'port: <hidden> is bigger than 65535'
+formatIssueMessage(issue, { key: 'Port' });         // 'Port: 99999 is bigger than 65535'
+```
+
+| Placeholder | Filled with |
+|-------------|-------------|
+| `{{value}}` | The refused value, `issue.received`. A message that uses it gets `received` from the runtime when the validator did not set it, so a plain `throw new Error('{{value}} is too big')` works. |
+| `{{key}}`   | The last segment of `issue.path` |
+| `{{path}}`  | The whole path, e.g. `user.tags[0]` |
+| `{{max}}`, ... | The entry of that name in `issue.data` |
+
+The second argument overrides any of them. A placeholder nothing fills stays as it is, and a message without placeholders is returned unchanged.
+
+`issue.message` itself keeps the placeholders, so once a validator uses them, display its issues through `formatIssueMessage`. `formatIssue` from `@ebec/core` does not fill them in either.
+
 ## `meta` conventions
 
 `meta` is an open `Record<string, unknown>` because issues travel across package boundaries: integration adapters, frameworks, and apps each have provenance the core can't know about. To keep the bag focused, **library-owned `meta` keys are limited to provenance the consumer cannot reconstruct from `path` + container config.** Presentation tokens (e.g. severity) and reconstructible facts (e.g. the active `group`) don't qualify.
@@ -154,11 +179,13 @@ The same rule holds for a container used as an element of [`arrayOf` / `recordOf
 
 ### `meta.valueFree`: what it covers
 
-`meta.valueFree: true` is a statement about `message` only. `received` and `data` may still hold the input, and `path` may contain keys of the input, so a consumer that serializes the whole issue has to drop those itself:
+`meta.valueFree: true` is a statement about `message` only. `received` and `data` may still hold the input, and `path` may contain keys of the input, so a consumer that serializes the whole issue has to drop those itself. A [`{{value}}` placeholder](#message-placeholders) keeps the promise, because the consumer decides what to fill in; an entry of `data` the message names must not hold input:
 
 ```typescript
 for (const issue of flattenIssueItems(error.issues)) {
-    const text = issue.meta?.valueFree === true ? issue.message : `is invalid (${issue.code})`;
+    const text = issue.meta?.valueFree === true ?
+        formatIssueMessage(issue, { value: '<hidden>' }) :
+        `is invalid (${issue.code})`;
 
     console.error(`${issue.path.join('.')}: ${text}`);
 }
@@ -185,14 +212,14 @@ class ValidupError extends BaseError {
 Use the duck-type guard rather than `instanceof`; it works across realm boundaries (e.g. multiple bundled copies of the package, or thrown from a worker):
 
 ```typescript
-import { isValidupError } from 'validup';
+import { formatIssueMessage, isValidupError } from 'validup';
 
 try {
     await container.run(data);
 } catch (e) {
     if (isValidupError(e)) {
         for (const issue of e.issues) {
-            console.error(issue.path.join('.'), '→', issue.message);
+            console.error(issue.path.join('.'), '→', formatIssueMessage(issue));
         }
     }
 }
@@ -213,6 +240,7 @@ import {
     buildErrorMessageForAttribute, buildErrorMessageForAttributes,
     buildOneOfFailedGroup,
     errorToIssues,
+    formatIssueMessage,
     stringifyPath,
 } from 'validup';
 ```
@@ -229,6 +257,7 @@ import {
 | `buildErrorMessageForAttribute('email')` | `'Property email is invalid'`                             |
 | `errorToIssues(error, { code?, path? })` | Fold any thrown value into `Issue[]`: a `ValidupError`'s issues as-is, anything else as one `IssueItem` |
 | `buildOneOfFailedGroup(issues, { path?, message? })` | Wrap every branch's failures in a `ONE_OF_FAILED` group |
+| `formatIssueMessage(issue, data?)` | Fill in the [placeholders](#message-placeholders) of `issue.message` |
 | `stringifyPath([...])`     | Render a `PropertyKey[]` as `'a.b[0].c'`                            |
 
 `prefixIssuePath` is the one you need when writing a validator that runs its own nested validation and merges the result. The children come back with paths relative to the sub-structure, and every node has to be rebased so the tree keeps its absolute-path invariant, including inside groups, which is why the function recurses:

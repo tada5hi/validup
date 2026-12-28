@@ -184,7 +184,7 @@ const isPort = defineValidator({
 // issue: { path: ['port'], message: 'must be an integer of at most 65535', meta: { valueFree: true }, ... }
 ```
 
-A single issue can state it itself with `meta: { valueFree: true }`, or opt out of the flag with `meta: { valueFree: false }`. The marker covers `message` only, not `received`, `data` or `path`, and an issue without it promises nothing. See [Issues: `meta.valueFree`](https://validup.tada5hi.net/guide/issues#meta-valuefree-what-it-covers).
+A single issue can state it itself with `meta: { valueFree: true }`, or opt out of the flag with `meta: { valueFree: false }`. A [`{{value}}` placeholder](#message-placeholders) keeps the promise. The marker covers `message` only, not `received`, `data` or `path`, and an issue without it promises nothing. See [Issues: `meta.valueFree`](https://validup.tada5hi.net/guide/issues#meta-valuefree-what-it-covers).
 
 ### Containers
 
@@ -885,6 +885,31 @@ const group = defineIssueGroup({
 });
 ```
 
+### Message Placeholders
+
+A message can name what it is about with `{{...}}` placeholders. `formatIssueMessage` fills them in, so whoever displays the message decides whether the value appears:
+
+```typescript
+import { createValidupError, formatIssueMessage } from 'validup';
+
+throw createValidupError(value, 'port', '{{key}}: {{value}} is bigger than {{max}}', { max: 65535 });
+
+formatIssueMessage(issue);                          // 'port: 99999 is bigger than 65535'
+formatIssueMessage(issue, { value: '<hidden>' });   // 'port: <hidden> is bigger than 65535'
+formatIssueMessage(issue, { key: 'Port' });         // 'Port: 99999 is bigger than 65535'
+```
+
+| Placeholder | Filled with |
+|-------------|-------------|
+| `{{value}}` | The refused value, `issue.received`. A message that uses it gets `received` from the runtime when the validator did not set it, so a plain `throw new Error('{{value}} is too big')` works. |
+| `{{key}}`   | The last segment of `issue.path` |
+| `{{path}}`  | The whole path, e.g. `user.tags[0]` |
+| `{{max}}`, ... | The entry of that name in `issue.data` |
+
+The second argument overrides any of them. A placeholder nothing fills stays as it is, and a message without placeholders is returned unchanged.
+
+`issue.message` itself keeps the placeholders, so once a validator uses them, display its issues through `formatIssueMessage`. `formatIssue` from `@ebec/core` does not fill them in either.
+
 ### Issue Codes
 
 validup ships a vocabulary of well-known issue codes that adapter packages (`@validup/zod`, `@validup/validator-js`, …) map onto and that i18n catalogs (`@ilingo/validup`) translate from. The vocabulary tracks the common ground across vuelidate, zod, joi, and yup: enough that a translation catalog can ship one localized string per code instead of a generic "invalid value" fallback.
@@ -1009,6 +1034,7 @@ The issue model itself (`defineIssueItem`, `defineIssueGroup`, `prefixIssuePath`
 | `errorToIssues(error, { code?, path? })` | Fold any thrown value into `Issue[]`: a `ValidupError`'s issues are returned as-is, an `Error` or any other value becomes one `IssueItem` with `code` (default `VALUE_INVALID`) and `path` |
 | `buildOneOfFailedGroup(issues, { path?, message? })` | Wrap every branch's failures in the `IssueGroup` (code `ONE_OF_FAILED`) that `composeOneOf` and `oneOf` containers produce |
 | `buildErrorMessageForAttribute(key)` / `buildErrorMessageForAttributes(keys)` | Default messages (`Property email is invalid`, `Properties a, b are invalid.`) |
+| `formatIssueMessage(issue, data?)` | Fill in the [placeholders](#message-placeholders) of `issue.message`; `data` overrides any of them |
 | `stringifyPath(path)` | Render a `PropertyKey[]` as `'a.b[0].c'`             |
 | `VALIDUP_ERROR_INSTANCE` | The `Symbol.for('validup/ValidupError')` marker `isValidupError` matches across package copies |
 | `GroupKey`            | `WILDCARD = '*'`                                     |

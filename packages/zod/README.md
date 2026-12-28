@@ -224,6 +224,8 @@ The adapter cannot check a message you write yourself (`refine`, `superRefine`, 
 - `unrecognized_keys` (from `z.strictObject`) always gets `meta.valueFree: false`, with or without the option, because zod's message quotes the input's keys.
 - A `custom` issue with a boolean `params.valueFree` keeps that value, with or without the option.
 
+To show the value only where it is allowed, use a placeholder: `z.number().max(65535, '{{value}} is bigger than {{max}}')`. See [message placeholders](https://validup.tada5hi.net/guide/issues#message-placeholders).
+
 ### Validup → Zod
 
 Going the other way, you can convert a `ValidupError` (or a single `Issue`) into zod's raw issue format, useful when integrating validup output into zod-driven pipelines such as form libraries:

@@ -11,6 +11,7 @@
 import { computed } from 'vue';
 import type { FieldState } from '@validup/vue';
 import { getSeverity } from '@validup/vue';
+import { formatIssueMessage } from 'validup';
 
 const props = defineProps<{
     label: string;
@@ -21,7 +22,7 @@ const props = defineProps<{
 }>();
 
 const severity = computed(() => getSeverity(props.field));
-const messages = computed(() => props.field.$errors.value.map((i) => i.message));
+const messages = computed(() => props.field.$errors.value.map((i) => formatIssueMessage(i)));
 const showWarning = computed(() => severity.value === 'warning');
 const showError = computed(() => severity.value === 'error');
 </script>

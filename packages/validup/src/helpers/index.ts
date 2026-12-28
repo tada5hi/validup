@@ -11,6 +11,7 @@ export * from './create-error';
 export * from './defaults';
 export * from './error';
 export * from './error-to-issues';
+export * from './format-issue-message';
 export * from './one-of-failed';
 export * from './optional-value';
 export * from './path-filter';

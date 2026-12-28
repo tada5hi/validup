@@ -158,6 +158,9 @@ export type Validator<C = unknown, Out = unknown> = {
      *
      * An issue that sets `meta.valueFree` itself keeps its own value. The
      * promise covers `message` only, not `received`, `data` or `path`.
+     * A `{{value}}` placeholder keeps it: the consumer decides what to fill
+     * in (see `formatIssueMessage`). An entry of `data` the message names,
+     * such as `{{max}}`, must not hold input either.
      */
     valueFreeMessages?: boolean,
 
