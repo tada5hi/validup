@@ -38,20 +38,31 @@ describe('formatIssueMessage', () => {
 
     it('lets the caller override every placeholder', () => {
         const template = issue('{{key}}: {{value}} is bigger than {{max}} ({{extra}})');
-
-        expect(formatIssueMessage(template, {
-            value: '<hidden>',
+        const data = {
+            value: 'it',
             key: 'Port',
             max: '65k',
             extra: 1,
-        })).toBe('Port: <hidden> is bigger than 65k (1)');
+        };
+
+        expect(formatIssueMessage(template, { data })).toBe('Port: it is bigger than 65k (1)');
     });
 
-    it('hides a value the issue data carries under the same name', () => {
-        const template = issue('{{value}}', { data: { value: 'SECRET' } });
+    it('hides the value of a value-free message, also when data carries one', () => {
+        const meta = { valueFree: true };
+        const template = issue('{{key}}: {{value}} is bigger than {{max}}', { meta });
 
-        expect(formatIssueMessage(template)).toBe('SECRET');
-        expect(formatIssueMessage(template, { value: '<hidden>' })).toBe('<hidden>');
+        expect(formatIssueMessage(template)).toBe('0: 99999 is bigger than 65535');
+        expect(formatIssueMessage(template, { valueFree: true })).toBe('0: *** is bigger than 65535');
+        expect(formatIssueMessage(template, { valueFree: true, data: { value: 'the value' } })).toBe('0: the value is bigger than 65535');
+        expect(formatIssueMessage(issue('{{value}}', { meta, data: { value: 'SECRET' } }), { valueFree: true })).toBe('***');
+    });
+
+    it.each([undefined, {}, { valueFree: false }, { valueFree: 'yes' }])('replaces a message not marked value-free (%o)', (meta) => {
+        const quoting = issue('SECRET is bigger than {{max}}', { meta });
+
+        expect(formatIssueMessage(quoting, { valueFree: true })).toBe('Value is invalid');
+        expect(formatIssueMessage(quoting)).toBe('SECRET is bigger than 65535');
     });
 
     it('leaves finished text and unknown placeholders as they are', () => {
@@ -139,6 +150,48 @@ describe('received for a message with {{value}}', () => {
         expect(await render(fail(createValidupError('own', 'port', '{{value}} is too big')), 7)).toEqual(['own is too big']);
     });
 
+    it('is not looked up again by an outer validator when the failing one saw undefined', async () => {
+        const inner = new Container<{ x: unknown }>();
+
+        inner.mount('x', fail(new Error('{{value}} required')));
+
+        const input = { x: 'SECRET' };
+
+        expect(await render(compose([() => ({ y: 1 }), inner]), input)).toEqual(['{{value}} required']);
+        expect(await render(() => inner.runSync({}), input)).toEqual(['{{value}} required']);
+    });
+
+    it('is not added to an issue that quotes input, where {{value}} can be input too', async () => {
+        const container = new Container<{ a: unknown }>();
+
+        container.mount('a', fail(new ValidupError([
+            defineIssueItem({
+                path: [], 
+                message: 'Unrecognized key: "{{value}}"', 
+                meta: { valueFree: false }, 
+            }),
+        ])));
+
+        const [item] = await expectRunFailureParity(container, { a: { p: 'SECRET' } });
+
+        expect(item).not.toHaveProperty('received');
+    });
+
+    it('keeps the issues when reading the value throws', async () => {
+        const input = Object.defineProperty({}, 'x', {
+            enumerable: true,
+            get: () => {
+                throw new Error('getter');
+            },
+        });
+        const error = new ValidupError([
+            defineIssueItem({ path: ['ok'], message: 'first' }),
+            defineIssueItem({ path: ['x'], message: '{{value}} bad' }),
+        ]);
+
+        expect(await render(fail(error), input)).toEqual(['first', '{{value}} bad']);
+    });
+
     it('is not added to any other issue', async () => {
         const container = new Container<{ a: unknown }>();
 
@@ -147,5 +200,17 @@ describe('received for a message with {{value}}', () => {
         const [item] = await expectRunFailureParity(container, { a: 7 });
 
         expect(item).not.toHaveProperty('received');
+    });
+});
+
+describe('Standard Schema', () => {
+    it('hands out finished messages', async () => {
+        const container = new Container<{ port: number }>();
+
+        container.mount('port', () => {
+            throw createValidupError(7, 'port', '{{key}}: {{value}} is bigger than {{max}}', { max: 5 });
+        });
+
+        expect(await container['~standard'].validate({ port: 7 })).toEqual({ issues: [{ message: 'port: 7 is bigger than 5', path: ['port'] }] });
     });
 });

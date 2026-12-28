@@ -10,8 +10,16 @@ import { getPathValue } from 'pathtrace';
 import { ValidupError } from '../../error/base';
 import { isError, isValidupError } from '../../error/check';
 import { errorToIssues } from '../../helpers/error-to-issues';
+import { hasOwnProperty } from '../../utils';
 
 const VALUE_PLACEHOLDER_REGEX = /\{\{\s*value\s*\}\}/;
+
+/**
+ * Set on an issue whose validator ran on no value, so an outer validator
+ * does not fill in `received` from its own, different input. Enumerable, so
+ * the spread copies made while re-pathing keep it; JSON drops it.
+ */
+const VALUE_MISSING = Symbol('validup.valueMissing');
 
 function define(value: unknown): PropertyDescriptor {
     return {
@@ -23,9 +31,28 @@ function define(value: unknown): PropertyDescriptor {
 }
 
 function lacksReceived(issue: Issue): boolean {
-    return issue.type === 'group' ?
-        issue.issues.some((nested) => lacksReceived(nested)) :
-        typeof issue.received === 'undefined' && VALUE_PLACEHOLDER_REGEX.test(issue.message);
+    if (issue.type === 'group') {
+        return issue.issues.some((nested) => lacksReceived(nested));
+    }
+
+    return typeof issue.received === 'undefined' &&
+        !hasOwnProperty(issue, VALUE_MISSING) &&
+        // Text that quotes input can hold the placeholder by accident.
+        issue.meta?.valueFree !== false &&
+        VALUE_PLACEHOLDER_REGEX.test(issue.message);
+}
+
+function readValue(value: unknown, path: PropertyKey[]): unknown {
+    if (path.length === 0) {
+        return value;
+    }
+
+    try {
+        return getPathValue(value, path);
+    } catch {
+        // A throwing getter must not replace the validator's issues.
+        return undefined;
+    }
 }
 
 function completeIssue(issue: Issue, value: unknown, valueFree?: boolean): Issue {
@@ -41,9 +68,11 @@ function completeIssue(issue: Issue, value: unknown, valueFree?: boolean): Issue
     if (issue.type === 'group') {
         descriptors.issues = define(issue.issues.map((nested) => completeIssue(nested, value, valueFree)));
     } else if (lacksReceived(issue)) {
-        const received = issue.path.length > 0 ? getPathValue(value, issue.path) : value;
+        const received = readValue(value, issue.path);
 
-        if (typeof received !== 'undefined') {
+        if (typeof received === 'undefined') {
+            Object.defineProperty(descriptors, VALUE_MISSING, define(define(true)));
+        } else {
             descriptors.received = define(received);
         }
     }
@@ -56,7 +85,8 @@ function completeIssue(issue: Issue, value: unknown, valueFree?: boolean): Issue
  *
  * - `received` on an issue whose message has a `{{value}}` placeholder and
  *   that lacks it, so `formatIssueMessage` can fill it in. No other issue
- *   gets it: a value must not show up where nobody asked for it.
+ *   gets it: a value must not show up where nobody asked for it. An issue
+ *   with `meta.valueFree: false` does not either.
  * - `meta.valueFree: true` on every issue of a validator with
  *   `valueFreeMessages: true`, unless the issue states the opposite. Text
  *   validup generates from the input or a thrown value (see

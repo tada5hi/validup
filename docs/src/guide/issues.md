@@ -122,28 +122,45 @@ The same gatekeep applies to the `createValidupError` sugar: `createValidupError
 
 ## Message placeholders
 
+::: v-pre
 A message can name what it is about with `{{...}}` placeholders. `formatIssueMessage` fills them in, so whoever displays the message decides whether the value appears:
+:::
 
 ```typescript
-import { createValidupError, formatIssueMessage } from 'validup';
+import { createValidupError, defineValidator, formatIssueMessage } from 'validup';
 
-throw createValidupError(value, 'port', '{{key}}: {{value}} is bigger than {{max}}', { max: 65535 });
+const isPort = defineValidator({
+    valueFreeMessages: true,
+    run: ({ value }) => {
+        if ((value as number) > 65535) {
+            throw createValidupError(value, 'port', '{{key}}: {{value}} is bigger than {{max}}', { max: 65535 });
+        }
 
-formatIssueMessage(issue);                          // 'port: 99999 is bigger than 65535'
-formatIssueMessage(issue, { value: '<hidden>' });   // 'port: <hidden> is bigger than 65535'
-formatIssueMessage(issue, { key: 'Port' });         // 'Port: 99999 is bigger than 65535'
+        return value;
+    },
+});
+
+formatIssueMessage(issue);                             // 'port: 99999 is bigger than 65535'
+formatIssueMessage(issue, { valueFree: true });        // 'port: *** is bigger than 65535'
+formatIssueMessage(issue, { data: { key: 'Port' } });  // 'Port: 99999 is bigger than 65535'
 ```
 
+::: v-pre
 | Placeholder | Filled with |
 |-------------|-------------|
-| `{{value}}` | The refused value, `issue.received`. A message that uses it gets `received` from the runtime when the validator did not set it, so a plain `throw new Error('{{value}} is too big')` works. |
+| `{{value}}` | The refused value, `issue.received`. A message that uses it gets `received` from the runtime when the validator did not set it (except with `meta.valueFree: false`), so a plain `throw new Error('{{value}} is too big')` works. |
 | `{{key}}`   | The last segment of `issue.path` |
 | `{{path}}`  | The whole path, e.g. `user.tags[0]` |
 | `{{max}}`, ... | The entry of that name in `issue.data` |
+:::
 
-The second argument overrides any of them. A placeholder nothing fills stays as it is, and a message without placeholders is returned unchanged.
+`data` overrides any of them. A placeholder nothing fills stays as it is, and a message without placeholders is returned unchanged.
 
-`issue.message` itself keeps the placeholders, so once a validator uses them, display its issues through `formatIssueMessage`. `formatIssue` from `@ebec/core` does not fill them in either.
+::: v-pre
+With `valueFree: true` the result contains no input value (`issue.received`). `{{value}}` becomes `***` (or what `data.value` says), and a message that is not marked with `meta.valueFree: true` is replaced by `Value is invalid`, because its text may quote the value. An author who uses `{{value}}` therefore still sets `valueFreeMessages: true`. `{{key}}` and `{{path}}` are still filled in: under `recordOf` or `z.record` they can name a key of the input, so override them through `data` if keys are secret too.
+:::
+
+`issue.message` itself keeps the placeholders, so once a validator uses them, display its issues through `formatIssueMessage`. `formatIssue` from `@ebec/core` does not fill them in either. A container used as a Standard Schema (`~standard`) hands out filled-in messages, because its consumer cannot do it.
 
 ## `meta` conventions
 
@@ -179,13 +196,13 @@ The same rule holds for a container used as an element of [`arrayOf` / `recordOf
 
 ### `meta.valueFree`: what it covers
 
+::: v-pre
 `meta.valueFree: true` is a statement about `message` only. `received` and `data` may still hold the input, and `path` may contain keys of the input, so a consumer that serializes the whole issue has to drop those itself. A [`{{value}}` placeholder](#message-placeholders) keeps the promise, because the consumer decides what to fill in; an entry of `data` the message names must not hold input:
+:::
 
 ```typescript
 for (const issue of flattenIssueItems(error.issues)) {
-    const text = issue.meta?.valueFree === true ?
-        formatIssueMessage(issue, { value: '<hidden>' }) :
-        `is invalid (${issue.code})`;
+    const text = formatIssueMessage(issue, { valueFree: true });
 
     console.error(`${issue.path.join('.')}: ${text}`);
 }
@@ -257,7 +274,7 @@ import {
 | `buildErrorMessageForAttribute('email')` | `'Property email is invalid'`                             |
 | `errorToIssues(error, { code?, path? })` | Fold any thrown value into `Issue[]`: a `ValidupError`'s issues as-is, anything else as one `IssueItem` |
 | `buildOneOfFailedGroup(issues, { path?, message? })` | Wrap every branch's failures in a `ONE_OF_FAILED` group |
-| `formatIssueMessage(issue, data?)` | Fill in the [placeholders](#message-placeholders) of `issue.message` |
+| `formatIssueMessage(issue, { valueFree?, data? })` | Fill in the [placeholders](#message-placeholders) of `issue.message` |
 | `stringifyPath([...])`     | Render a `PropertyKey[]` as `'a.b[0].c'`                            |
 
 `prefixIssuePath` is the one you need when writing a validator that runs its own nested validation and merges the result. The children come back with paths relative to the sub-structure, and every node has to be rebased so the tree keeps its absolute-path invariant, including inside groups, which is why the function recurses:

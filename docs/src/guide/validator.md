@@ -86,7 +86,9 @@ Why a descriptor instead of attaching properties on the function? Object-based m
 
 ### Naming the value in a message
 
+::: v-pre
 Write `{{value}}` instead of putting the value into the text: `throw new Error('{{key}}: {{value}} is too big')`. The consumer renders it with `formatIssueMessage`, with or without the value. See [Message placeholders](/guide/issues#message-placeholders).
+:::
 
 ### Value-free messages
 
@@ -108,7 +110,9 @@ const isPort = defineValidator({
 
 Every issue the validator raises is marked, nested ones included, and so is the issue built from a thrown `Error` or string. To exempt a single issue, set `meta: { valueFree: false }` on it; to mark a single issue without the flag, set `meta: { valueFree: true }`. Text that validup generates from the thrown value or an input key (`Non-Error throw: ...`) carries `valueFree: false` and is never marked.
 
+::: v-pre
 A `{{value}}` placeholder does not break the promise, because the text itself holds no input.
+:::
 
 The promise is yours: validup cannot check it. That includes a validator you wrap with `defineValidator({ ...validator, valueFreeMessages: true })`. Do not wrap one from `@validup/standard-schema` unless you know every message of the schema: a strict object may quote the input's keys, and that adapter cannot tell. For zod, use the [option of `@validup/zod`](/integrations/zod#value-free-messages). See [`meta.valueFree`](/guide/issues#meta-valuefree-what-it-covers) for what the marker covers.
 

@@ -118,12 +118,12 @@ describe('message placeholders', () => {
         const container = new Container<{ a: unknown }>();
         const schema = z.object({ port: z.number().max(5, '{{key}}: {{value}} is bigger than {{max}}') });
 
-        container.mount('a', createValidator(schema));
+        container.mount('a', createValidator(schema, VALUE_FREE));
 
         const result = container.safeRunSync({ a: { port: 7 } });
         const [issue] = result.success ? [] : flattenIssueItems(result.error.issues);
 
         expect(formatIssueMessage(issue)).toBe('port: 7 is bigger than 5');
-        expect(formatIssueMessage(issue, { value: '<hidden>' })).toBe('port: <hidden> is bigger than 5');
+        expect(formatIssueMessage(issue, { valueFree: true })).toBe('port: *** is bigger than 5');
     });
 });

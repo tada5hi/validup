@@ -8,8 +8,11 @@
 import type { Issue } from '@ebec/core';
 import { hasOwnProperty } from '../utils';
 import { stringifyPath } from './path-stringify';
+import type { FormatIssueMessageOptions } from './types';
 
 const PLACEHOLDER_REGEX = /\{\{([^{}]+)\}\}/g;
+
+const VALUE_HIDDEN = '***';
 
 /**
  * The message of an issue with its `{{name}}` placeholders filled in:
@@ -19,17 +22,24 @@ const PLACEHOLDER_REGEX = /\{\{([^{}]+)\}\}/g;
  * - `{{path}}`: the whole path, e.g. `user.tags[0]`
  * - `{{<name>}}`: any entry of `issue.data`, e.g. `{{max}}`
  *
- * `data` overrides any of them, so `{ value: '<hidden>' }` renders the
- * message without the value and `{ key: 'Port' }` puts a label in place of
- * the key. A placeholder nothing fills stays as it is, and so does a
- * message without placeholders.
+ * A placeholder nothing fills stays as it is, and so does a message without
+ * placeholders.
+ *
+ * With `valueFree: true` the result contains no input value: `{{value}}`
+ * becomes `***`, and a message that is not marked with
+ * `meta.valueFree: true` is replaced by `Value is invalid`, because it may
+ * quote the value in its text.
  *
  * @example
- * // message: '{{key}}: {{value}} is bigger than {{max}}'
- * formatIssueMessage(issue);                          // 'port: 99999 is bigger than 65535'
- * formatIssueMessage(issue, { value: '<hidden>' });   // 'port: <hidden> is bigger than 65535'
+ * // message: '{{key}}: {{value}} is bigger than {{max}}', meta: { valueFree: true }
+ * formatIssueMessage(issue);                        // 'port: 99999 is bigger than 65535'
+ * formatIssueMessage(issue, { valueFree: true });   // 'port: *** is bigger than 65535'
  */
-export function formatIssueMessage(issue: Issue, data: Record<string, unknown> = {}): string {
+export function formatIssueMessage(issue: Issue, options: FormatIssueMessageOptions = {}): string {
+    if (options.valueFree && issue.meta?.valueFree !== true) {
+        return 'Value is invalid';
+    }
+
     const values: Record<string, unknown> = {
         ...(issue.type === 'item' ? { value: issue.received } : {}),
         ...(issue.path.length > 0 ? {
@@ -37,7 +47,8 @@ export function formatIssueMessage(issue: Issue, data: Record<string, unknown> =
             path: stringifyPath(issue.path),
         } : {}),
         ...issue.data,
-        ...data,
+        ...(options.valueFree ? { value: VALUE_HIDDEN } : {}),
+        ...options.data,
     };
 
     return issue.message.replace(PLACEHOLDER_REGEX, (placeholder, name: string) => {
