@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.0.2](https://github.com/tada5hi/validup/compare/vue-v3.0.1...vue-v3.0.2) (2026-12-28)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * peerDependencies
+    * validup bumped from ^3.1.0 to ^3.2.0
+
 ## [3.0.1](https://github.com/tada5hi/validup/compare/vue-v3.0.0...vue-v3.0.1) (2026-12-14)
 
 
