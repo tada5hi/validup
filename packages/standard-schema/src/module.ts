@@ -8,10 +8,20 @@
 import { IssueCode, defineIssueItem } from '@ebec/core';
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec';
 import type { DescribeOptions, JSONSchema, Validator } from 'validup';
-import { defineValidatorAdapter } from 'validup';
+import { defineValidatorAdapter, isContainer } from 'validup';
 import { buildIssuesForStandardSchemaIssues } from './error';
 
 import type { StandardSchemaCreateFn, StandardSchemaCreateValidatorOptions } from './types';
+
+function describeSchema(schema: StandardSchemaV1 & StandardJSONSchemaV1, options: DescribeOptions): JSONSchema {
+    // `~standard` cannot carry the options that track a recursive container,
+    // so a container is described directly; like `validate`, without a group.
+    if (isContainer(schema) && schema.describe) {
+        return schema.describe({ ...options, group: undefined });
+    }
+
+    return schema['~standard'].jsonSchema.input({ target: options.target ?? 'draft-2020-12' }) as JSONSchema;
+}
 
 function supportsJsonSchema(
     schema: StandardSchemaV1,
@@ -75,7 +85,7 @@ export function createValidator<
         // leaves describe unset (as does a factory input, via the kit).
         describe: typeof input !== 'function' && supportsJsonSchema(input) ?
             // The default covers a validup that hands no options on.
-            (_schema, { target }: DescribeOptions = {}) => input['~standard'].jsonSchema.input({ target: target ?? 'draft-2020-12' }) as JSONSchema :
+            (_schema, options: DescribeOptions = {}) => describeSchema(input, options) :
             undefined,
     });
 }

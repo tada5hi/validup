@@ -147,6 +147,8 @@ user.describe({ target: 'draft-07' }).$schema; // 'http://json-schema.org/draft-
 
 The target reaches every validator's `describe`, so an adapter can emit the keywords of that draft (a tuple is `prefixItems` in 2020-12, an `items` list in draft-07). Any other target throws a `TypeError`.
 
+A validator that ignores `target` keeps describing draft 2020-12, also inside a draft-07 document. That applies to a custom `describe` that emits draft-specific keywords, and to an `@validup/zod` or `@validup/standard-schema` older than this option: update the adapters together with `validup`.
+
 ## Writing a describable validator
 
 Add `describe` next to `run` in `defineValidator`. It receives the `DescribeOptions` (`{ group?: string; target?: 'draft-2020-12' | 'draft-07' }`) and returns a `JSONSchema`:

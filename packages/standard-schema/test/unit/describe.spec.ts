@@ -88,3 +88,39 @@ describe('standard-schema describe target', () => {
         expect(validator.describe!(undefined as never)).toHaveProperty('prefixItems');
     });
 });
+
+describe('a recursive container wrapped by the adapter', () => {
+    it.each(['draft-2020-12', 'draft-07'] as const)('is described by a $ref in %s', (target) => {
+        const node = new Container();
+
+        node.mount('name', createValidator(z.string()));
+        node.mount('next', { optional: true }, createValidator(node));
+
+        const schema = node.describe({ target });
+
+        expect(Object.keys(schema.$defs as object)).toEqual(['validup_container_1']);
+        expect(schema.$defs).toMatchObject({
+            validup_container_1: {
+                properties: {
+                    name: { type: 'string' },
+                    next: { $ref: '#/$defs/validup_container_1' },
+                },
+            },
+        });
+    });
+
+    it('is described without the group of the outer container, as it validates', async () => {
+        const inner = new Container();
+
+        inner.mount('id', { group: 'update' }, createValidator(z.string()));
+        inner.mount('name', createValidator(z.string()));
+
+        const outer = new Container();
+
+        outer.mount('inner', createValidator(inner));
+
+        await expect(outer.run({ inner: { id: 'x', name: 'a' } }, { group: 'update' })).resolves.toEqual({ inner: { name: 'a' } });
+        expect(outer.describe({ group: 'update' }).properties).toMatchObject({ inner: { properties: { name: { type: 'string' } }, required: ['name'] } });
+        expect(outer.describe({ group: 'update' })).not.toHaveProperty('properties.inner.properties.id');
+    });
+});

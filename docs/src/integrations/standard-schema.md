@@ -24,11 +24,13 @@ The adapter calls `schema['~standard'].validate(ctx.value)` and returns a validu
 
 ## A container as a Standard Schema
 
-The core needs no adapter for the other direction: every `Container` implements Standard Schema (`~standard`) itself, including the JSON Schema of its input. Pass one wherever a library accepts a Standard Schema:
+The core needs no adapter for the other direction: every `Container` implements Standard Schema (`~standard`) itself, including the JSON Schema of its input. Pass one wherever a library accepts a Standard Schema. The `StandardSchemaV1` type below comes from the spec package (`npm install @standard-schema/spec --save-dev`):
 
 ```typescript
-import { defineSchema } from 'validup';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
+import { createValidator } from '@validup/standard-schema';
+import { defineSchema } from 'validup';
+import { z } from 'zod';
 
 const user = defineSchema()
     .mount('email', createValidator(z.string().email()))
