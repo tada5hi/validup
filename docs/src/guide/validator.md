@@ -20,13 +20,14 @@ type ValidatorContext<C = unknown> = {
     optionalValue?: OptionalValue | OptionalValue[];
     optionalAs?: unknown;
     parallel?: boolean;
+    valueFreeMessages?: boolean;
 };
 
 type ValidatorFn<C = unknown> =
     (ctx: ValidatorContext<C>) => Promise<unknown> | unknown;
 ```
 
-`cache`, `optionalValue`, `optionalAs` and `parallel` mirror the run options of the same name. A validator rarely reads them; they exist so a validator that runs a container itself can forward them (see [Running a container by hand](#running-a-container-by-hand)). `optionalAs` is an own property only when the run set it, because `{ optionalAs: undefined }` is a directive of its own.
+`cache`, `optionalValue`, `optionalAs`, `parallel` and `valueFreeMessages` mirror the run options of the same name. A validator rarely reads them; they exist so a validator that runs a container itself can forward them (see [Running a container by hand](#running-a-container-by-hand)). `optionalAs` is an own property only when the run set it, because `{ optionalAs: undefined }` is a directive of its own.
 
 It receives the field's current value (plus the surrounding context), and either:
 
@@ -87,7 +88,7 @@ Why a descriptor instead of attaching properties on the function? Object-based m
 ### Naming the value in a message
 
 ::: v-pre
-Write `{{value}}` instead of putting the value into the text: `throw new Error('{{key}}: {{value}} is too big')`. The consumer renders it with `formatIssueMessage`, with or without the value. See [Message placeholders](/guide/issues#message-placeholders).
+Write `{{value}}` instead of putting the value into the text: `throw new Error('{{key}}: {{value}} is too big')`. The run fills it in, or hides it when started with `valueFreeMessages: true`. See [Message placeholders](/guide/issues#message-placeholders).
 :::
 
 ### Value-free messages
@@ -242,6 +243,7 @@ const checkAddress = defineValidator({ sideEffect: true, run: (ctx) => {
         cache: ctx.cache,
         optionalValue: ctx.optionalValue,
         parallel: ctx.parallel,
+        valueFreeMessages: ctx.valueFreeMessages,
         ...(Object.hasOwn(ctx, 'optionalAs') ? { optionalAs: ctx.optionalAs } : {}),
     };
 

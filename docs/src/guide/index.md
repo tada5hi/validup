@@ -34,6 +34,7 @@ type ValidatorContext<C = unknown> = {
     optionalValue?: OptionalValue | OptionalValue[]; // run-level optionalValue, when set
     optionalAs?: unknown;   // run-level optionalAs, own property only when set
     parallel?: boolean;     // true under run({ parallel: true })
+    valueFreeMessages?: boolean; // true under run({ valueFreeMessages: true })
 };
 
 type ValidatorFn<C = unknown, Out = unknown> =

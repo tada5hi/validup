@@ -18,6 +18,7 @@ import { isStructuralThrow } from '../structural-throw';
 import type { ContainerRunOptions, MountTarget } from '../types';
 import type { ContainerUnit, Unit, ValidatorUnit } from './types';
 import { completeFailure } from './failure';
+import { markNestedRun } from './render';
 
 function isBuilderLike(value: unknown): value is { build(): unknown, mount(...args: unknown[]): unknown } {
     return isObject(value) &&
@@ -149,7 +150,7 @@ export function inheritRunOptions<C>(
     source: ContainerRunOptions<any, C> | ValidatorContext<C>,
     path: PropertyKey[],
 ): ContainerRunOptions<any, C> {
-    return {
+    return markNestedRun({
         path,
         group: source.group,
         env: source.env as C,
@@ -160,5 +161,6 @@ export function inheritRunOptions<C>(
         // Presence, not value: the child must see the layer's intent
         // (emit-undefined vs. not-set) verbatim.
         ...(hasOwnProperty(source, 'optionalAs') ? { optionalAs: source.optionalAs } : {}),
-    };
+        ...(source.valueFreeMessages ? { valueFreeMessages: true } : {}),
+    });
 }

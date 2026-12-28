@@ -10,33 +10,16 @@ import { getPathValue } from 'pathtrace';
 import { ValidupError } from '../../error/base';
 import { isError, isValidupError } from '../../error/check';
 import { errorToIssues } from '../../helpers/error-to-issues';
-import { hasOwnProperty } from '../../utils';
+import { ISSUE_VALUE, copyIssue, hasIssueValue } from './issue-value';
 
 const VALUE_PLACEHOLDER_REGEX = /\{\{\s*value\s*\}\}/;
 
-/**
- * Set on an issue whose validator ran on no value, so an outer validator
- * does not fill in `received` from its own, different input. Enumerable, so
- * the spread copies made while re-pathing keep it; JSON drops it.
- */
-const VALUE_MISSING = Symbol('validup.valueMissing');
-
-function define(value: unknown): PropertyDescriptor {
-    return {
-        value,
-        enumerable: true,
-        writable: true,
-        configurable: true,
-    };
-}
-
-function lacksReceived(issue: Issue): boolean {
+function lacksValue(issue: Issue): boolean {
     if (issue.type === 'group') {
-        return issue.issues.some((nested) => lacksReceived(nested));
+        return issue.issues.some((nested) => lacksValue(nested));
     }
 
-    return typeof issue.received === 'undefined' &&
-        !hasOwnProperty(issue, VALUE_MISSING) &&
+    return !hasIssueValue(issue) &&
         // Text that quotes input can hold the placeholder by accident.
         issue.meta?.valueFree !== false &&
         VALUE_PLACEHOLDER_REGEX.test(issue.message);
@@ -56,37 +39,28 @@ function readValue(value: unknown, path: PropertyKey[]): unknown {
 }
 
 function completeIssue(issue: Issue, value: unknown, valueFree?: boolean): Issue {
-    // Copy by descriptor, not by spread: the container-origin mark of
-    // `helpers/invoke.ts` is non-enumerable and must survive the copy.
-    const descriptors: PropertyDescriptorMap = { ...Object.getOwnPropertyDescriptors(issue) };
+    const changes: Parameters<typeof copyIssue>[1] = {};
 
     if (valueFree) {
         // An explicit `valueFree: false` on the issue wins over the validator's flag.
-        descriptors.meta = define({ valueFree: true, ...issue.meta });
+        changes.meta = { valueFree: true, ...issue.meta };
     }
 
     if (issue.type === 'group') {
-        descriptors.issues = define(issue.issues.map((nested) => completeIssue(nested, value, valueFree)));
-    } else if (lacksReceived(issue)) {
-        const received = readValue(value, issue.path);
-
-        if (typeof received === 'undefined') {
-            Object.defineProperty(descriptors, VALUE_MISSING, define(define(true)));
-        } else {
-            descriptors.received = define(received);
-        }
+        (changes as { issues: Issue[] }).issues = issue.issues.map((nested) => completeIssue(nested, value, valueFree));
+    } else if (lacksValue(issue)) {
+        changes[ISSUE_VALUE] = readValue(value, issue.path);
     }
 
-    return Object.defineProperties({}, descriptors) as Issue;
+    return copyIssue(issue, changes);
 }
 
 /**
  * What a validator threw, completed with what only the runtime knows:
  *
- * - `received` on an issue whose message has a `{{value}}` placeholder and
- *   that lacks it, so `formatIssueMessage` can fill it in. No other issue
- *   gets it: a value must not show up where nobody asked for it. An issue
- *   with `meta.valueFree: false` does not either.
+ * - the refused value, for an issue whose message has a `{{value}}`
+ *   placeholder and that has no `received`. It travels under a symbol the
+ *   outermost run removes, so it never shows up on the issue.
  * - `meta.valueFree: true` on every issue of a validator with
  *   `valueFreeMessages: true`, unless the issue states the opposite. Text
  *   validup generates from the input or a thrown value (see
@@ -104,8 +78,7 @@ export function completeFailure(error: unknown, value: unknown, valueFree?: bool
     }
 
     const issues = errorToIssues(error);
-
-    const incomplete = issues.some((issue) => lacksReceived(issue));
+    const incomplete = issues.some((issue) => lacksValue(issue));
 
     if (!valueFree && !incomplete) {
         return error;

@@ -6,7 +6,6 @@
 -->
 <script setup lang="ts">
 import type { IssueItem } from '@ebec/core';
-import { formatIssueMessage } from 'validup';
 
 defineProps<{ issues: IssueItem[] }>();
 </script>
@@ -22,7 +21,7 @@ defineProps<{ issues: IssueItem[] }>();
                 v-for="(issue, i) in issues"
                 :key="i"
             >
-                {{ formatIssueMessage(issue) }}
+                {{ issue.message }}
             </li>
         </ul>
     </div>

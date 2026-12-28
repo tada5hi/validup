@@ -124,6 +124,7 @@ type ValidatorContext<C = unknown> = {
     optionalValue?: OptionalValue | OptionalValue[]; // the run-level optionalValue, if set
     optionalAs?: unknown;   // the run-level optionalAs; own property only when the run set it
     parallel?: boolean;     // true under run({ parallel: true })
+    valueFreeMessages?: boolean; // true under run({ valueFreeMessages: true })
 };
 ```
 
@@ -370,6 +371,7 @@ const checkAddress: ValidatorFn = (ctx) => address.run(ctx.value as Address, {
     cache: ctx.cache,
     optionalValue: ctx.optionalValue,
     parallel: ctx.parallel,
+    valueFreeMessages: ctx.valueFreeMessages,
     ...(Object.hasOwn(ctx, 'optionalAs') ? { optionalAs: ctx.optionalAs } : {}),
 });
 ```
@@ -887,10 +889,10 @@ const group = defineIssueGroup({
 
 ### Message Placeholders
 
-A message can name what it is about with `{{...}}` placeholders. `formatIssueMessage` fills them in, so whoever displays the message decides whether the value appears:
+A message can name what it is about with `{{...}}` placeholders instead of putting the value into the text. The run fills them in, so `issue.message` is always finished text, and the caller decides whether the value appears:
 
 ```typescript
-import { createValidupError, defineValidator, formatIssueMessage } from 'validup';
+import { createValidupError, defineValidator } from 'validup';
 
 const isPort = defineValidator({
     valueFreeMessages: true,
@@ -903,23 +905,25 @@ const isPort = defineValidator({
     },
 });
 
-formatIssueMessage(issue);                             // 'port: 99999 is bigger than 65535'
-formatIssueMessage(issue, { valueFree: true });        // 'port: *** is bigger than 65535'
-formatIssueMessage(issue, { data: { key: 'Port' } });  // 'Port: 99999 is bigger than 65535'
+container.mount('port', isPort);
+
+await container.safeRun({ port: 99999 });
+// issue.message: 'port: 99999 is bigger than 65535'
+
+await container.safeRun({ port: 99999 }, { valueFreeMessages: true });
+// issue.message: 'port: *** is bigger than 65535'
 ```
 
 | Placeholder | Filled with |
 |-------------|-------------|
-| `{{value}}` | The refused value, `issue.received`. A message that uses it gets `received` from the runtime when the validator did not set it (except with `meta.valueFree: false`), so a plain `throw new Error('{{value}} is too big')` works. |
+| `{{value}}` | The refused value: `issue.received`, or the value the validator ran on, so a plain `throw new Error('{{value}} is too big')` works |
 | `{{key}}`   | The last segment of `issue.path` |
 | `{{path}}`  | The whole path, e.g. `user.tags[0]` |
 | `{{max}}`, ... | The entry of that name in `issue.data` |
 
-`data` overrides any of them. A placeholder nothing fills stays as it is, and a message without placeholders is returned unchanged. So is one marked with `meta.valueFree: false`: its text quotes input, so braces in it are input too.
+A placeholder nothing fills stays as it is. So does a message marked with `meta.valueFree: false`: its text quotes input, so braces in it are input too. Calling a validator's `run(ctx)` yourself, outside a container, fills in nothing.
 
-With `valueFree: true` the result contains no input value (`issue.received`). `{{value}}` becomes `***` (or what `data.value` says), and a message that is not marked with `meta.valueFree: true` is replaced by `Value is invalid`, because its text may quote the value. An author who uses `{{value}}` therefore still sets `valueFreeMessages: true`. `{{key}}` and `{{path}}` are still filled in: under `recordOf` or `z.record` they can name a key of the input, so override them through `data` if keys are secret too.
-
-`issue.message` itself keeps the placeholders, so once a validator uses them, display its issues through `formatIssueMessage`. `formatIssue` from `@ebec/core` does not fill them in either. A container used as a Standard Schema (`~standard`) hands out filled-in messages, because its consumer cannot do it.
+With the run option `valueFreeMessages: true` no message contains the refused value. `{{value}}` becomes `***`, and a message that is not marked with `meta.valueFree: true` is replaced by `Value is invalid`, because its text may quote the value. An author who uses `{{value}}` therefore still sets `valueFreeMessages: true` on the validator. `{{key}}` and `{{path}}` are still filled in: under `recordOf` or `z.record` they can name a key of the input.
 
 ### Issue Codes
 
@@ -1015,6 +1019,7 @@ class Container<
 | `pathsStrict`             | `ContainerOptions`, `ContainerRunOptions` | Throw `PathsStrictViolationError` when an include/exclude path matches no mount |
 | `defaults`                | `ContainerRunOptions`  | Fallback values for missing/`undefined` keys                      |
 | `env`                     | `ContainerRunOptions`  | Caller-supplied value surfaced on `ValidatorContext.env`      |
+| `valueFreeMessages`       | `ContainerRunOptions`  | Fail with messages that contain no input value (see [Message Placeholders](#message-placeholders)) |
 | `signal`                  | `ContainerRunOptions`  | `AbortSignal`, checked between mounts and forwarded to `ctx.signal` |
 | `parallel`                | `ContainerRunOptions`  | Run mounts concurrently (forwarded into nested containers)        |
 | `cache`                   | `ContainerRunOptions`  | `IResultCache` for per-mount result memoization (see [Result Caching](#result-caching)) |
@@ -1045,7 +1050,6 @@ The issue model itself (`defineIssueItem`, `defineIssueGroup`, `prefixIssuePath`
 | `errorToIssues(error, { code?, path? })` | Fold any thrown value into `Issue[]`: a `ValidupError`'s issues are returned as-is, an `Error` or any other value becomes one `IssueItem` with `code` (default `VALUE_INVALID`) and `path` |
 | `buildOneOfFailedGroup(issues, { path?, message? })` | Wrap every branch's failures in the `IssueGroup` (code `ONE_OF_FAILED`) that `composeOneOf` and `oneOf` containers produce |
 | `buildErrorMessageForAttribute(key)` / `buildErrorMessageForAttributes(keys)` | Default messages (`Property email is invalid`, `Properties a, b are invalid.`) |
-| `formatIssueMessage(issue, { valueFree?, data? })` | Fill in the [placeholders](#message-placeholders) of `issue.message`; `valueFree` renders without the input value |
 | `stringifyPath(path)` | Render a `PropertyKey[]` as `'a.b[0].c'`             |
 | `VALIDUP_ERROR_INSTANCE` | The `Symbol.for('validup/ValidupError')` marker `isValidupError` matches across package copies |
 | `GroupKey`            | `WILDCARD = '*'`                                     |

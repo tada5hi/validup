@@ -6,7 +6,7 @@
  */
 
 import { defineIssueItem, flattenIssueItems } from '@ebec/core';
-import { Container, defineValidator, formatIssueMessage } from 'validup';
+import { Container, defineValidator } from 'validup';
 import { describe, expect, it } from 'vitest';
 import type { ZodType } from 'zod';
 import { ZodError, z } from 'zod';
@@ -166,16 +166,21 @@ describe('valueFreeMessages', () => {
 });
 
 describe('message placeholders', () => {
-    it('fills {{value}} in a zod message', () => {
+    it('fills {{value}} in a zod message, or hides it', () => {
         const container = new Container<{ a: unknown }>();
         const schema = z.object({ port: z.number().max(5, '{{key}}: {{value}} is bigger than {{max}}') });
 
         container.mount('a', createValidator(schema, VALUE_FREE));
 
-        const result = container.safeRunSync({ a: { port: 7 } });
-        const [issue] = result.success ? [] : flattenIssueItems(result.error.issues);
+        const messages = [{}, VALUE_FREE].map((options) => {
+            const result = container.safeRunSync({ a: { port: 7 } }, options);
 
-        expect(formatIssueMessage(issue)).toBe('port: 7 is bigger than 5');
-        expect(formatIssueMessage(issue, { valueFree: true })).toBe('port: *** is bigger than 5');
+            return result.success ? [] : flattenIssueItems(result.error.issues).map((issue) => issue.message);
+        });
+
+        expect(messages).toEqual([
+            ['port: 7 is bigger than 5'],
+            ['port: *** is bigger than 5'],
+        ]);
     });
 });

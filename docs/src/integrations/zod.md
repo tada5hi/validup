@@ -177,7 +177,7 @@ The adapter cannot check a message you write yourself (`refine`, `superRefine`, 
 - A `custom` issue with a boolean `params.valueFree` keeps that value, with or without the option.
 
 ::: v-pre
-To show the value only where it is allowed, use a placeholder: `z.number().max(65535, '{{value}} is bigger than {{max}}')`. See [message placeholders](/guide/issues#message-placeholders).
+To name the value, use a placeholder: `z.number().max(65535, '{{value}} is bigger than {{max}}')`. A run with `valueFreeMessages: true` shows `***` instead of the value. See [message placeholders](/guide/issues#message-placeholders).
 :::
 
 ## Validup → Zod

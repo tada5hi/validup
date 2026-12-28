@@ -153,6 +153,21 @@ export type ContainerRunOptions<
     signal?: AbortSignal,
 
     /**
+     * Fail with messages that contain no input value, for a caller that must
+     * not show one. A `{{value}}` placeholder becomes `***` instead of the
+     * refused value, and a message its producer did not mark as value-free
+     * (`Validator.valueFreeMessages`, `issue.meta.valueFree`) becomes
+     * `Value is invalid`, because its text may quote the value.
+     *
+     * Covers `issue.message` only: `received`, `data` and `path` can still
+     * hold input. So can `{{key}}` and `{{path}}`, which name a key of the
+     * input under `recordOf`.
+     *
+     * default: false
+     */
+    valueFreeMessages?: boolean,
+
+    /**
      * Run mounted validators / nested containers concurrently rather than
      * sequentially. Useful when several independent fields hit slow async
      * resources (DB lookups, HTTP calls). Forwarded unchanged into nested

@@ -53,6 +53,7 @@ import {
     isContainerUnit,
     isMountTarget,
     isValidatorUnit,
+    renderIssues,
     toUnit,
     unitSideEffect,
 } from './unit';
@@ -863,6 +864,7 @@ export class Container<
             ...(options.parallel && !sync ? { parallel: true } : {}),
             ...(typeof options.optionalValue !== 'undefined' ? { optionalValue: options.optionalValue } : {}),
             ...(hasOwnProperty(options, 'optionalAs') ? { optionalAs: options.optionalAs } : {}),
+            ...(options.valueFreeMessages ? { valueFreeMessages: true } : {}),
         };
     }
 
@@ -1243,10 +1245,12 @@ export class Container<
             // lockstep with compose's any-of path so consumers / i18n
             // catalogs only format one variant.
             if (itemCount > 0 && errorCount === itemCount) {
-                throw new ValidupError([buildOneOfFailedGroup(issues, { path: options.path ? options.path : [] })]);
+                const group = buildOneOfFailedGroup(issues, { path: options.path ? options.path : [] });
+
+                throw new ValidupError(renderIssues([group], options));
             }
         } else if (errorCount > 0) {
-            throw new ValidupError(issues);
+            throw new ValidupError(renderIssues(issues, options));
         }
 
         if (options.defaults) {
@@ -1322,7 +1326,7 @@ export class Container<
         // here — see `test/unit/safe-run-error.spec.ts`, which pins every
         // branch including the "non-empty string throw stays verbatim" case
         // and the never-empty `issues` guarantee.
-        return { success: false, error: new ValidupError(errorToIssues(e)) };
+        return { success: false, error: new ValidupError(renderIssues(errorToIssues(e), options)) };
     }
 
     private isItemGroupIncluded(

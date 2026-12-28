@@ -9,7 +9,6 @@ import { flattenIssueItems } from '@ebec/core';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { IContainer } from '../container';
 import type { JSONSchemaTarget } from '../describe';
-import { formatIssueMessage } from '../helpers/format-issue-message';
 import type { StandardProps } from './types';
 
 /**
@@ -51,8 +50,7 @@ export function createStandardProps<T extends Record<string, any>>(
             }
 
             const issues = flattenIssueItems(result.error.issues)
-                // Rendered here: a foreign consumer cannot fill in placeholders.
-                .map((issue) => ({ message: formatIssueMessage(issue), path: [...issue.path] }));
+                .map(({ message, path }) => ({ message, path: [...path] }));
 
             // A foreign container may fail with an empty issue list.
             return { issues: issues.length > 0 ? issues : [{ message: result.error.message, path: [] }] };

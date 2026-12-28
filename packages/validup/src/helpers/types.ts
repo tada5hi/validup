@@ -99,19 +99,3 @@ export type PathFilterResolution = {
     pathsToInclude: string[] | undefined,
     pathsToExclude: string[] | undefined,
 };
-
-export type FormatIssueMessageOptions = {
-    /**
-     * Render without the input value: `{{value}}` becomes `***`, and a
-     * message not marked with `meta.valueFree: true` becomes
-     * `Value is invalid`. `{{key}}` and `{{path}}` are still filled in and
-     * can name a key of the input (`recordOf`): override them in `data`.
-     */
-    valueFree?: boolean,
-
-    /**
-     * Values for placeholders, over the ones read from the issue, e.g.
-     * `{ key: 'Port' }` to show a label.
-     */
-    data?: Record<string, unknown>,
-};

@@ -6,4 +6,5 @@
  */
 
 export * from './module';
+export { renderIssues } from './render';
 export * from './types';

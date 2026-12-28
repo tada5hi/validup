@@ -103,6 +103,12 @@ export type ValidatorContext<C = unknown> = {
      * containers reached through `compose` / `arrayOf` / `recordOf`.
      */
     parallel?: boolean,
+
+    /**
+     * `true` when the run was started with `valueFreeMessages: true`.
+     * Forward it when running a nested container by hand.
+     */
+    valueFreeMessages?: boolean,
 };
 
 /**
@@ -158,8 +164,8 @@ export type Validator<C = unknown, Out = unknown> = {
      *
      * An issue that sets `meta.valueFree` itself keeps its own value. The
      * promise covers `message` only, not `received`, `data` or `path`.
-     * A `{{value}}` placeholder keeps it: the consumer decides what to fill
-     * in (see `formatIssueMessage`). An entry of `data` the message names,
+     * A `{{value}}` placeholder keeps it: the run hides the value under
+     * `ContainerRunOptions.valueFreeMessages`. An entry of `data` the message names,
      * such as `{{max}}`, must not hold input either.
      */
     valueFreeMessages?: boolean,

@@ -166,6 +166,7 @@ const checkAddress: ValidatorFn = (ctx) => address.run(ctx.value as Address, {
     cache: ctx.cache,
     optionalValue: ctx.optionalValue,
     parallel: ctx.parallel,
+    valueFreeMessages: ctx.valueFreeMessages,
     // Presence matters: `{ optionalAs: undefined }` means "emit undefined".
     ...(Object.hasOwn(ctx, 'optionalAs') ? { optionalAs: ctx.optionalAs } : {}),
 });
