@@ -7,7 +7,7 @@
 
 import { flattenIssueItems } from '@ebec/core';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import type { Container } from '../container';
+import type { IContainer } from '../container';
 import type { JSONSchemaTarget } from '../describe';
 import { isObject } from '../utils';
 import type { StandardProps } from './types';
@@ -23,7 +23,7 @@ import type { StandardProps } from './types';
  *   input only.
  */
 export function createStandardProps<T extends Record<string, any>>(
-    container: Pick<Container<T, any>, 'safeRun' | 'describe'>,
+    container: IContainer<T, any> & Required<Pick<IContainer<T, any>, 'describe'>>,
 ): StandardProps<T> {
     return {
         version: 1,
