@@ -1153,6 +1153,12 @@ describe('describe target', () => {
 
         // draft-07 ignores the siblings of a `$ref`
         expect(schema).not.toHaveProperty('$ref');
+        // and names the map of shared schemas `definitions`
+        expect(schema).toMatchObject({
+            allOf: [{ $ref: '#/definitions/validup_container_1' }],
+            definitions: { validup_container_1: { type: 'object' } },
+        });
+        expect(JSON.stringify(schema)).not.toContain('$defs');
 
         const validate = compile(schema);
 

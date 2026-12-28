@@ -13,14 +13,14 @@ import { buildIssuesForStandardSchemaIssues } from './error';
 
 import type { StandardSchemaCreateFn, StandardSchemaCreateValidatorOptions } from './types';
 
-function describeSchema(schema: StandardSchemaV1 & StandardJSONSchemaV1, options: DescribeOptions): JSONSchema {
-    // `~standard` cannot carry the options that track a recursive container,
-    // so a container is described directly; like `validate`, without a group.
-    if (isContainer(schema) && schema.describe) {
-        return schema.describe({ ...options, group: undefined });
+/**
+ * A container is a Standard Schema too, but `~standard` carries no `env`,
+ * `signal` or cache, so it would silently run without them.
+ */
+function assertNoContainer(schema: unknown): void {
+    if (isContainer(schema)) {
+        throw new TypeError('createValidator does not accept a container: mount it directly (use withGroup() to fix its group).');
     }
-
-    return schema['~standard'].jsonSchema.input({ target: options.target ?? 'draft-2020-12' }) as JSONSchema;
 }
 
 function supportsJsonSchema(
@@ -46,6 +46,8 @@ function supportsJsonSchema(
  * (e.g. depending on the active group, sibling values, or
  * `ctx.env`).
  *
+ * A validup container is refused with a `TypeError`: mount it directly.
+ *
  * The returned descriptor infers its `Out` type from the schema's
  * `StandardSchemaV1.InferOutput<S>`, so the builder API
  * (`defineSchema`) picks up real per-field types from any
@@ -60,12 +62,19 @@ export function createValidator<
     input: S | StandardSchemaCreateFn<C, S>,
     options: StandardSchemaCreateValidatorOptions = {},
 ): Validator<C, StandardSchemaV1.InferOutput<S>> {
+    assertNoContainer(input);
+
     return defineValidatorAdapter<C, S, StandardSchemaV1.Result<unknown>, StandardSchemaV1.InferOutput<S>>({
         schema: input,
         sideEffect: options.sideEffect,
         // `validate` may answer synchronously or with a promise; returned
         // as-is so a synchronous schema also runs under `runSync`.
-        parse: (value, _ctx, schema) => schema['~standard'].validate(value),
+        parse: (value, _ctx, schema) => {
+            // Again for a factory, whose schema is only known here.
+            assertNoContainer(schema);
+
+            return schema['~standard'].validate(value);
+        },
         toIssues: (result) => {
             if (!result.issues) {
                 return undefined;
@@ -85,7 +94,7 @@ export function createValidator<
         // leaves describe unset (as does a factory input, via the kit).
         describe: typeof input !== 'function' && supportsJsonSchema(input) ?
             // The default covers a validup that hands no options on.
-            (_schema, options: DescribeOptions = {}) => describeSchema(input, options) :
+            (_schema, { target = 'draft-2020-12' }: DescribeOptions = {}) => input['~standard'].jsonSchema.input({ target }) as JSONSchema :
             undefined,
     });
 }

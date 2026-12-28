@@ -12,6 +12,7 @@
  */
 
 export { describeContainer, useDescribeContext } from './context';
+export { renameDefs } from './dialect';
 export { createHoistScope, hoistDefs, stripSchemaKeyword } from './hoist';
 export { describeMounts } from './mounts';
 export { describeTarget } from './target';

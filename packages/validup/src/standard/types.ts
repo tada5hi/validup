@@ -10,6 +10,10 @@ import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/sp
 /**
  * The `~standard` property of a container: a
  * [Standard Schema](https://standardschema.dev) that also converts its
- * input to JSON Schema. `T` is the output type.
+ * input to JSON Schema.
+ *
+ * `T` is the output type and stands in for the input type, which a container
+ * does not track: a validator that converts its value accepts another type
+ * than `T` names. `validate` itself takes any value.
  */
-export type StandardProps<T> = StandardSchemaV1.Props<unknown, T> & StandardJSONSchemaV1.Props<unknown, T>;
+export type StandardProps<T> = StandardSchemaV1.Props<T, T> & StandardJSONSchemaV1.Props<T, T>;

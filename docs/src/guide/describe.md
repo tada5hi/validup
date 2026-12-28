@@ -145,9 +145,11 @@ So a create form and an update form can be rendered from the same container.
 user.describe({ target: 'draft-07' }).$schema; // 'http://json-schema.org/draft-07/schema#'
 ```
 
+A draft-07 document holds its shared schemas in `definitions`, the keyword of that draft, instead of `$defs`. Only the finished document does: a schema a custom `describe` gets by passing its `options` on still uses `$defs`.
+
 The target reaches every validator's `describe`, so an adapter can emit the keywords of that draft (a tuple is `prefixItems` in 2020-12, an `items` list in draft-07). Any other target throws a `TypeError`.
 
-A validator that ignores `target` keeps describing draft 2020-12, also inside a draft-07 document. That applies to a custom `describe` that emits draft-specific keywords, and to an `@validup/zod` or `@validup/standard-schema` older than this option: update the adapters together with `validup`.
+A validator that ignores `target` keeps describing draft 2020-12, also inside a draft-07 document. That applies to a custom `describe` that emits draft-specific keywords, and to an `@validup/zod` or `@validup/standard-schema` older than this option. The mix can reject valid input: draft-07 ignores the `prefixItems` of a tuple and reads its `items: false` as "no elements". Update the adapters together with `validup`.
 
 ## Writing a describable validator
 

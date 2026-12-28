@@ -12,7 +12,7 @@ import {
     Container,
     ResultCache,
     ValidupError,
-    defineSchema,
+    withGroup,
 } from 'validup';
 import { buildIssuesForStandardSchemaIssues, createValidator } from '../../src';
 
@@ -251,17 +251,26 @@ describe('@validup/standard-schema', () => {
 });
 
 describe('a validup Container as the schema', () => {
-    it('validates and describes through the adapter', async () => {
-        const address = defineSchema().mount('city', createValidator(z.string())).build();
-        const container = defineSchema().mount('address', createValidator(address)).build();
+    const container = new Container();
 
-        await expect(container.run({ address: { city: 'a' } })).resolves.toEqual({ address: { city: 'a' } });
+    container.mount('city', createValidator(z.string()));
 
-        const result = await container.safeRun({ address: { city: 1 } } as never);
+    // `~standard` carries no env, signal or cache, so a wrapped container
+    // would run without them.
+    it('is refused, since it can be mounted directly', () => {
+        expect(() => createValidator(container)).toThrow(/mount/);
+        expect(() => createValidator(withGroup(container, 'update'))).toThrow(/mount/);
+    });
 
-        expect(result.success).toBe(false);
-        expect(result.success ? [] : flattenIssueItems(result.error.issues).map((issue) => issue.path)).toEqual([['address', 'city']]);
+    it('is refused as the result of a factory', async () => {
+        const outer = new Container();
 
-        expect(container.describe().properties).toMatchObject({ address: { properties: { city: { type: 'string' } } } });
+        outer.mount('address', createValidator(() => container));
+
+        const result = await outer.safeRun({ address: { city: 'a' } });
+
+        expect(result.success ? [] : flattenIssueItems(result.error.issues)).toMatchObject([
+            { path: ['address'], message: expect.stringMatching(/mount/) },
+        ]);
     });
 });

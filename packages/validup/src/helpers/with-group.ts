@@ -10,6 +10,8 @@ import type { IContainer, MountTarget } from '../container/types';
 // Leaf module, not the `../container` barrel: it re-exports
 // `container/module.ts`, which imports from `../helpers`.
 import { isContainerUnit, toUnit } from '../container/unit';
+import type { StandardProps } from '../standard';
+import { createStandardProps } from '../standard/module';
 import type { Validator, ValidatorFn } from '../validator/types';
 
 /**
@@ -21,7 +23,8 @@ import type { Validator, ValidatorFn } from '../validator/types';
  * - A container (or builder, built here) becomes a container whose `run` /
  *   `safeRun` / `runSync` / `safeRunSync` / `describe` replace the `group`
  *   option and pass every other option on. `runSync`, `safeRunSync` and
- *   `describe` exist only when the target has them.
+ *   `describe` exist only when the target has them. The result is a Standard
+ *   Schema (`~standard`) that runs and is described under the group.
  * - A `Validator` (or bare function) becomes a `Validator` that is called
  *   with `ctx.group` replaced. `sideEffect` and `describe` are kept.
  *
@@ -37,7 +40,7 @@ import type { Validator, ValidatorFn } from '../validator/types';
 export function withGroup<T extends Record<string, any> = Record<string, any>, C = unknown>(
     target: IContainer<T, C> | IBuilder<T, C>,
     group: string,
-): IContainer<T, C>;
+): IContainer<T, C> & { readonly '~standard': StandardProps<T> };
 export function withGroup<C = unknown, Out = unknown>(
     target: Validator<C, Out> | ValidatorFn<C, Out>,
     group: string,
@@ -73,7 +76,10 @@ export function withGroup(target: unknown, group: string): IContainer<any, any> 
     }
 
     const { container } = unit;
-    const wrapped: IContainer<any, any> = {
+    const wrapped: IContainer<any, any> & { readonly '~standard': StandardProps<any> } = {
+        get '~standard'() {
+            return createStandardProps(wrapped);
+        },
         run: (input, options) => container.run(input, { ...options, group }),
         safeRun: (input, options) => container.safeRun(input, { ...options, group }),
     };
