@@ -103,7 +103,7 @@ They combine: `mount('role', { group: 'create' }, withGroup(role, 'provisioning'
 
 `withGroup` accepts anything a mount accepts and returns the same kind:
 
-- A container or a [builder](/guide/builder) becomes a container. It is still mounted as one, so a keyless mount spreads its output and [path filters](/guide/path-filtering) reach its mounts. Every run option except `group` passes through unchanged.
+- A container or a [builder](/guide/builder) becomes a container. It is a [Standard Schema](/integrations/standard-schema#a-container-as-a-standard-schema) that runs under the fixed group, and it is still mounted as a container, so a keyless mount spreads its output and [path filters](/guide/path-filtering) reach its mounts. Every run option except `group` passes through unchanged.
 - A `Validator` or a bare function becomes a `Validator` whose `ctx.group` is the fixed group. `sideEffect` and `describe` are kept.
 
 [`describe()`](/guide/describe) uses the fixed group as well, so the schema lists the mounts that actually run. When wrappers are nested, the innermost group reaches the target. The group is a single non-empty string (anything else throws a `TypeError`); pass `'*'` to run every mount of the target. Pinning a target to "no group" is not supported.

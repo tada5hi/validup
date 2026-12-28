@@ -43,10 +43,13 @@ user['~standard'].jsonSchema.input({ target: 'draft-07' });       // user.descri
 ```
 
 - `validate` always returns a promise, so a consumer that only supports synchronous schemas cannot use a container.
-- A value that is not an object is refused. `run()` treats one as an object without keys.
+- A value that is not an object is refused, and so is an array or a built-in such as `Date` or `Map`. `run()` treats one as an object without keys.
+- The declared input type is `T`, like the output type. It is inaccurate where a validator converts its value (a string to a `Date`) or fills in a missing key.
 - Issues are flat, each with its message and full path.
-- No [group](/guide/groups) is selected: only mounts active without one run and are described.
+- No [group](/guide/groups) is selected: only mounts active without one run and are described. To select one, pass `withGroup(container, 'create')`, which is a Standard Schema too.
 - `jsonSchema.output()` throws, because validators describe their input only.
+
+Inside another container, mount a container directly. `createValidator` refuses one with a `TypeError`, because `~standard` cannot pass on `env`, `signal` or the result cache.
 
 ## Run modes
 

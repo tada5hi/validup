@@ -13,7 +13,12 @@ import {
 } from 'pathtrace';
 import { GroupKey } from '../constants';
 import type { DescribeOptions, JSONSchema } from '../describe';
-import { describeContainer, describeMounts, useDescribeContext } from '../describe/helpers';
+import {
+    describeContainer,
+    describeMounts,
+    renameDefs,
+    useDescribeContext,
+} from '../describe/helpers';
 import { ValidupError, isError, isValidupError } from '../error';
 import type { PathFilterResolution } from '../helpers';
 import {
@@ -677,7 +682,10 @@ export class Container<
 
         const { context, options: nested } = useDescribeContext(options);
 
-        return describeContainer(context, this, nested, () => describeMounts(mounts, nested, !!this.options.oneOf));
+        const schema = describeContainer(context, this, nested, () => describeMounts(mounts, nested, !!this.options.oneOf));
+
+        // Only the outermost call finishes the document.
+        return nested === options ? schema : renameDefs(schema, options);
     }
 
     /**
@@ -1122,6 +1130,14 @@ export class Container<
                 // For child Container runs, leave the bubbled tree alone —
                 // see comment above.
                 childIssues.push(isValidatorUnit(item.unit) ? markOptionalDeep(prefixed, error.issues[i]) : prefixed);
+            }
+
+            // A failure without issues would leave no trace in the aggregate.
+            if (childIssues.length === 0) {
+                childIssues.push(markOptional(defineIssueItem({
+                    path: keyParts,
+                    message: pathRelative ? buildErrorMessageForAttribute(String(pathRelative)) : 'Value is invalid',
+                })));
             }
         } else if (isError(error)) {
             childIssues.push(markOptional(defineIssueItem({

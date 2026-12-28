@@ -19,19 +19,22 @@ import {
 import type {
     IContainer,
     MountTarget,
+    StandardProps,
     Validator,
     ValidatorContext,
 } from '../../src';
 
 type Role = { name: string };
 type Env = { locale: string };
+type StandardContainer<T extends Record<string, any>, C> = IContainer<T, C> & { readonly '~standard': StandardProps<T> };
 
-// A container stays a container of the same `T` and `C`.
-expectTypeOf(withGroup(new Container<Role, Env>(), 'a')).toEqualTypeOf<IContainer<Role, Env>>();
+// A container stays a container of the same `T` and `C`, and is a Standard
+// Schema.
+expectTypeOf(withGroup(new Container<Role, Env>(), 'a')).toEqualTypeOf<StandardContainer<Role, Env>>();
 
 // A builder resolves to a container of the shape it accumulated.
 expectTypeOf(withGroup(defineSchema().mount('name', () => 'x'), 'a'))
-    .toEqualTypeOf<IContainer<{ name: string }, unknown>>();
+    .toEqualTypeOf<StandardContainer<{ name: string }, unknown>>();
 
 // A `Validator` and a bare function both resolve to a `Validator` of the
 // same output.
@@ -63,7 +66,7 @@ expectTypeOf(withGroup(target, 'a')).toEqualTypeOf<IContainer<any, Env> | Valida
 // A `Container` subclass resolves through the container overload.
 class RoleContainer extends Container<Role, Env> {}
 
-expectTypeOf(withGroup(new RoleContainer(), 'a')).toEqualTypeOf<IContainer<Role, Env>>();
+expectTypeOf(withGroup(new RoleContainer(), 'a')).toEqualTypeOf<StandardContainer<Role, Env>>();
 
 // The group is required and a single string.
 // @ts-expect-error a group is required

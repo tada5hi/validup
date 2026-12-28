@@ -706,7 +706,7 @@ user.describe();
 
 Mounts without `optional` are `required`, dotted paths nest, nested containers recurse, a key mounted twice becomes `allOf`, and a `oneOf` container becomes `{ type: 'object', anyOf: [...] }`. A bare function (or a descriptor without `describe`) is `{}`: the schema never invents a rule. It can be stricter than the runtime (for example, `optionalValue` skips do not widen the type) and, where a rule has no JSON Schema form (an undescribed mount, a zod `.refine()`), looser: it is a contract for well-formed clients, not a replacement for `run()`. `describe({ group })` selects mounts exactly like `run({ group })`, and applies the container-level `pathsToInclude` / `pathsToExclude` to its own top-level mounts. Nested `$defs` are hoisted into the root and every `$ref` is rewritten to stay resolvable. `describe({ target: 'draft-07' })` writes the older draft.
 
-A container is also a [Standard Schema](https://standardschema.dev) (`container['~standard']`), JSON Schema of its input included, so it can be passed wherever a library accepts one. `validate` always returns a promise, refuses a value that is not an object and selects no group; there is no output schema.
+A container is also a [Standard Schema](https://standardschema.dev) (`container['~standard']`), JSON Schema of its input included, so it can be passed wherever a library accepts one. `validate` always returns a promise, refuses a value that is not an object and selects no group (pass `withGroup(container, 'create')` to select one); there is no output schema.
 
 See [the Describe guide](https://validup.tada5hi.net/guide/describe) for the full mapping and the list of accepted gaps.
 
