@@ -7,7 +7,7 @@
 
 import { IssueCode, defineIssueItem } from '@ebec/core';
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec';
-import type { JSONSchema, Validator } from 'validup';
+import type { DescribeOptions, JSONSchema, Validator } from 'validup';
 import { defineValidatorAdapter } from 'validup';
 import { buildIssuesForStandardSchemaIssues } from './error';
 
@@ -74,7 +74,8 @@ export function createValidator<
         // A schema without `~standard.jsonSchema` cannot be converted and
         // leaves describe unset (as does a factory input, via the kit).
         describe: typeof input !== 'function' && supportsJsonSchema(input) ?
-            () => input['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as JSONSchema :
+            // The default covers a validup that hands no options on.
+            (_schema, { target }: DescribeOptions = {}) => input['~standard'].jsonSchema.input({ target: target ?? 'draft-2020-12' }) as JSONSchema :
             undefined,
     });
 }

@@ -155,8 +155,8 @@ export type Validator<C = unknown, Out = unknown> = {
     run: ValidatorFn<C, Out>,
 
     /**
-     * Describe the input this validator accepts as a JSON Schema (draft
-     * 2020-12). Consulted by `Container.describe()`; a validator without
+     * Describe the input this validator accepts as a JSON Schema, in the
+     * draft `options.target` names (default 2020-12). Consulted by `Container.describe()`; a validator without
      * it is described as `{}` (any value).
      *
      * Return the intended input: the schema may be stricter than what
@@ -211,11 +211,12 @@ type ValidatorAdapterBaseOptions<C, In, R, Out> = {
     output: (result: R, value: unknown) => Out,
 
     /**
-     * JSON Schema for a static `input`. Ignored when `input` is a function,
+     * JSON Schema for a static `input`, in the draft `options.target` names
+     * (draft 2020-12 without one). Ignored when `input` is a function,
      * since a per-run schema cannot be described statically. A throw
      * describes the validator as `{}`.
      */
-    describe?: (schema: In) => JSONSchema,
+    describe?: (schema: In, options: DescribeOptions) => JSONSchema,
 
     /**
      * Forwarded to {@link Validator.sideEffect}. The key is omitted from

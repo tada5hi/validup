@@ -6,7 +6,7 @@
  */
 
 import { isThenable } from '../container/run-sync-violation';
-import type { JSONSchema } from '../describe/types';
+import type { DescribeOptions, JSONSchema } from '../describe/types';
 import { ValidupError } from '../error';
 import type { Validator, ValidatorAdapterOptions, ValidatorContext } from './types';
 
@@ -47,9 +47,9 @@ export function defineValidatorAdapter<C = unknown, In = undefined, R = unknown,
     const validator = {} as Validator<C, Out>;
 
     if (describe && typeof schema !== 'function') {
-        validator.describe = (): JSONSchema => {
+        validator.describe = (describeOptions: DescribeOptions): JSONSchema => {
             try {
-                return describe(schema as In);
+                return describe(schema as In, describeOptions);
             } catch {
                 return {};
             }

@@ -48,6 +48,7 @@
         "pathtrace": "^2.2.3"
     },
     "devDependencies": {
+        "ajv": "^8.21.0",
         "zod": "^4.6.7"
     },
     "peerDependencies": {

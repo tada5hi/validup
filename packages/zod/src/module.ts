@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { JSONSchema, Validator } from 'validup';
+import type { DescribeOptions, JSONSchema, Validator } from 'validup';
 import { defineValidatorAdapter } from 'validup';
 import type { output as ZodOutput, ZodType } from 'zod';
 import { $ZodAsyncError, toJSONSchema } from 'zod/v4/core';
@@ -76,7 +76,9 @@ export function createValidator<
         output: (outcome) => outcome.data as ZodOutput<Z>,
         // Only consulted for a static schema: a factory schema leaves
         // describe unset.
-        describe: (zod) => toJSONSchema(zod, {
+        // The default covers a validup that hands no options on.
+        describe: (zod, { target }: DescribeOptions = {}) => toJSONSchema(zod, {
+            target: target === 'draft-07' ? 'draft-7' : 'draft-2020-12',
             io: 'input',
             unrepresentable: 'any',
             override: describeUndefinedAsNever,

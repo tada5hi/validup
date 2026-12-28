@@ -5,7 +5,15 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-export const JSON_SCHEMA_DIALECT = 'https://json-schema.org/draft/2020-12/schema';
+import type { JSONSchemaTarget } from '../types';
+
+export const JSON_SCHEMA_TARGET_DEFAULT: JSONSchemaTarget = 'draft-2020-12';
+
+/** The `$schema` value per target. */
+export const JSON_SCHEMA_DIALECTS: Record<JSONSchemaTarget, string> = {
+    'draft-2020-12': 'https://json-schema.org/draft/2020-12/schema',
+    'draft-07': 'http://json-schema.org/draft-07/schema#',
+};
 
 export const DEFS_REF_PREFIX = '#/$defs/';
 

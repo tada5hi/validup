@@ -73,3 +73,18 @@ describe('standard-schema describe', () => {
         expect(createValidator(() => z.string()).describe).toBeUndefined();
     });
 });
+
+describe('standard-schema describe target', () => {
+    it('hands the target to jsonSchema.input, draft-2020-12 by default', () => {
+        const validator = createValidator(z.tuple([z.string()]));
+
+        expect(validator.describe!({ target: 'draft-07' })).toMatchObject({ items: [{ type: 'string' }] });
+        expect(validator.describe!({})).toHaveProperty('prefixItems');
+    });
+
+    it('describes draft 2020-12 when a validup without targets hands no options on', () => {
+        const validator = createValidator(z.tuple([z.string()]));
+
+        expect(validator.describe!(undefined as never)).toHaveProperty('prefixItems');
+    });
+});

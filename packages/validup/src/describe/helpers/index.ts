@@ -11,7 +11,6 @@
  * `describe/index.ts`.
  */
 
-export { JSON_SCHEMA_DIALECT } from './constants';
 export { describeContainer, useDescribeContext } from './context';
 export { createHoistScope, hoistDefs, stripSchemaKeyword } from './hoist';
 export { describeMounts } from './mounts';

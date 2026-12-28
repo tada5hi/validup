@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { JSONSchema } from 'validup';
@@ -184,5 +185,58 @@ describe('zod describe', () => {
     it('describes z.undefined() and z.void() as { not: {} }', () => {
         expect(createValidator(z.undefined()).describe!({})).toMatchObject({ not: {} });
         expect(createValidator(z.void()).describe!({})).toMatchObject({ not: {} });
+    });
+});
+
+describe('zod describe target', () => {
+    const compile = (schema: JSONSchema) => new Ajv({ strict: false }).compile(schema);
+
+    it('emits draft-07 keywords for a tuple', () => {
+        const container = new Container();
+
+        container.mount('pair', createValidator(z.tuple([z.string(), z.number()])));
+
+        const schema = container.describe({ target: 'draft-07' });
+
+        expect(schema.properties).toMatchObject({ pair: { items: [{ type: 'string' }, { type: 'number' }] } });
+
+        const validate = compile(schema);
+
+        expect(validate({ pair: ['a', 1] })).toBe(true);
+        expect(validate({ pair: [1, 'a'] })).toBe(false);
+    });
+
+    it('keeps the refs of recursive and reused schemas resolvable in draft-07', () => {
+        const Tree = z.object({
+            name: z.string(),
+            get children() {
+                return z.array(Tree);
+            },
+        });
+        const Id = z.string().min(2).meta({ id: 'Id' });
+
+        const container = new Container();
+
+        container.mount('tree', createValidator(Tree));
+        container.mount('ids', createValidator(z.object({ a: Id, b: Id })));
+
+        const validate = compile(container.describe({ target: 'draft-07' }));
+        const ids = { a: 'aa', b: 'bb' };
+
+        expect(validate({ tree: { name: 'a', children: [{ name: 'b', children: [] }] }, ids })).toBe(true);
+        expect(validate({ tree: { name: 'a', children: [{ name: 1, children: [] }] }, ids })).toBe(false);
+        expect(validate({ tree: { name: 'a', children: [] }, ids: { a: 'aa', b: 'b' } })).toBe(false);
+    });
+
+    it('describes draft 2020-12 without a target', () => {
+        const validator = createValidator(z.tuple([z.string()]));
+
+        expect(validator.describe!({})).toHaveProperty('prefixItems');
+    });
+
+    it('describes draft 2020-12 when a validup without targets hands no options on', () => {
+        const validator = createValidator(z.tuple([z.string()]));
+
+        expect(validator.describe!(undefined as never)).toHaveProperty('prefixItems');
     });
 });

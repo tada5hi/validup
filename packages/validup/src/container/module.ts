@@ -664,7 +664,7 @@ export class Container<
 
         const { context, options: nested } = useDescribeContext(options);
 
-        return describeContainer(context, this, options.group, () => describeMounts(mounts, nested, !!this.options.oneOf));
+        return describeContainer(context, this, nested, () => describeMounts(mounts, nested, !!this.options.oneOf));
     }
 
     /**
