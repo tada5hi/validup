@@ -1,5 +1,24 @@
 # Changelog
 
+## [3.1.0](https://github.com/tada5hi/validup/compare/standard-schema-v3.0.1...standard-schema-v3.1.0) (2026-12-28)
+
+
+### Features
+
+* implement Standard Schema on Container and describe draft-07 ([#558](https://github.com/tada5hi/validup/issues/558)) ([8f03d3f](https://github.com/tada5hi/validup/commit/8f03d3f8ae7ce5f5a3facaf6dd69813acc014c59))
+
+
+### Bug Fixes
+
+* close the gaps of Container as a Standard Schema ([#562](https://github.com/tada5hi/validup/issues/562)) ([acee156](https://github.com/tada5hi/validup/commit/acee15654ace7f25f4b823e6aaad509868862f62))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * peerDependencies
+    * validup bumped from ^3.1.0 to ^3.2.0
+
 ## [3.0.1](https://github.com/tada5hi/validup/compare/standard-schema-v3.0.0...standard-schema-v3.0.1) (2026-12-14)
 
 
