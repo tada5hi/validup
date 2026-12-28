@@ -71,7 +71,7 @@ Run: `npm run lint` (root, lints the whole workspace via flat config) or `npm ru
 - Scope is optional but used (e.g. `fix(deps)`, `feat: container safe-parse method`).
 - Releases are managed by **release-please** — do not edit `CHANGELOG.md` by hand. Each package is a release-please component (`validup`, `validator-js`, `vue`, `zod`, `standard-schema`), and each computes its next version from the Conventional Commit types since its last release.
 - **`release-as` is a one-shot override — remove it in the same PR that consumes it.** All five packages carried `"release-as": "1.0.0"` to force the coordinated 1.0.0 release, and it was left behind afterwards. A stale pin makes every subsequent run try to re-cut a version that is already published, so no further release can happen until it's removed. If you add one, delete it as soon as that release lands.
-- Publishing is performed by [`tada5hi/monoship`](https://github.com/tada5hi/monoship) in the release workflow — it walks the workspace and publishes only packages whose version is missing from the registry.
+- Publishing is performed by [`tada5hi/monoship`](https://github.com/tada5hi/monoship) in the release workflow — it walks the workspace and publishes only packages whose version is missing from the registry. It authenticates through npm trusted publishing (`id-token: write`), without a token: run `npx monoship trust` for a new package before its first release.
 
 ## Branching & CI
 
