@@ -7,7 +7,8 @@
 
 import { isObject } from '../../utils';
 import type { DescribeOptions, JSONSchema } from '../types';
-import { DEFS_REF_PREFIX, JSON_SCHEMA_DIALECT } from './constants';
+import { DEFS_REF_PREFIX } from './constants';
+import { resolveDialect } from './dialect';
 import { reserveName } from './hoist';
 import { define, escapePointer } from './pointer';
 import { rewriteRefs } from './refs';
@@ -92,16 +93,17 @@ function containerDefName(context: DescribeContext, container: object, group: st
  * moved into `$defs` under a name reserved next to the definitions already
  * hoisted (`validup_container_<n>`, suffixed on collision), every
  * placeholder ref is rewritten to that name, and the result becomes
- * `{ $schema, $ref, $defs }`, so the ref resolves from this root and a
+ * `{ $schema, $ref, $defs }` (draft-07: the ref inside `allOf`), so the ref resolves from this root and a
  * parent nesting the result re-prefixes the name like any other def. A
  * container that was not re-entered returns its body unchanged.
  */
 export function describeContainer(
     context: DescribeContext,
     container: object,
-    group: string | undefined,
+    options: DescribeOptions,
     body: () => JSONSchema,
 ): JSONSchema {
+    const { group } = options;
     let byGroup = context.active.get(container);
 
     if (!byGroup) {
@@ -168,8 +170,9 @@ export function describeContainer(
         define(defs, name, rewriteRefs(schema, rewrite) as JSONSchema);
 
         return {
-            $schema: JSON_SCHEMA_DIALECT,
-            $ref: to,
+            $schema: resolveDialect(options),
+            // draft-07 ignores the siblings of a `$ref`, `$defs` included.
+            ...(options.target === 'draft-07' ? { allOf: [{ $ref: to }] } : { $ref: to }),
             $defs: defs,
         };
     } finally {

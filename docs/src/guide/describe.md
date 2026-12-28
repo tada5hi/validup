@@ -1,9 +1,12 @@
 # Describe
 
-`container.describe()` returns a [JSON Schema](https://json-schema.org/draft/2020-12) (draft 2020-12, as a plain object) of the input the container accepts. Use it to render a form for an arbitrary container, or to publish an API contract, without restating the shape by hand.
+`container.describe()` returns a [JSON Schema](https://json-schema.org/draft/2020-12) (draft 2020-12 by default, as a plain object) of the input the container accepts. Use it to render a form for an arbitrary container, or to publish an API contract, without restating the shape by hand.
 
 ```typescript
-describe(options?: { group?: string }): JSONSchema;
+describe(options?: {
+    group?: string;
+    target?: 'draft-2020-12' | 'draft-07';
+}): JSONSchema;
 ```
 
 It is synchronous and never touches input data.
@@ -134,9 +137,21 @@ user.describe({ group: 'update' }); // properties: { id, name }
 
 So a create form and an update form can be rendered from the same container.
 
+## Target
+
+`target` selects the JSON Schema draft, `'draft-2020-12'` by default. Pass `'draft-07'` for a consumer that expects it:
+
+```typescript
+user.describe({ target: 'draft-07' }).$schema; // 'http://json-schema.org/draft-07/schema#'
+```
+
+The target reaches every validator's `describe`, so an adapter can emit the keywords of that draft (a tuple is `prefixItems` in 2020-12, an `items` list in draft-07). Any other target throws a `TypeError`.
+
+A validator that ignores `target` keeps describing draft 2020-12, also inside a draft-07 document. That applies to a custom `describe` that emits draft-specific keywords, and to an `@validup/zod` or `@validup/standard-schema` older than this option: update the adapters together with `validup`.
+
 ## Writing a describable validator
 
-Add `describe` next to `run` in `defineValidator`. It receives the `DescribeOptions` (currently `{ group?: string }`) and returns a `JSONSchema`:
+Add `describe` next to `run` in `defineValidator`. It receives the `DescribeOptions` (`{ group?: string; target?: 'draft-2020-12' | 'draft-07' }`) and returns a `JSONSchema`:
 
 ```typescript
 const slug = defineValidator({
@@ -160,7 +175,7 @@ A third-party `IContainer` may implement the optional `describe()` method too; a
 | Package | Description |
 |---------|-------------|
 | `@validup/zod` | `createValidator(schema)` describes itself with `z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' })`: the input shape, so a transform describes what it accepts, not what it returns. Recursive `z.lazy` schemas stay resolvable when nested. `z.undefined()` and `z.void()` describe as `{ not: {} }`, so a union member that only admits `undefined` (`z.boolean().or(z.undefined())`) adds nothing; key absence is covered by `required`. A factory input `(ctx) => schema` depends on the run context and is described as `{}`, as is a schema zod cannot convert. |
-| `@validup/standard-schema` | `createValidator(schema)` describes itself via `schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })` when the schema implements `StandardJSONSchemaV1`. A schema without it, a factory input or a converter that throws is described as `{}`. |
+| `@validup/standard-schema` | `createValidator(schema)` describes itself via `schema['~standard'].jsonSchema.input({ target })` when the schema implements `StandardJSONSchemaV1`. A schema without it, a factory input or a converter that throws is described as `{}`. |
 | `@validup/validator-js` | Every factory describes a `type: 'string'` input, even though the runtime also accepts numbers and booleans (it stringifies them). It adds only constraints the factory enforces: `isEmail` is `format: 'email'`, `isUUID` is `format: 'uuid'`, `isIP({ version: 4 })` / `6` is `format: 'ipv4'` / `'ipv6'`, `isLength` gives `minLength` / `maxLength` (non-negative integer bounds only), `matches(regex)` gives `pattern` (only without flags, and only when the source compiles in Unicode mode), and `isAlpha` / `isAlphanumeric` give a `pattern` for the default `en-US` locale without `ignore`. `isURL`, `isInt`, `isFloat`, `isNumeric`, `isDecimal`, `isDate` and `isISO8601` stay plain strings, because validator.js accepts shapes (a URL without a protocol, `1e5`, partial dates) that the matching JSON Schema `format` or `pattern` would reject. Those schemas are therefore stricter than the runtime in places, which `describe()` allows. `createValidator(fn, { schema })` takes an explicit schema; without it the schema is `{ type: 'string' }`. |
 
 

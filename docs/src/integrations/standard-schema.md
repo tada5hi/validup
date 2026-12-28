@@ -22,6 +22,32 @@ const data = await user.run({ email: 'peter@example.com', age: 28 });
 
 The adapter calls `schema['~standard'].validate(ctx.value)` and returns a validup `Validator` (interchangeable with a bare `ValidatorFn` at the mount site). On failure each `StandardSchemaV1.Issue` becomes a validup `IssueItem`, with the path normalized so `{ key }`-shape `PathSegment` entries flatten into a `PropertyKey[]`.
 
+## A container as a Standard Schema
+
+The core needs no adapter for the other direction: every `Container` implements Standard Schema (`~standard`) itself, including the JSON Schema of its input. Pass one wherever a library accepts a Standard Schema. The `StandardSchemaV1` type below comes from the spec package (`npm install @standard-schema/spec --save-dev`):
+
+```typescript
+import type { StandardSchemaV1 } from '@standard-schema/spec';
+import { createValidator } from '@validup/standard-schema';
+import { defineSchema } from 'validup';
+import { z } from 'zod';
+
+const user = defineSchema()
+    .mount('email', createValidator(z.string().email()))
+    .build();
+
+type User = StandardSchemaV1.InferOutput<typeof user>; // { email: string }
+
+await user['~standard'].validate({ email: 'peter@example.com' }); // { value: { email: '...' } }
+user['~standard'].jsonSchema.input({ target: 'draft-07' });       // user.describe({ target: 'draft-07' })
+```
+
+- `validate` always returns a promise, so a consumer that only supports synchronous schemas cannot use a container.
+- A value that is not an object is refused. `run()` treats one as an object without keys.
+- Issues are flat, each with its message and full path.
+- No [group](/guide/groups) is selected: only mounts active without one run and are described.
+- `jsonSchema.output()` throws, because validators describe their input only.
+
 ## Run modes
 
 The adapter returns whatever `~standard.validate` returns: a synchronous result stays synchronous, a promise stays a promise. A schema that validates synchronously therefore also works under [`runSync()` / `safeRunSync()`](/guide/run-modes); one whose `validate` returns a promise (an async refinement, for example) raises a `RunSyncViolationError` there, which is structural and not folded into the issue list. The adapter is built on [`defineValidatorAdapter`](/integrations/#writing-your-own).

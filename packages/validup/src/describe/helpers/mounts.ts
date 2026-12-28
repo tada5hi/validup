@@ -9,7 +9,7 @@ import { describeUnit } from '../../container/unit/module';
 import type { Mount } from '../../container/unit/types';
 import { hasOwnProperty, isObject } from '../../utils';
 import type { DescribeOptions, JSONSchema } from '../types';
-import { JSON_SCHEMA_DIALECT } from './constants';
+import { resolveDialect } from './dialect';
 import type { HoistScope } from './types';
 import { createHoistScope, hoistDefs } from './hoist';
 import { define } from './pointer';
@@ -286,7 +286,7 @@ export function describeMounts(
         body = buildObjectSchema(branches.flat());
     }
 
-    const output: JSONSchema = { $schema: JSON_SCHEMA_DIALECT, ...body };
+    const output: JSONSchema = { $schema: resolveDialect(options), ...body };
 
     if (Object.keys(scope.defs).length > 0) {
         output.$defs = scope.defs;

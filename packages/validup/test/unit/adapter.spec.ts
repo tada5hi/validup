@@ -227,3 +227,17 @@ describe('src/validator/adapter', () => {
         expect(marked.sideEffect).toBe(true);
     });
 });
+
+describe('defineValidatorAdapter describe options', () => {
+    it('hands the describe options to the adapter', () => {
+        const validator = defineValidatorAdapter({
+            schema: 'x',
+            parse: (value) => value,
+            toIssues: () => undefined,
+            output: (value) => value,
+            describe: (schema, options) => ({ title: `${schema}:${options.target}` }),
+        });
+
+        expect(validator.describe!({ target: 'draft-07' })).toEqual({ title: 'x:draft-07' });
+    });
+});

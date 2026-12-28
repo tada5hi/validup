@@ -6,6 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import Ajv from 'ajv';
 import Ajv2020 from 'ajv/dist/2020';
 import type { JSONSchema } from '../../src';
 import {
@@ -1075,5 +1076,100 @@ describe('describe: per-call state', () => {
 
         expect(tree.describe().$ref).toBe('#/$defs/validup_container_1');
         expect(tree.describe()).toEqual(tree.describe());
+    });
+});
+
+describe('describe target', () => {
+    const DRAFT_07 = 'http://json-schema.org/draft-07/schema#';
+    const compile = (schema: JSONSchema) => new Ajv({ strict: false }).compile(schema);
+
+    it('names the draft-07 dialect at the root only', () => {
+        const child = new Container();
+
+        child.mount('city', str);
+
+        const container = new Container();
+
+        container.mount('name', str);
+        container.mount('address', child);
+
+        expect(container.describe({ target: 'draft-07' })).toEqual({
+            $schema: DRAFT_07,
+            type: 'object',
+            properties: {
+                name: { type: 'string' },
+                address: {
+                    type: 'object',
+                    properties: { city: { type: 'string' } },
+                    required: ['city'],
+                },
+            },
+            required: ['name', 'address'],
+        });
+    });
+
+    it('keeps draft 2020-12 as the default', () => {
+        const container = new Container();
+
+        container.mount('name', str);
+
+        expect(container.describe().$schema).toBe(DIALECT);
+        expect(container.describe({ target: 'draft-2020-12' })).toEqual(container.describe());
+    });
+
+    it('hands the target to every validator, also through combinators and children', () => {
+        const targets: unknown[] = [];
+        const spy = defineValidator({
+            run: (c) => c.value,
+            describe: (options) => {
+                targets.push(options.target);
+
+                return {};
+            },
+        });
+        const child = new Container();
+
+        child.mount('a', spy);
+
+        const container = new Container();
+
+        container.mount('a', spy);
+        container.mount('b', arrayOf(spy));
+        container.mount('c', recordOf(spy));
+        container.mount('d', compose([spy]));
+        container.mount('e', child);
+        container.describe({ target: 'draft-07' });
+
+        expect(targets).toEqual(Array.from({ length: 5 }, () => 'draft-07'));
+    });
+
+    it('describes a recursive container a draft-07 validator resolves', () => {
+        const tree = new Container();
+
+        tree.mount('name', str);
+        tree.mount('children', { optional: true }, arrayOf(tree));
+
+        const schema = tree.describe({ target: 'draft-07' });
+
+        // draft-07 ignores the siblings of a `$ref`
+        expect(schema).not.toHaveProperty('$ref');
+
+        const validate = compile(schema);
+
+        expect(validate({ name: 'a', children: [{ name: 'b' }] })).toBe(true);
+        expect(validate({ name: 'a', children: [{ name: 1 }] })).toBe(false);
+
+        const parent = new Container();
+
+        parent.mount('tree', tree);
+
+        const nested = compile(parent.describe({ target: 'draft-07' }));
+
+        expect(nested({ tree: { name: 'a', children: [{ name: 'b' }] } })).toBe(true);
+        expect(nested({ tree: { name: 'a', children: [{ name: 1 }] } })).toBe(false);
+    });
+
+    it('refuses an unknown target', () => {
+        expect(() => new Container().describe({ target: 'openapi-3.0' as 'draft-07' })).toThrow(/openapi-3\.0/);
     });
 });
