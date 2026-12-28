@@ -18,7 +18,7 @@ The default. Walks mounts in registration order, awaits each one, and reads `val
 
 ```typescript
 container.mount('name', sanitizeName); // returns trimmed string
-container.mount('name', isString);     // sees the trimmed value
+container.mount('name', isString());     // sees the trimmed value
 ```
 
 ## `runSync()`
@@ -105,7 +105,7 @@ By default the output is **expanded** from dotted keys back into a nested object
 
 ```typescript
 const c = new Container<{ user: { name: string } }>();
-c.mount('user.name', isString);
+c.mount('user.name', isString());
 
 await c.run({ user: { name: 'Peter' } }, { flat: true });
 // → { 'user.name': 'Peter' }

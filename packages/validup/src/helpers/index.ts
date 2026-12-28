@@ -15,4 +15,5 @@ export * from './one-of-failed';
 export * from './optional-value';
 export * from './path-filter';
 export * from './path-stringify';
+export * from './type';
 export * from './with-group';

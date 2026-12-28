@@ -68,19 +68,12 @@ Upgrading from 2.x? The [migration guide](https://validup.tada5hi.net/guide/migr
 ## Quick Start
 
 ```typescript
-import { Container, ValidupError, type ValidatorFn } from 'validup';
-
-const isString: ValidatorFn = (ctx) => {
-    if (typeof ctx.value !== 'string') {
-        throw new Error('Value is not a string');
-    }
-    return ctx.value;
-};
+import { Container, ValidupError, isString } from 'validup';
 
 const container = new Container<{ name: string; email: string }>();
 
-container.mount('name', isString);
-container.mount('email', isString);
+container.mount('name', isString());
+container.mount('email', isString());
 
 const valid = await container.run({
     name: 'Peter',
@@ -133,6 +126,31 @@ type ValidatorContext<C = unknown> = {
 `sync` tells a validator which run mode invoked it. `runSync` rejects any thenable return value, so an adapter over a library with separate sync and async entry points can read `ctx.sync` and pick the synchronous one (this is how `@validup/zod` stays usable under `runSync`). Nested containers and `compose` elements see the same value as the mount that reached them.
 
 A validator's **return value** becomes the output for that path, so validators double as transformers/sanitizers. The optional second generic `Out` lets callers (and the [Builder API](#builder-api-compile-time-typing)) infer per-field types from the validator's return type; `Out` defaults to `unknown`, so existing call sites compile unchanged.
+
+#### Built-in type validators
+
+The common types need no validation library:
+
+```typescript
+import { arrayOf, defineSchema, isEnum, isNumber, isString } from 'validup';
+
+const issue = defineSchema()
+    .mount('number', isNumber({ integer: true, min: 1 }))
+    .mount('title', isString({ min: 1, max: 128 }))
+    .mount('status', isEnum(['open', 'resolved']))
+    .mount('labels', { optional: true }, arrayOf(isString()))
+    .build();
+// Container<{ number: number; title: string; status: 'open' | 'resolved'; labels?: string[] }>
+```
+
+| Validator                               | Accepts                                      | Issue codes                                              |
+|-----------------------------------------|----------------------------------------------|----------------------------------------------------------|
+| `isString({ min?, max? })`              | a string, `min` to `max` characters long     | `VALUE_INVALID`, `MIN_LENGTH`, `MAX_LENGTH`              |
+| `isNumber({ integer?, min?, max? })`    | a finite number, optionally a safe integer   | `NUMERIC`, `INTEGER`, `MIN_VALUE`, `MAX_VALUE`           |
+| `isBoolean()`                           | `true` or `false`                            | `VALUE_INVALID`                                          |
+| `isEnum(['open', 'resolved'])`          | one of the listed strings or numbers         | `VALUE_INVALID`                                          |
+
+Bounds are inclusive and nothing is converted: `isNumber()` refuses `'1'`. Each one types its output, describes itself as JSON Schema, and takes a `message` that replaces the default one and a `description` for the JSON Schema. Always call the factory: `isString()`, not `isString`.
 
 #### Descriptor form
 
@@ -194,8 +212,8 @@ A `Container<T, C>` holds an ordered list of mounts and runs them against an inp
 ```typescript
 const container = new Container<{ name: string; age: number }>();
 
-container.mount('name', isString);  // ✅ 'name' is a key of T
-container.mount('email', isString); // ⚠️ 'email' is not; allowed via fallback type
+container.mount('name', isString());  // ✅ 'name' is a key of T
+container.mount('email', isString()); // ⚠️ 'email' is not; allowed via fallback type
 ```
 
 ### Issues & Errors
@@ -220,7 +238,7 @@ This recursive structure preserves the path of failure, so consumers can render 
 
 ```typescript
 const c = new Container<{ foo: string; bar: number }>();
-c.mount('foo', isString);          // ⚠️  bar is never validated
+c.mount('foo', isString());          // ⚠️  bar is never validated
 const out = await c.run({});       // out: { foo, bar } (bar is undefined at runtime)
 ```
 
@@ -234,7 +252,7 @@ import { z } from 'zod';
 const schema = defineSchema()
     .mount('foo', createValidator(z.string()))                            // { foo: string }
     .mount('age', { optional: true }, createValidator(z.number().int()))  // { foo: string; age?: number }
-    .mount('address', defineSchema().mount('city', isString))             // { …; address: { city: string } }
+    .mount('address', defineSchema().mount('city', isString()))             // { …; address: { city: string } }
     .build();
 
 const out = await schema.run(input);
@@ -345,11 +363,11 @@ A container can mount another container at any path. The child's results are mer
 
 ```typescript
 const address = new Container<{ city: string; country: string }>();
-address.mount('city', isString);
-address.mount('country', isString);
+address.mount('city', isString());
+address.mount('country', isString());
 
 const user = new Container<{ name: string; address: { city: string; country: string } }>();
-user.mount('name', isString);
+user.mount('name', isString());
 user.mount('address', address);
 
 const valid = await user.run({
@@ -384,11 +402,11 @@ Mount a collection by its key and validate the elements with `arrayOf(target)` (
 import { Container, compose, arrayOf, recordOf } from 'validup';
 
 const item = new Container<{ name: string }>();
-item.mount('name', isString);
+item.mount('name', isString());
 
 container.mount('items', arrayOf(item));          // every array element
-container.mount('hosts', recordOf(isString)); // every record value
-container.mount('tags', compose([minItems(1), arrayOf(isString)])); // array-level rule + elements
+container.mount('hosts', recordOf(isString())); // every record value
+container.mount('tags', compose([minItems(1), arrayOf(isString())])); // array-level rule + elements
 ```
 
 - A wrong shape fails with one `VALUE_INVALID` issue at the mount path (`Value must be an array.` / `Value must be an object.`; `recordOf` accepts only plain records, whose prototype is `Object.prototype` or `null`, and rejects arrays, `null`, `Date`, `Map`, `Set` and class instances).
@@ -405,11 +423,11 @@ A container (but **not** a validator) can be mounted without a path. Its mounts 
 
 ```typescript
 const credentials = new Container();
-credentials.mount('email', isString);
-credentials.mount('password', isString);
+credentials.mount('email', isString());
+credentials.mount('password', isString());
 
 const profile = new Container();
-profile.mount('name', isString);
+profile.mount('name', isString());
 
 const signup = new Container();
 signup.mount(credentials);  // no path: flatten into root
@@ -460,8 +478,8 @@ Each mount can opt into one or more **groups**. The `run()` call's `group` optio
 ```typescript
 const container = new Container<{ id: string; name: string }>();
 
-container.mount('id',   { group: ['update', 'delete'] }, isString);
-container.mount('name', { group: ['create', 'update'] }, isString);
+container.mount('id',   { group: ['update', 'delete'] }, isString());
+container.mount('name', { group: ['create', 'update'] }, isString());
 
 await container.run({ id: 'x', name: 'foo' }, { group: 'create' });
 // → { name: 'foo' } (`id` is not in the 'create' group)
@@ -511,7 +529,7 @@ import { OptionalValue } from 'validup';
 
 container.mount('name',
     { optional: true, optionalValue: [OptionalValue.UNDEFINED, OptionalValue.NULL, OptionalValue.EMPTY_STRING] },
-    isString,
+    isString(),
 );
 
 await container.run({ name: undefined });  // ✅ skipped
@@ -525,7 +543,7 @@ Set `optionalInclude: true` to copy the optional value through into the output i
 ```typescript
 container.mount('nickname',
     { optional: true, optionalInclude: true },
-    isString,
+    isString(),
 );
 
 await container.run({});  // → { nickname: undefined }
@@ -540,7 +558,7 @@ container.mount('description',
         optionalValue: ['undefined', 'null', 'empty_string'],
         optionalAs: null,
     },
-    isString,
+    isString(),
 );
 
 await container.run({ description: '' });          // → { description: null }
@@ -556,7 +574,7 @@ For cases the `optionalValue` vocabulary can't express (e.g. context-dependent),
 ```typescript
 container.mount('name',
     { optional: (v) => v === '' || typeof v === 'undefined' },
-    isString,
+    isString(),
 );
 
 await container.run({ name: '', count: 0 });  // ✅ name skipped, count validated

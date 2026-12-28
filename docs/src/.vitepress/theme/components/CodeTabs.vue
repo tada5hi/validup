@@ -22,7 +22,7 @@ const tabs: ITab[] = [
         code: `// signup.ts
 import { Container, type ValidatorFn } from 'validup';
 
-const isString: ValidatorFn = ({ value, key }) => {
+const isNonEmpty: ValidatorFn = ({ value, key }) => {
     if (typeof value !== 'string' || value.length === 0) {
         throw new Error(\`\${key} must be a non-empty string.\`);
     }
@@ -30,8 +30,8 @@ const isString: ValidatorFn = ({ value, key }) => {
 };
 
 export const signup = new Container<{ name: string; email: string }>();
-signup.mount('name', isString);
-signup.mount('email', isString);`,
+signup.mount('name', isNonEmpty);
+signup.mount('email', isNonEmpty);`,
     },
     {
         label: 'Run',

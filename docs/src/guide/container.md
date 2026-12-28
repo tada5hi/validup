@@ -43,12 +43,12 @@ The second generic, `C`, is the type of `ctx.env`, the caller-supplied context t
 The four target kinds together are the exported `MountTarget<C>` type (`ValidatorFn<C> | Validator<C> | IContainer | IBuilder`). Use it, together with `MountOptions`, when you type mount arguments in your own code. A call without a recognisable target throws a `SyntaxError`.
 
 ```typescript
-container.mount('foo', isString);
-container.mount('foo', { group: ['create'] }, isString);
+container.mount('foo', isString());
+container.mount('foo', { group: ['create'] }, isString());
 container.mount(other);                                  // nested container at root
 container.mount({ group: ['x'] }, other);                // (options, container)
 container.mount('user.address', address);                // nested container at sub-path
-container.mount('meta', defineSchema().mount('tag', isString)); // builder, built here
+container.mount('meta', defineSchema().mount('tag', isString())); // builder, built here
 ```
 
 Only a container can be mounted **without a key**; a validator without a path is a `SyntaxError`.
@@ -116,7 +116,7 @@ By default `run()` returns a **nested object** built from the mount keys (so `'u
 
 ```typescript
 const c = new Container<{ user: { name: string } }>();
-c.mount('user.name', isString);
+c.mount('user.name', isString());
 
 await c.run({ user: { name: 'Peter' } });
 // → { user: { name: 'Peter' } }
@@ -131,11 +131,11 @@ Mount one container inside another to compose:
 
 ```typescript
 const address = new Container<{ city: string; zip: string }>();
-address.mount('city', isString);
-address.mount('zip',  isString);
+address.mount('city', isString());
+address.mount('zip',  isString());
 
 const user = new Container<{ name: string; address: { city: string; zip: string } }>();
-user.mount('name', isString);
+user.mount('name', isString());
 user.mount('address', address);
 ```
 
@@ -150,7 +150,7 @@ Override `initialize()` to wire mounts from a constructor, useful for re-usable 
 ```typescript
 class UserContainer extends Container<{ name: string; email: string }> {
     protected initialize() {
-        this.mount('name', isString);
+        this.mount('name', isString());
         this.mount('email', isEmail);
     }
 }

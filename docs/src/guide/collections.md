@@ -23,11 +23,11 @@ The target is a bare validator function, a `Validator` (anything `defineValidato
 import { Container, arrayOf } from 'validup';
 
 const item = new Container<{ name: string }>();
-item.mount('name', isString);
+item.mount('name', isString());
 
 const order = new Container<{ items: { name: string }[]; tags: string[] }>();
 order.mount('items', arrayOf(item));     // every element through a container
-order.mount('tags', arrayOf(isString));  // every element through a validator
+order.mount('tags', arrayOf(isString()));  // every element through a validator
 
 await order.run({ items: [{ name: 'a' }, { name: 'b' }], tags: ['x'] });
 // → { items: [{ name: 'a' }, { name: 'b' }], tags: ['x'] }
@@ -39,7 +39,7 @@ await order.run({ items: [{ name: 'a' }, { name: 'b' }], tags: ['x'] });
 import { Container, recordOf } from 'validup';
 
 const config = new Container<{ hosts: Record<string, string> }>();
-config.mount('hosts', recordOf(isString));
+config.mount('hosts', recordOf(isString()));
 
 await config.run({ hosts: { 'a.example': '10.0.0.1' } });
 ```

@@ -20,7 +20,7 @@ import {
 
 const { isDark } = useData();
 
-const isString: ValidatorFn = ({ value }) => {
+const isNonEmpty: ValidatorFn = ({ value }) => {
     if (typeof value !== 'string' || value.length === 0) {
         throw new Error('Must be a non-empty string');
     }
@@ -54,7 +54,7 @@ const signup = new Container<{
     password: string
 }>();
 
-signup.mount('name', isString);
+signup.mount('name', isNonEmpty);
 signup.mount('email', isEmail);
 signup.mount('password', isStrongPassword);
 

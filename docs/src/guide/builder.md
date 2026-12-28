@@ -4,7 +4,7 @@
 
 ```typescript
 const c = new Container<{ foo: string; bar: number }>();
-c.mount('foo', isString);          // ⚠️  bar is never validated
+c.mount('foo', isString());          // ⚠️  bar is never validated
 const out = await c.run({});       // out: { foo, bar }, but bar is undefined at runtime
 ```
 
@@ -40,15 +40,15 @@ The builder mirrors `Container.mount`'s keyed forms, `(key, target)` and `(key, 
 | `IBuilder<U, C>`                            | adds `{ [K]: U }` and auto-`.build()`s the child                                    |
 | `IContainer<U, C>` (e.g. `Container<U, C>`) | adds `{ [K]: U }`                                                                   |
 
-Every row is a member of the exported `MountTarget<C>` type, the same union `Container.mount` accepts, so a builder can also be mounted on an imperative container (`container.mount('address', defineSchema().mount('city', isString))`).
+Every row is a member of the exported `MountTarget<C>` type, the same union `Container.mount` accepts, so a builder can also be mounted on an imperative container (`container.mount('address', defineSchema().mount('city', isString()))`).
 
-Descriptors, including the results of `arrayOf(...)` and `recordOf(...)`, mount directly: `.mount('tags', arrayOf(isString))` adds `{ tags: string[] }`. The `arrayOf` target itself must be a validator, descriptor or `Container`; a builder passed to `arrayOf` still needs `.build()` first.
+Descriptors, including the results of `arrayOf(...)` and `recordOf(...)`, mount directly: `.mount('tags', arrayOf(isString()))` adds `{ tags: string[] }`. The `arrayOf` target itself must be a validator, descriptor or `Container`; a builder passed to `arrayOf` still needs `.build()` first.
 
 ```typescript
 defineSchema()
-    .mount('id', isString)                                       // T & { id: string }
-    .mount('email', { optional: true }, isString)                // T & { email?: string }
-    .mount('address', defineSchema().mount('city', isString))    // T & { address: { city: string } }
+    .mount('id', isString())                                       // T & { id: string }
+    .mount('email', { optional: true }, isString())                // T & { email?: string }
+    .mount('address', defineSchema().mount('city', isString()))    // T & { address: { city: string } }
     .build();
 ```
 
@@ -82,7 +82,7 @@ interface IBuilder<T extends Record<string, any>, C = unknown> {
 Builders are **immutable**: every method returns a new builder, so chains may fork without leaking state.
 
 ::: tip Optional widening
-The `?`-widening only fires when TypeScript sees `optional` as the literal `true` (or a predicate function). The `const` modifier on the second overload preserves literal types from inline option objects, so `.mount('email', { optional: true }, isString)` just works. A pre-typed `MountOptions` variable whose `optional` is `boolean` keeps the field required.
+The `?`-widening only fires when TypeScript sees `optional` as the literal `true` (or a predicate function). The `const` modifier on the second overload preserves literal types from inline option objects, so `.mount('email', { optional: true }, isString())` just works. A pre-typed `MountOptions` variable whose `optional` is `boolean` keeps the field required.
 :::
 
 ## Inferring `Out`
@@ -147,11 +147,11 @@ Pass either a `Builder` (auto-`.build()`-ed) or an existing `Container` as the m
 
 ```typescript
 const address = defineSchema()
-    .mount('city', isString)
-    .mount('country', isString);
+    .mount('city', isString())
+    .mount('country', isString());
 
 const user = defineSchema()
-    .mount('name', isString)
+    .mount('name', isString())
     .mount('address', address)        // address auto-builds
     .build();
 

@@ -11,9 +11,9 @@ const c = new Container<{ a: string; b: string; c: string }>({
     pathsToExclude: ['c'], // exclude 'c' for every run by default
 });
 
-c.mount('a', isString);
-c.mount('b', isString);
-c.mount('c', isString);
+c.mount('a', isString());
+c.mount('b', isString());
+c.mount('c', isString());
 
 await c.run(input);
 // → only mounts 'a' and 'b' run
@@ -58,11 +58,11 @@ Both filters propagate down into nested containers. A child container receives t
 
 ```typescript
 const address = new Container<{ city: string; zip: string }>();
-address.mount('city', isString);
-address.mount('zip',  isString);
+address.mount('city', isString());
+address.mount('zip',  isString());
 
 const user = new Container<{ name: string; address: { city: string; zip: string } }>();
-user.mount('name',    isString);
+user.mount('name',    isString());
 user.mount('address', address);
 
 await user.run(input, { pathsToInclude: ['address.city'] });
@@ -83,7 +83,7 @@ By default, an include/exclude entry that matches **no mount** is silently ignor
 import { PathsStrictViolationError, isPathsStrictViolation } from 'validup';
 
 const c = new Container<{ client_id: string }>();
-c.mount('client_id', isString);
+c.mount('client_id', isString());
 
 try {
     await c.run(input, {

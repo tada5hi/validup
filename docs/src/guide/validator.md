@@ -54,6 +54,33 @@ container.mount('age', isPositiveInt);
 container.mount('count', { optional: true }, isPositiveInt);
 ```
 
+## Built-in type validators
+
+The common types need no validation library:
+
+```typescript
+import { arrayOf, defineSchema, isEnum, isNumber, isString } from 'validup';
+
+const issue = defineSchema()
+    .mount('number', isNumber({ integer: true, min: 1 }))
+    .mount('title', isString({ min: 1, max: 128 }))
+    .mount('status', isEnum(['open', 'resolved']))
+    .mount('labels', { optional: true }, arrayOf(isString()))
+    .build();
+// Container<{ number: number; title: string; status: 'open' | 'resolved'; labels?: string[] }>
+```
+
+| Validator                               | Accepts                                      | Issue codes                                              |
+|-----------------------------------------|----------------------------------------------|----------------------------------------------------------|
+| `isString({ min?, max? })`              | a string, `min` to `max` characters long     | `VALUE_INVALID`, `MIN_LENGTH`, `MAX_LENGTH`              |
+| `isNumber({ integer?, min?, max? })`    | a finite number, optionally a safe integer   | `NUMERIC`, `INTEGER`, `MIN_VALUE`, `MAX_VALUE`           |
+| `isBoolean()`                           | `true` or `false`                            | `VALUE_INVALID`                                          |
+| `isEnum(['open', 'resolved'])`          | one of the listed strings or numbers         | `VALUE_INVALID`                                          |
+
+Bounds are inclusive and nothing is converted: `isNumber()` refuses `'1'`. Each one types its output, describes itself as JSON Schema, and takes a `message` that replaces the default one and a `description` for the JSON Schema. Always call the factory: `isString()`, not `isString`.
+
+For formats such as email or UUID, use an [integration](/integrations/).
+
 ## Descriptor form: `defineValidator`
 
 A bare function works, but for richer contracts use `defineValidator({ run, ... })`: it returns a `Validator<C, Out>` that `mount()` accepts interchangeably with a bare function. The wrapper attaches per-mount metadata the framework reads. Three optional fields exist: `describe`, which returns a JSON Schema of the input the validator accepts (consumed by [`container.describe()`](/guide/describe)), `valueFreeMessages`, the promise that its messages [contain no input value](#value-free-messages), and `sideEffect`, the switch that opts a validator OUT of the [result cache](/guide/caching):
@@ -135,7 +162,7 @@ Sequential `run` reads sibling output if a previous mount has populated it (`has
 
 ```typescript
 container.mount('name', sanitizeName); // returns trimmed string
-container.mount('name', isString);     // sees the trimmed value
+container.mount('name', isString());     // sees the trimmed value
 ```
 
 > **Note:** parallel mode (`opts.parallel: true`) reads `value` from the input data only, skipping the sibling-output read. Use sequential mode for sanitize-then-validate chains.

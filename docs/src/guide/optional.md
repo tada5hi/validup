@@ -31,7 +31,7 @@ The vocabulary is atomic: each enum value matches exactly one runtime value. The
 ```typescript
 import { Container, OptionalValue } from 'validup';
 
-container.mount('age', { optional: true }, isNumber);
+container.mount('age', { optional: true }, isNumber());
 // → skipped only when age === undefined (the conservative default)
 
 container.mount('phone', { optional: true, optionalValue: OptionalValue.NULL }, isPhone);
@@ -40,7 +40,7 @@ container.mount('phone', { optional: true, optionalValue: OptionalValue.NULL }, 
 container.mount('description', {
     optional: true,
     optionalValue: [OptionalValue.UNDEFINED, OptionalValue.EMPTY_STRING],
-}, isString);
+}, isString());
 // → skipped on undefined OR '' (the form-input case where an untouched
 //   <input> bound via v-model holds '')
 ```
@@ -53,7 +53,7 @@ Pass an array to skip on **any** of the listed atoms. This is how you build cust
 container.mount('name', {
     optional: true,
     optionalValue: [OptionalValue.UNDEFINED, OptionalValue.NULL, OptionalValue.EMPTY_STRING],
-}, isString);
+}, isString());
 // → skipped on undefined OR null OR '' (the common "missing or blank" intent)
 ```
 
@@ -145,7 +145,7 @@ container.mount('description', {
     optional: true,
     optionalValue: [OptionalValue.UNDEFINED, OptionalValue.NULL, OptionalValue.EMPTY_STRING],
     optionalAs: null,
-}, isString);
+}, isString());
 
 await container.run({ description: '' });          // → { description: null }
 await container.run({ description: undefined });   // → { description: null }

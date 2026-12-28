@@ -7,7 +7,7 @@
 ```typescript
 const user = new Container<{ name: string; email: string; password: string }>();
 
-user.mount('name',     isString);
+user.mount('name',     isString());
 user.mount('email',    isEmail);
 user.mount('password', { group: ['create'] }, isStrongPassword);
 ```
@@ -52,7 +52,7 @@ Groups and paths are independent: both filters must let the mount through. A com
 class UserContainer extends Container<{ name: string; email: string; password: string }> {
     protected initialize() {
         // Required for both create and update
-        this.mount('name',  isString);
+        this.mount('name',  isString());
         this.mount('email', isEmail);
 
         // Required only for create

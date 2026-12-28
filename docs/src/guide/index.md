@@ -12,7 +12,7 @@ The `Container<T, C>` class is a registry of **mounts**. A mount pairs:
 
 ```typescript
 const c = new Container<{ name: string; tags: string[] }>();
-c.mount('name', isString);
+c.mount('name', isString());
 c.mount('tags', isTags);
 c.mount(other);            // mount nested container at root
 ```
