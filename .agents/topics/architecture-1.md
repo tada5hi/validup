@@ -31,11 +31,12 @@ A `ValidatorFn` either returns the (optionally transformed) value or throws — 
 
 ### Validator descriptor (`packages/validup/src/validator/`)
 
-A `Validator<C, Out>` wraps a `ValidatorFn` with metadata: `sideEffect` (result-cache switch) and `describe`, read by `Container.describe()` (see [Describe](architecture-2.md#describe-packagesvalidupsrcdescribe)). Authors return a descriptor instead of a bare function so the runtime can read the declared contract without inspecting closures or mutating function objects.
+A `Validator<C, Out>` wraps a `ValidatorFn` with metadata: `sideEffect` (result-cache switch), `valueFreeMessages` (see [`meta.valueFree`](architecture-2.md#issues--errors)) and `describe`, read by `Container.describe()` (see [Describe](architecture-2.md#describe-packagesvalidupsrcdescribe)). Authors return a descriptor instead of a bare function so the runtime can read the declared contract without inspecting closures or mutating function objects.
 
 ```ts
 export type Validator<C = unknown, Out = unknown> = {
     sideEffect?: boolean,  // `true` → never cached; default = cached
+    valueFreeMessages?: boolean, // stamps `meta.valueFree: true` on the validator's issues
     run: ValidatorFn<C, Out>,
     describe?: (options: DescribeOptions) => JSONSchema,
 };
@@ -89,7 +90,7 @@ invokeUnit(unit, ctx, options, location): TwinBody<unknown> // yields one op
 ```
 
 - A **container** unit passes `isObject(ctx.value) ? ctx.value : {}` and `options` to the container's **public** `run` / `runSync`, so a subclass override applies; a missing `runSync` is a `RunSyncViolationError` naming `location`.
-- A **validator** unit calls the `Validator`'s `run` with `ctx`. Its sync side goes through `assertSyncOutcome`, which owns a thenable's rejection before throwing `RunSyncViolationError`, because nothing else will await it (`run-sync.spec.ts` → "should not leak an unhandled rejection from a rejected thenable").
+- A **validator** unit calls the `Validator`'s `run` with `ctx`. Its sync side goes through `assertSyncOutcome`, which owns a thenable's rejection before throwing `RunSyncViolationError`, because nothing else will await it (`run-sync.spec.ts` → "should not leak an unhandled rejection from a rejected thenable"). With `valueFreeMessages` its failure goes through `markValueFree` (`unit/value-free.ts`) unless `isStructuralThrow`. `invokeUnit` is the one place that covers mounts, `compose` stages and collection elements alike, and it sits inside the memo, so a cached failure is already stamped.
 - **`inheritRunOptions(source, path)`** is the single source of what any nested container inherits: `path`, `group`, `env`, `signal`, `cache`, plus `parallel`, `optionalValue` and `optionalAs` (by presence) when set. `source` is the run options or a `ValidatorContext`, which is why the context carries those three. `Container.buildChildRunOptions` adds what only a direct mount gets: `flat: true`, the stripped filters, `defaults` below the key and, for a keyed child, `pathsStrict`.
 
 Classification is the only place that inspects a raw target; everything after it switches on `unit.type`, so no call site needs a cast. The internal mount record is `Mount<C> = { unit, options, path, segments }` (`unit/types.ts`); `Container.items` is private.
@@ -232,7 +233,7 @@ The matcher lives in `isOptionalValue(value, input)` (`helpers/optional-value.ts
 `withGroup(target, group)` is the built-in way to run a nested target under a group other than the run's: `inheritRunOptions` and `buildValidatorContext` always pass the run's group on, and `MountOptions.group` is the activity filter, not an override. It is pure composition over `toUnit` and returns the kind it was given, so the result is classified by `toUnit` again wherever it lands:
 
 - A container unit becomes a plain `IContainer` object delegating `run` / `safeRun` / `runSync` / `safeRunSync` / `describe` with `{ ...options, group }`. It also carries `~standard`, so the fixed group applies there. The optional three are defined only when the wrapped container has them, so `invokeUnit`'s "does not implement runSync" check still fires. Staying a container is the point: keyless spreading and forwarded path filters depend on the container branch.
-- A validator unit becomes a `Validator` calling `run({ ...ctx, group })`, keeping `sideEffect` and `describe`.
+- A validator unit becomes a `Validator` calling `run({ ...ctx, group })`, keeping `sideEffect`, `valueFreeMessages` and `describe`.
 
 The option spread carries the symbol-keyed describe context, so a wrapped container stays in the outer `describe()` document. The result cache stays correct but can miss more often: a wrapped validator mount is keyed on the run's group although it only sees the fixed one, and one container reached at the same absolute path under two groups shares its `(mount, path)` entries, which then alternate. An empty-string group is rejected: it would be "no group" for the mount filter and a defined `ctx.group`. Do not add a group override to `MountOptions` or to `arrayOf` / `recordOf`: wrap the target.
 

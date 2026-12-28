@@ -155,5 +155,7 @@ export function elementFailureIssues(error: unknown, key: string): Issue[] {
         code: IssueCode.VALUE_INVALID,
         message: key ? buildErrorMessageForAttribute(key) : 'Value is invalid',
         path: [],
+        // `key` can end in a key of the input (`recordOf`).
+        meta: { valueFree: false },
     })];
 }

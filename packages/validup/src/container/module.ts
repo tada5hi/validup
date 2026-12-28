@@ -1151,9 +1151,13 @@ export class Container<
             // mention the throw at all — caller sees "validation failed"
             // with no diagnostic. Surface the stringified value so the
             // failure is at least traceable.
+            const worded = typeof error === 'string' && error.length > 0;
+
             childIssues.push(markOptional(defineIssueItem({
                 path: keyParts,
-                message: typeof error === 'string' && error.length > 0 ? error : `Non-Error throw: ${String(error)}`,
+                message: worded ? error : `Non-Error throw: ${String(error)}`,
+                // The generated text quotes the thrown value, which can hold the input.
+                ...(worded ? {} : { meta: { valueFree: false } }),
             })));
         }
 

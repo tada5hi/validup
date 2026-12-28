@@ -72,7 +72,7 @@ export function createValidator<
         },
         toIssues: (outcome, value) => (outcome.success ?
             undefined :
-            buildIssuesForZodError(outcome.error, value)),
+            buildIssuesForZodError(outcome.error, value, { valueFreeMessages: options.valueFreeMessages })),
         output: (outcome) => outcome.data as ZodOutput<Z>,
         // Only consulted for a static schema: a factory schema leaves
         // describe unset.

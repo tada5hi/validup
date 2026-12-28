@@ -135,7 +135,7 @@ A validator's **return value** becomes the output for that path, so validators d
 
 #### Descriptor form
 
-`mount()` also accepts a `Validator<C, Out>`: a small wrapper that attaches per-mount metadata the framework consults: `sideEffect`, the switch that opts a validator out of the [result cache](#result-caching), and `describe`, which returns a JSON Schema of the accepted input (see [Describe](#describe-json-schema)).
+`mount()` also accepts a `Validator<C, Out>`: a small wrapper that attaches per-mount metadata the framework consults: `sideEffect`, the switch that opts a validator out of the [result cache](#result-caching), `valueFreeMessages`, the promise that its messages [contain no input value](#value-free-messages), and `describe`, which returns a JSON Schema of the accepted input (see [Describe](#describe-json-schema)).
 
 ```typescript
 import { defineValidator } from 'validup';
@@ -165,6 +165,26 @@ container.mount('email', isEmailUnique);
 ```
 
 Bare functions stay fully supported: `mount('foo', fn)` normalizes them to `{ run: fn }` internally with no behavior change. Use `defineValidator` when you need the metadata.
+
+#### Value-free messages
+
+A consumer that must not show input values (they may be secrets) cannot repeat a message that might quote one. `valueFreeMessages: true` promises that yours never do, and sets `meta.valueFree: true` on every issue the validator raises:
+
+```typescript
+const isPort = defineValidator({
+    valueFreeMessages: true,
+    run: ({ value }) => {
+        if (!Number.isInteger(value) || (value as number) > 65535) {
+            throw new Error('must be an integer of at most 65535');
+        }
+
+        return value;
+    },
+});
+// issue: { path: ['port'], message: 'must be an integer of at most 65535', meta: { valueFree: true }, ... }
+```
+
+A single issue can state it itself with `meta: { valueFree: true }`, or opt out of the flag with `meta: { valueFree: false }`. The marker covers `message` only, not `received`, `data` or `path`, and an issue without it promises nothing. See [Issues: `meta.valueFree`](https://validup.tada5hi.net/guide/issues#meta-valuefree-what-it-covers).
 
 ### Containers
 

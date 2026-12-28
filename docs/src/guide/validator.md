@@ -55,7 +55,7 @@ container.mount('count', { optional: true }, isPositiveInt);
 
 ## Descriptor form: `defineValidator`
 
-A bare function works, but for richer contracts use `defineValidator({ run, ... })`: it returns a `Validator<C, Out>` that `mount()` accepts interchangeably with a bare function. The wrapper attaches per-mount metadata the framework reads. Two optional fields exist: `describe`, which returns a JSON Schema of the input the validator accepts (consumed by [`container.describe()`](/guide/describe)), and `sideEffect`, the switch that opts a validator OUT of the [result cache](/guide/caching):
+A bare function works, but for richer contracts use `defineValidator({ run, ... })`: it returns a `Validator<C, Out>` that `mount()` accepts interchangeably with a bare function. The wrapper attaches per-mount metadata the framework reads. Three optional fields exist: `describe`, which returns a JSON Schema of the input the validator accepts (consumed by [`container.describe()`](/guide/describe)), `valueFreeMessages`, the promise that its messages [contain no input value](#value-free-messages), and `sideEffect`, the switch that opts a validator OUT of the [result cache](/guide/caching):
 
 ```typescript
 import { defineValidator } from 'validup';
@@ -83,6 +83,28 @@ const isEmailUnique = defineValidator({
 ```
 
 Why a descriptor instead of attaching properties on the function? Object-based metadata survives composition (wrapping the validator doesn't lose the flag), is visible at the type level, and stays symmetrical with the rest of the library (`defineIssueItem` / `defineIssueGroup`). Bare functions remain fully supported: `mount('foo', fn)` normalizes them to `{ run: fn }` internally, with no behavior change. See [Caching](/guide/caching) for the full opt-in story.
+
+### Value-free messages
+
+A consumer that must not show input values (a config loader whose values may be secrets, for example) cannot repeat a message that might quote one. Set `valueFreeMessages: true` to promise that yours never do:
+
+```typescript
+const isPort = defineValidator({
+    valueFreeMessages: true,
+    run: ({ value }) => {
+        if (!Number.isInteger(value) || (value as number) > 65535) {
+            throw new Error('must be an integer of at most 65535');
+        }
+
+        return value;
+    },
+});
+// issue: { path: ['port'], message: 'must be an integer of at most 65535', meta: { valueFree: true }, ... }
+```
+
+Every issue the validator raises is marked, nested ones included, and so is the issue built from a thrown `Error` or string. To exempt a single issue, set `meta: { valueFree: false }` on it; to mark a single issue without the flag, set `meta: { valueFree: true }`. Text that validup generates from the thrown value or an input key (`Non-Error throw: ...`) carries `valueFree: false` and is never marked.
+
+The promise is yours: validup cannot check it. That includes a validator you wrap with `defineValidator({ ...validator, valueFreeMessages: true })`. Do not wrap one from `@validup/standard-schema` unless you know every message of the schema: a strict object may quote the input's keys, and that adapter cannot tell. For zod, use the [option of `@validup/zod`](/integrations/zod#value-free-messages). See [`meta.valueFree`](/guide/issues#meta-valuefree-what-it-covers) for what the marker covers.
 
 ## Transforming values
 

@@ -18,7 +18,7 @@ import type { ZodError } from 'zod';
 import type { Issue } from '@ebec/core';
 import type { ValidupError } from 'validup';
 
-import type { ZodIssue } from './types';
+import type { ZodCreateValidatorOptions, ZodIssue } from './types';
 
 /**
  * Names of zod 4 `too_small` / `too_big` issue `origin` values that
@@ -184,6 +184,44 @@ function mapZodIssue(
 }
 
 /**
+ * Does zod's `invalid_type` message quote the input? It names the received
+ * type by `constructor.name`, which the input supplies itself when the
+ * object has its own `constructor` key (on a null prototype).
+ */
+function quotesConstructorName(raw: ZodIssue | $ZodIssue, input: unknown): boolean {
+    const path = (raw.path ?? []) as PropertyKey[];
+    const value = path.length === 0 ? input : getPathValue(input, path);
+
+    return isObject(value) && hasOwnProperty(value, 'constructor');
+}
+
+/**
+ * The `meta.valueFree` marker for a zod issue, `undefined` for none. The
+ * message of `unrecognized_keys` quotes the input's keys, so it is `false`
+ * even without a promise: an outer `valueFreeMessages` must not mark it. A
+ * custom issue states it in `params.valueFree`; otherwise the schema-wide
+ * promise decides.
+ */
+function resolveValueFree(raw: ZodIssue | $ZodIssue, input: unknown, promised?: boolean): boolean | undefined {
+    if (
+        raw.code === 'unrecognized_keys' ||
+        (raw.code === 'invalid_type' && quotesConstructorName(raw, input))
+    ) {
+        return false;
+    }
+
+    if (
+        raw.code === 'custom' &&
+        isObject(raw.params) &&
+        typeof raw.params.valueFree === 'boolean'
+    ) {
+        return raw.params.valueFree;
+    }
+
+    return promised ? true : undefined;
+}
+
+/**
  * Translate a `ZodError` into validup `Issue`s. Each zod issue gets:
  *
  * - `code` — mapped onto the validup `IssueCode` vocabulary where
@@ -198,6 +236,9 @@ function mapZodIssue(
  *   carries no parameters.
  * - `expected` / `received` — vendor-specific zod fields, passed
  *   through when present.
+ * - `meta.valueFree`: `true` when `options.valueFreeMessages` or a custom
+ *   issue's `params.valueFree` promises that the message contains no input
+ *   value, `false` when zod's message quotes the input.
  *
  * Pass the original parsed input as the second argument to enable the
  * `invalid_type` → `REQUIRED` promotion: zod 4's formatted issues don't
@@ -206,7 +247,11 @@ function mapZodIssue(
  * `undefined`. {@link createValidator} threads `ctx.value` through
  * automatically; ad-hoc callers can opt in by passing it explicitly.
  */
-export function buildIssuesForZodError(error: ZodError, input?: unknown): Issue[] {
+export function buildIssuesForZodError(
+    error: ZodError,
+    input?: unknown,
+    options: Pick<ZodCreateValidatorOptions, 'valueFreeMessages'> = {},
+): Issue[] {
     const issues : Issue[] = [];
     const inputProvided = arguments.length > 1;
 
@@ -227,6 +272,8 @@ export function buildIssuesForZodError(error: ZodError, input?: unknown): Issue[
             received = issue.received;
         }
 
+        const valueFree = resolveValueFree(issue, input, options.valueFreeMessages);
+
         issues.push(defineIssueItem({
             path: issue.path || [],
             message: issue.message,
@@ -234,6 +281,7 @@ export function buildIssuesForZodError(error: ZodError, input?: unknown): Issue[
             data,
             expected,
             received,
+            ...(typeof valueFree === 'undefined' ? {} : { meta: { valueFree } }),
         }));
     }
 
@@ -242,8 +290,9 @@ export function buildIssuesForZodError(error: ZodError, input?: unknown): Issue[
 
 /**
  * Build Zod Issues for validup issue. Each leaf item becomes a zod
- * `custom` issue carrying the validup `code` (and `data`, when present)
- * in `params`, so {@link buildIssuesForZodError} restores both.
+ * `custom` issue carrying the validup `code` (and `data` and
+ * `meta.valueFree`, when present) in `params`, so
+ * {@link buildIssuesForZodError} restores them.
  *
  * @param issue
  */
@@ -255,9 +304,11 @@ export function buildZodIssuesForIssue(issue: Issue) : ZodIssue[] {
                 message: issue.message,
                 path: issue.path,
                 input: issue.received,
-                params: typeof issue.data === 'undefined' ?
-                    { code: issue.code } :
-                    { code: issue.code, data: issue.data },
+                params: {
+                    code: issue.code,
+                    ...(typeof issue.data === 'undefined' ? {} : { data: issue.data }),
+                    ...(typeof issue.meta?.valueFree === 'boolean' ? { valueFree: issue.meta.valueFree } : {}),
+                },
             },
         ];
     }

@@ -162,6 +162,20 @@ const name = createValidator(z.string().superRefine((value, ctx) => {
 }));
 ```
 
+### Value-free messages
+
+By default nothing says whether a message contains an input value. Pass `{ valueFreeMessages: true }` to promise that the schema's messages do not, and every issue gets `meta.valueFree: true` (see [value-free messages](/guide/validator#value-free-messages)):
+
+```typescript
+container.mount('port', createValidator(z.number().max(65535), { valueFreeMessages: true }));
+// issue: { message: 'Too big: expected number to be <=65535', meta: { valueFree: true }, ... }
+```
+
+The adapter cannot check a message you write yourself (`refine`, `superRefine`, `error`), so the promise is yours. Two kinds of issues are decided on their own:
+
+- `unrecognized_keys` (from `z.strictObject`) always gets `meta.valueFree: false`, with or without the option, because zod's message quotes the input's keys.
+- A `custom` issue with a boolean `params.valueFree` keeps that value, with or without the option.
+
 ## Validup → Zod
 
 Convert a `ValidupError` (or single `Issue`) into zod's raw issue format, useful when feeding validup output back into a zod-driven UI library:
@@ -174,19 +188,19 @@ try {
 } catch (e) {
     if (isValidupError(e)) {
         const zodIssues = buildZodIssuesForError(e);
-        // [{ code: 'custom', message: '...', path: [...], input: ..., params: { code, data? } }, ...]
+        // [{ code: 'custom', message: '...', path: [...], input: ..., params: { code, data?, valueFree? } }, ...]
     }
 }
 ```
 
-Each emitted issue carries the validup `code` (and `data`, when set) in `params`, so feeding it back through `buildIssuesForZodError` restores both. Other item fields (`expected`, `received`, `meta`) do not survive the trip.
+Each emitted issue carries the validup `code` (and `data` and `meta.valueFree`, when set) in `params`, so feeding it back through `buildIssuesForZodError` restores them. Other item fields (`expected`, `received`, the rest of `meta`) do not survive the trip.
 
 ## API
 
 | Export                       | Description                                                                  |
 |------------------------------|------------------------------------------------------------------------------|
-| `createValidator(schema, options?)` | Wrap a `ZodType` (or `(ctx) => ZodType`) as a validup `Validator`. `options.sideEffect: true` bypasses the result cache. |
-| `buildIssuesForZodError(e, input?)` | Convert a `ZodError` into an array of validup `Issue`s. Pass the parsed input as the second argument to enable `invalid_type` → `REQUIRED` promotion for missing keys. |
+| `createValidator(schema, options?)` | Wrap a `ZodType` (or `(ctx) => ZodType`) as a validup `Validator`. `options.sideEffect: true` bypasses the result cache, `options.valueFreeMessages: true` marks the messages as value-free. |
+| `buildIssuesForZodError(e, input?, options?)` | Convert a `ZodError` into an array of validup `Issue`s. Pass the parsed input as the second argument to enable `invalid_type` → `REQUIRED` promotion for missing keys, and `{ valueFreeMessages: true }` as the third to mark the messages. |
 | `buildZodIssuesForError(e)`  | Convert a `ValidupError` into an array of zod raw issues.                    |
 | `buildZodIssuesForIssue(i)`  | Convert a single validup `Issue` into zod raw issues (recurses into groups). |
 | `ZodIssue`                   | Re-exported alias for `$ZodRawIssue` from `zod/v4/core`.                     |

@@ -124,12 +124,13 @@ The same gatekeep applies to the `createValidupError` sugar: `createValidupError
 
 `meta` is an open `Record<string, unknown>` because issues travel across package boundaries: integration adapters, frameworks, and apps each have provenance the core can't know about. To keep the bag focused, **library-owned `meta` keys are limited to provenance the consumer cannot reconstruct from `path` + container config.** Presentation tokens (e.g. severity) and reconstructible facts (e.g. the active `group`) don't qualify.
 
-Two keys are library-owned today:
+Three keys are library-owned today:
 
 | Key             | Set by                                                          | What it means                                                                                       |
 |-----------------|-----------------------------------------------------------------|-----------------------------------------------------------------------------------------------------|
 | `optional?: true` | Core runtime, when the originating mount's `optional` declaration resolves truthy for the current value. `optional: true` always tags; `optional: false` and `undefined` never do; `optional: (v) => boolean` is invoked with the value and tags iff truthy (in practice always false at error time, since the validator would have been skipped otherwise). | The mount permits this field being skipped. Useful for downgrading UX severity (e.g. show a warning instead of an error when an optional field's content is invalid). |
 | `external?: true` | Frameworks injecting server-side issues (e.g. `@validup/vue`'s `setExternalIssues`).        | Distinguishes server-supplied from validator-supplied so themes can render the distinction.        |
+| `valueFree?: boolean` | The validator: on a single issue, or on all of them through [`valueFreeMessages: true`](/guide/validator#value-free-messages). `@validup/zod` sets it through its option of the same name. | `true` promises that `message` contains no input value, so it can be shown where values must not be. Absent or `false`: nothing is promised. |
 
 ### `meta.optional`: no inheritance
 
@@ -150,6 +151,20 @@ await user.run({ role: { name: 42 } });               // throws ValidupError
 The rationale: "role is optional" means *you don't have to provide a role*. Once you do, the role's own required fields stay required. The wrapping group at `['role']` carries the parent's optional flag; the leaf at `['role', 'name']` does not, because its own mount declared no optional config.
 
 The same rule holds for a container used as an element of [`arrayOf` / `recordOf`](/guide/collections) or [`compose`](/guide/validator#composing-validators-compose): `mount('addresses', { optional: true }, arrayOf(address))` leaves the required leaf at `['addresses', 0, 'street']` unmarked, exactly like a direct container mount. Issues the optional mount produces itself (the shape check, a non-container element or stage) carry the flag.
+
+### `meta.valueFree`: what it covers
+
+`meta.valueFree: true` is a statement about `message` only. `received` and `data` may still hold the input, and `path` may contain keys of the input, so a consumer that serializes the whole issue has to drop those itself:
+
+```typescript
+for (const issue of flattenIssueItems(error.issues)) {
+    const text = issue.meta?.valueFree === true ? issue.message : `is invalid (${issue.code})`;
+
+    console.error(`${issue.path.join('.')}: ${text}`);
+}
+```
+
+The groups validup builds around the issues of a mount carry no marker, so read the leaves.
 
 Apps and third-party validators may add their own `meta` keys (e.g. `meta.componentId: 'role-name-input'`); the open shape is intentional. Naming clashes are the responsibility of the producer.
 

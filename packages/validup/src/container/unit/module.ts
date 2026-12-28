@@ -14,8 +14,10 @@ import { isValidator } from '../../validator/check';
 import type { ValidatorContext } from '../../validator/types';
 import { isContainer } from '../check';
 import { RunSyncViolationError, assertSyncOutcome } from '../run-sync-violation';
+import { isStructuralThrow } from '../structural-throw';
 import type { ContainerRunOptions, MountTarget } from '../types';
 import type { ContainerUnit, Unit, ValidatorUnit } from './types';
+import { markValueFree } from './value-free';
 
 function isBuilderLike(value: unknown): value is { build(): unknown, mount(...args: unknown[]): unknown } {
     return isObject(value) &&
@@ -124,10 +126,18 @@ export function* invokeUnit<C>(
 
     const { validator } = unit;
 
-    return yield* op<unknown>(
-        () => validator.run(ctx),
-        () => assertSyncOutcome(validator.run(ctx), `runSync: ${location} returned a Promise`),
-    );
+    try {
+        return yield* op<unknown>(
+            () => validator.run(ctx),
+            () => assertSyncOutcome(validator.run(ctx), `runSync: ${location} returned a Promise`),
+        );
+    } catch (e) {
+        if (!validator.valueFreeMessages || isStructuralThrow(e, ctx.signal)) {
+            throw e;
+        }
+
+        throw markValueFree(e);
+    }
 }
 
 /**

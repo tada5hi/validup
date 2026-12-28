@@ -68,6 +68,10 @@ export function withGroup(target: unknown, group: string): IContainer<any, any> 
             output.sideEffect = validator.sideEffect;
         }
 
+        if (typeof validator.valueFreeMessages !== 'undefined') {
+            output.valueFreeMessages = validator.valueFreeMessages;
+        }
+
         if (typeof describe === 'function') {
             output.describe = (options) => describe.call(validator, { ...options, group });
         }

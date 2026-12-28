@@ -54,12 +54,20 @@ export function errorToIssues(
         })];
     }
 
+    if (typeof error === 'string' && error.length > 0) {
+        return [defineIssueItem({
+            path,
+            code,
+            message: error,
+        })];
+    }
+
     return [defineIssueItem({
         path,
         code,
-        message: typeof error === 'string' && error.length > 0 ?
-            error :
-            `Non-Error throw: ${String(error)}`,
+        message: `Non-Error throw: ${String(error)}`,
+        // The text quotes the thrown value, which can hold the input.
+        meta: { valueFree: false },
     })];
 }
 export type { ErrorToIssuesOptions };

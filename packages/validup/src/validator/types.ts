@@ -119,7 +119,7 @@ export type ValidatorFn<C = unknown, Out = unknown> = (ctx: ValidatorContext<C>)
 
 /**
  * Authored descriptor for a validator — wraps the run function with metadata
- * the framework can act on (currently: `sideEffect`).
+ * the framework can act on (`sideEffect`, `valueFreeMessages`, `describe`).
  *
  * Use the {@link defineValidator} factory rather than constructing the object
  * literally, so the descriptor shape stays consistent if more fields are
@@ -148,6 +148,18 @@ export type Validator<C = unknown, Out = unknown> = {
      * explicitly with `sideEffect: true`.
      */
     sideEffect?: boolean,
+
+    /**
+     * `true` promises that no message this validator fails with contains an
+     * input value. The framework then sets `meta.valueFree: true` on every
+     * issue the validator raises, nested ones included, and on the issue
+     * built from a thrown `Error` or string, so a consumer that must not
+     * show input values can repeat the message.
+     *
+     * An issue that sets `meta.valueFree` itself keeps its own value. The
+     * promise covers `message` only, not `received`, `data` or `path`.
+     */
+    valueFreeMessages?: boolean,
 
     /**
      * The validator function. Same shape as a bare-function mount.
