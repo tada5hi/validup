@@ -161,7 +161,8 @@ export type ContainerRunOptions<
      *
      * Covers `issue.message` only: `received`, `data` and `path` can still
      * hold input. So can `{{key}}` and `{{path}}`, which name a key of the
-     * input under `recordOf`.
+     * input under `recordOf`. An error a subclass throws from its own
+     * `run()` override is covered by `safeRun()` only.
      *
      * default: false
      */

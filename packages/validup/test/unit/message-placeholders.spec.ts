@@ -278,15 +278,77 @@ describe('run option valueFreeMessages', () => {
         expect(await messagesOf(byHand(true), { b: 7 })).toEqual(['7 is too big']);
     });
 
-    it('covers a throw that escaped the mounts', async () => {
+    it('covers an error an overridden run throws itself, and keeps it without the option', async () => {
+        const quoting = createValidupError('SECRET', 'x', 'quotes SECRET');
+
         class Broken extends Container<{ a: unknown }> {
+            constructor(private error: Error) {
+                super();
+            }
+
             override async run(): Promise<{ a: unknown }> {
-                throw new Error('quotes SECRET');
+                throw this.error;
+            }
+
+            override runSync(): { a: unknown } {
+                throw this.error;
             }
         }
 
-        const result = await new Broken().safeRun({}, VALUE_FREE);
+        for (const error of [quoting, new Error('quotes SECRET')]) {
+            const container = new Broken(error);
 
-        expect(!result.success && result.error.issues.map((issue) => issue.message)).toEqual(['Value is invalid']);
+            for (const result of [await container.safeRun({}, VALUE_FREE), container.safeRunSync({}, VALUE_FREE)]) {
+                expect(!result.success && result.error.issues.map((issue) => issue.message)).toEqual(['Value is invalid']);
+            }
+        }
+
+        const plain = await new Broken(quoting).safeRun({});
+
+        expect(!plain.success && plain.error).toBe(quoting);
+    });
+});
+
+describe('unusual issues', () => {
+    it.each([undefined, 42])('keeps every issue when the message of one is %s', async (message) => {
+        const broken = {
+            type: 'item', 
+            code: 'x', 
+            path: [], 
+            message, 
+        } as unknown as Issue;
+        const error = new ValidupError([broken, defineIssueItem({ path: [], message: '{{value}} bad' })]);
+
+        const container = new Container<{ a: unknown }>();
+
+        container.mount('a', flagged(error));
+
+        const messages = [{}, VALUE_FREE].map((options) => {
+            const result = container.safeRunSync({ a: 7 }, options);
+            const [group] = result.success ? [] : result.error.issues;
+
+            return group.type === 'group' ? group.issues.map((issue) => issue.message) : [];
+        });
+
+        expect(messages).toEqual([[message, '7 bad'], ['Value is invalid', '*** bad']]);
+    });
+
+    it('copies an issue with accessor properties', async () => {
+        const issue = {
+            type: 'item',
+            code: 'x',
+            path: [],
+            get message() {
+                return '{{value}} bad';
+            },
+        } as unknown as Issue;
+
+        expect(await messagesOf(flagged(new ValidupError([issue])), 7)).toEqual(['7 bad']);
+    });
+
+    it('carries the value under a symbol another copy of the package knows', async () => {
+        const { ISSUE_VALUE } = await import('../../src/container/unit/issue-value');
+
+        expect(Symbol.keyFor(ISSUE_VALUE)).toBe('validup.issueValue');
     });
 });

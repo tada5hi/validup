@@ -68,10 +68,14 @@ function renderIssue(issue: Issue, valueFree: boolean): Issue {
     const changes: Partial<Issue> = {};
     const marker = issue.meta?.valueFree;
 
-    if (valueFree && marker !== true) {
+    // A message that is no text cannot be rendered, but must not cost the
+    // run its other issues.
+    const isText = typeof issue.message === 'string';
+
+    if (valueFree && (marker !== true || !isText)) {
         changes.message = MESSAGE_GENERIC;
         changes.meta = { ...issue.meta, valueFree: true };
-    } else if (marker !== false) {
+    } else if (isText && marker !== false) {
         // `false` says the text quotes input, so braces in it are input.
         const { message, valueUsed } = fillPlaceholders(issue, valueFree);
 

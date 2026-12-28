@@ -22,6 +22,7 @@ function lacksValue(issue: Issue): boolean {
     return !hasIssueValue(issue) &&
         // Text that quotes input can hold the placeholder by accident.
         issue.meta?.valueFree !== false &&
+        typeof issue.message === 'string' &&
         VALUE_PLACEHOLDER_REGEX.test(issue.message);
 }
 

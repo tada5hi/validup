@@ -1298,7 +1298,12 @@ export class Container<
         // `cause`, and any custom property the thrower attached. `safeRun`
         // hands back the exact object `run` would have thrown.
         if (isValidupError(e)) {
-            return { success: false, error: e };
+            // A subclass overriding `run` can throw its own error, which no
+            // run has rendered. Rendering a rendered one changes nothing.
+            return {
+                success: false,
+                error: options.valueFreeMessages ? new ValidupError(renderIssues(e.issues, options)) : e,
+            };
         }
 
         // Everything else — an `Error`, or a raw `throw` of a string / plain
