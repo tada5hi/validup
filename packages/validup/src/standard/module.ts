@@ -14,7 +14,8 @@ import type { StandardProps } from './types';
 /**
  * Whether a value can be read as keyed input: a plain object, a class
  * instance or an object without a prototype, but no array and no built-in
- * like `Date` or `Map`, whose content is not in its keys.
+ * like `Date` or `Map`, whose content is not in its keys. A class with its
+ * own `Symbol.toStringTag` counts as a built-in.
  */
 function isKeyedObject(value: unknown): value is Record<string, any> {
     return Object.prototype.toString.call(value) === '[object Object]';

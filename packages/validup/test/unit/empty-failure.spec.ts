@@ -8,7 +8,7 @@
 import { IssueCode, flattenIssueItems } from '@ebec/core';
 import { describe, expect, it } from 'vitest';
 import type { IContainer } from '../../src';
-import { Container, ValidupError } from '../../src';
+import { Container, ValidupError, composeOneOf } from '../../src';
 import { expectRunFailureParity } from '../helpers/parity';
 
 const fail = () => {
@@ -64,5 +64,18 @@ describe('a mount that fails without issues', () => {
         });
 
         expect(await expectRunFailureParity(container, {})).toMatchObject([{ path: [], message: 'Value is invalid' }]);
+    });
+
+    it('is reported for every branch of composeOneOf', async () => {
+        const container = new Container();
+
+        container.mount('a', composeOneOf([fail, fail]));
+
+        const issues = await expectRunFailureParity(container, { a: 1 });
+
+        expect(flattenIssueItems(issues)).toMatchObject([
+            { path: ['a'], code: IssueCode.VALUE_INVALID },
+            { path: ['a'], code: IssueCode.VALUE_INVALID },
+        ]);
     });
 });

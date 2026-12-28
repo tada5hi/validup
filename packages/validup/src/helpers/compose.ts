@@ -18,7 +18,6 @@ import { createHoistScope, hoistDefs } from '../describe/helpers';
 import type { DescribeOptions, JSONSchema } from '../describe/types';
 import { ValidupError } from '../error';
 import type { Validator, ValidatorContext } from '../validator/types';
-import { errorToIssues } from './error-to-issues';
 import {
     carryContainerOrigin,
     elementFailureIssues,
@@ -274,7 +273,7 @@ function* composeAnyOfBody<C>(
                 throw e;
             }
 
-            for (const issue of wrapBranchIssues(e, index)) {
+            for (const issue of wrapBranchIssues(e, index, ctx.key)) {
                 branchIssues.push(issue);
             }
         }
@@ -292,14 +291,14 @@ function* composeAnyOfBody<C>(
  * registration order. Spread issues are shallow-cloned before stamping
  * so the caller's `ValidupError.issues` is not mutated.
  */
-function wrapBranchIssues(error: unknown, index: number): Issue[] {
+function wrapBranchIssues(error: unknown, index: number, key: string): Issue[] {
     const stamp = <I extends Issue>(issue: I): I => {
         issue.data = { ...(issue.data ?? {}), branch: index };
 
         return issue;
     };
 
-    return errorToIssues(error).map((issue) => carryContainerOrigin(issue, stamp({ ...issue })));
+    return elementFailureIssues(error, key).map((issue) => carryContainerOrigin(issue, stamp({ ...issue })));
 }
 
 export type { ComposeElement, ComposeOptions };
