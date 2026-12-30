@@ -1,6 +1,6 @@
 {
     "name": "@validup/vue",
-    "version": "3.0.2",
+    "version": "3.0.3",
     "type": "module",
     "description": "A validup integration for Vue 3: drive reactive form state from a Container.",
     "author": {
