@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.3](https://github.com/tada5hi/validup/compare/vue-v3.0.2...vue-v3.0.3) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** bump the minorandpatch group across 1 directory with 9 updates ([#560](https://github.com/tada5hi/validup/issues/560)) ([ecf906c](https://github.com/tada5hi/validup/commit/ecf906cfc7365e9b9794c0ab6b222aa18e2f5e5a))
+
 ## [3.0.2](https://github.com/tada5hi/validup/compare/vue-v3.0.1...vue-v3.0.2) (2026-12-28)
 
 
